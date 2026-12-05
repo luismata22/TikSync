@@ -54,26 +54,48 @@ enum EventLogStatus {
 // ============================================================================
 
 /// Usuarios de la plataforma (Administradores y Streamers).
-/// Diseñado para permitir futuras suscripciones sin modificar la estructura base.
+/// Incluye alias único (`username`), verificación de correo, aceptación de términos,
+/// soporte OAuth (Google/Discord), estado de suscripción y permisos granulares de menú.
 model User {
-  id             String   @id @default(uuid())
-  name           String
-  email          String   @unique
-  passwordHash   String
-  role           UserRole @default(STREAMER)
-  isActive       Boolean  @default(true)
-  tiktokUsername String?
-  robloxUsername String?
-  countryCode    String?  @default("VE")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                         String    @id @default(uuid())
+  username                   String    @unique
+  name                       String
+  email                      String    @unique
+  passwordHash               String
+  role                       UserRole  @default(STREAMER)
+  isActive                   Boolean   @default(true)
+  emailVerified              Boolean   @default(false)
+  emailVerificationCode      String?
+  emailVerificationExpiresAt DateTime?
+  acceptedTermsAt            DateTime?
+  oauthProvider              String?
+  oauthId                    String?
+  subscriptionStatus         String    @default("FREE")
+  allowedMenus               String    @default("[\"dashboard\",\"games\",\"configurator\",\"profile\",\"subscriptions\"]")
+  tiktokUsername             String?
+  robloxUsername             String?
+  countryCode                String?   @default("VE")
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   gameConfigs StreamerGameConfig[]
   mappings    EventMapping[]
   eventLogs   EventLog[]
 
+  @@unique([oauthProvider, oauthId])
   @@index([role, isActive])
   @@index([robloxUsername])
+}
+
+/// Configuración global de la plataforma gestionada por el Administrador
+/// (Términos y Condiciones vigentes y enlaces oficiales de redes sociales).
+model PlatformSetting {
+  id                 String   @id @default("default")
+  termsAndConditions String
+  termsUpdatedAt     DateTime @default(now())
+  socialLinksJson    String   @default("[]")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 /// Juegos registrados globalmente por el Administrador.

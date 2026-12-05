@@ -69,3 +69,41 @@ export const TikTokConnectionStatusSchema = z.enum([
   'ERROR',
 ]);
 export type TikTokConnectionStatus = z.infer<typeof TikTokConnectionStatusSchema>;
+
+/**
+ * Claves de secciones del menú de Streamer controladas mediante permisos granulares por usuario.
+ */
+export const MenuKeySchema = z.enum([
+  'dashboard',
+  'games',
+  'configurator',
+  'profile',
+  'subscriptions',
+]);
+export type MenuKey = z.infer<typeof MenuKeySchema>;
+
+export const DEFAULT_ALLOWED_MENUS: readonly MenuKey[] = [
+  'dashboard',
+  'games',
+  'configurator',
+  'profile',
+  'subscriptions',
+];
+
+/**
+ * Estado de suscripción del usuario (preparado para planes futuros).
+ */
+export const SubscriptionStatusSchema = z.enum(['FREE', 'PRO', 'VIP']);
+export type SubscriptionStatus = z.infer<typeof SubscriptionStatusSchema>;
+
+/**
+ * Plataformas de redes sociales oficiales soportadas en el Sidebar de TikSync.
+ */
+export const SocialPlatformKeySchema = z.enum([
+  'tiktok',
+  'discord',
+  'youtube',
+  'instagram',
+  'x',
+]);
+export type SocialPlatformKey = z.infer<typeof SocialPlatformKeySchema>;

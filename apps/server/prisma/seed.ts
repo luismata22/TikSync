@@ -3,11 +3,41 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_ALLOWED_MENUS,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_TIKTOK_GIFTS,
   type CreateGameActionInput,
   type EventType,
   type StreakMode,
 } from '@tiksync/shared';
+
+const DEFAULT_TERMS_AND_CONDITIONS = `# Términos y Condiciones de Uso de TikSync
+
+**Última actualización:** Diciembre 2026
+
+Bienvenido a **TikSync**, la plataforma SaaS interactiva que conecta eventos en tiempo real de **TikTok Live** con experiencias y juegos de **Roblox** y otros motores compatibles. Al crear una cuenta o utilizar nuestros servicios, aceptas íntegramente las siguientes condiciones:
+
+## 1. Uso de la Plataforma y Cuentas de Usuario
+- Cada usuario debe registrarse con un **alias único** y un correo electrónico válido y verificado.
+- Eres responsable de mantener la confidencialidad de tus credenciales de acceso y de la correcta vinculación de tu cuenta de TikTok Live y tu usuario de Roblox.
+- TikSync puede suspender o inhabilitar cuentas que incumplan estas normas, realicen abusos sobre la API o intenten interferir con la sesión de otros streamers.
+
+## 2. Integraciones de Terceros (TikTok Live y Roblox)
+- TikSync opera como un puente técnico de eventos en tiempo real y **no está afiliado, patrocinado ni respaldado oficialmente por TikTok ni por Roblox Corporation**.
+- El uso de regalos virtuales, likes, comentarios y acciones dentro del juego debe cumplir en todo momento con las Normas de la Comunidad de TikTok y los Términos de Uso de Roblox.
+
+## 3. Privacidad y Datos de Conexión
+- Almacenamos únicamente la información necesaria para operar tu cuenta (alias, correo, configuración de reglas, país del catálogo de regalos y nombres de usuario vinculados).
+- No vendemos ni compartimos tus datos personales con terceros ajenos a la operación técnica del servicio.
+
+## 4. Disponibilidad del Servicio y Planes
+- Trabajamos continuamente para mantener baja latencia y alta disponibilidad; sin embargo, cambios externos en las plataformas conectadas pueden generar interrupciones temporales.
+- El acceso a módulos específicos del panel puede variar según tu plan de suscripción o los permisos asignados por el administrador de la plataforma.
+
+## 5. Modificaciones
+- El administrador de TikSync podrá actualizar estos Términos y Condiciones en cualquier momento. La versión vigente estará siempre disponible para consulta pública desde la plataforma.
+
+Si tienes dudas o requieres soporte, contáctanos a través de nuestros canales oficiales.`;
 
 const prisma = new PrismaClient();
 
@@ -266,6 +296,23 @@ async function main(): Promise<void> {
   console.log('Iniciando seed SaaS de TikSync (Fase A)...');
   await enableSqliteWalIfNeeded();
 
+  // 0. Configuración global de plataforma (Términos y Condiciones + Redes Sociales)
+  // Se usa `update: {}` para jamás sobrescribir ediciones realizadas por el Administrador.
+  await prisma.platformSetting.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      termsAndConditions: DEFAULT_TERMS_AND_CONDITIONS,
+      termsUpdatedAt: new Date(),
+      socialLinksJson: JSON.stringify(DEFAULT_SOCIAL_LINKS),
+    },
+  });
+  console.log('Configuración global de plataforma (Términos y Redes Sociales) asegurada.');
+
+  const defaultMenusJson = JSON.stringify(DEFAULT_ALLOWED_MENUS);
+  const now = new Date();
+
   // 1. Crear usuario ADMIN por defecto
   const adminPasswordHash = await bcrypt.hash(DEFAULT_ADMIN_PASSWORD, 10);
   const adminUser = await prisma.user.upsert({
@@ -273,13 +320,19 @@ async function main(): Promise<void> {
     update: {
       role: 'ADMIN',
       isActive: true,
+      emailVerified: true,
     },
     create: {
+      username: 'admin',
       name: 'Administrador TikSync',
       email: DEFAULT_ADMIN_EMAIL,
       passwordHash: adminPasswordHash,
       role: 'ADMIN',
       isActive: true,
+      emailVerified: true,
+      acceptedTermsAt: now,
+      subscriptionStatus: 'VIP',
+      allowedMenus: defaultMenusJson,
       tiktokUsername: null,
       robloxUsername: null,
       countryCode: 'VE',
@@ -292,13 +345,19 @@ async function main(): Promise<void> {
     where: { email: DEFAULT_STREAMER_EMAIL },
     update: {
       isActive: true,
+      emailVerified: true,
     },
     create: {
+      username: 'streamer_demo',
       name: 'Streamer Demo',
       email: DEFAULT_STREAMER_EMAIL,
       passwordHash: streamerPasswordHash,
       role: 'STREAMER',
       isActive: true,
+      emailVerified: true,
+      acceptedTermsAt: now,
+      subscriptionStatus: 'FREE',
+      allowedMenus: defaultMenusJson,
       tiktokUsername: 'streamer_demo',
       robloxUsername: 'StreamerDemoRBX',
       countryCode: 'VE',
@@ -334,32 +393,26 @@ async function main(): Promise<void> {
     `Catálogo regional de regalos (${defaultCountry}) sincronizado: ${DEFAULT_TIKTOK_GIFTS.length} regalos.`,
   );
 
-  // 4. Crear o actualizar juego "Obby Caótico TikTok"
+  // 4. Crear o asegurar juego "Obby Caótico TikTok" (idempotente con upsert)
   const gameSlug = 'obby-caotico-tiktok';
-  const existingGame = await prisma.game.findUnique({ where: { slug: gameSlug } });
+  const game = await prisma.game.upsert({
+    where: { slug: gameSlug },
+    update: {},
+    create: {
+      name: 'Obby Caótico TikTok',
+      slug: gameSlug,
+      description:
+        'Carrera de obstáculos interactiva donde el chat y los regalos de TikTok Live eligen entre sabotear o ayudar al streamer en tiempo real.',
+      thumbnailUrl: null,
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
 
-  const game =
-    existingGame ??
-    (await prisma.game.create({
-      data: {
-        name: 'Obby Caótico TikTok',
-        slug: gameSlug,
-        description:
-          'Carrera de obstáculos interactiva donde el chat y los regalos de TikTok Live eligen entre sabotear o ayudar al streamer en tiempo real.',
-        thumbnailUrl: null,
-        robloxUniverseId: null,
-        robloxPlaceId: null,
-        apiKey: generateGameApiKey(),
-        isActive: true,
-        deliveryMode: 'POLLING',
-      },
-    }));
-
-  console.log(
-    existingGame
-      ? `Juego ya existente: ${game.name} (${game.slug})`
-      : `Juego creado: ${game.name} (${game.slug})`,
-  );
+  console.log(`Juego asegurado: ${game.name} (${game.slug})`);
 
   // 5. Crear o actualizar las 12 acciones temáticas (6 Sabotajes + 6 Ayudas)
   const actionMap = new Map<string, string>();

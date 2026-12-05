@@ -2,15 +2,16 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
-import { adminRouter } from './routes/admin.js';
-import { authRouter } from './routes/auth.js';
+import { adminRouter } from './routes/admin.routes.js';
+import { authRouter } from './routes/auth.routes.js';
 import { gamesRouter } from './routes/games.js';
 import { giftsRouter } from './routes/gifts.js';
 import { liveRouter } from './routes/live.js';
 import { logsRouter } from './routes/logs.js';
+import { platformRouter } from './routes/platform.routes.js';
 import { robloxRouter } from './routes/roblox.js';
 import { simulateRouter } from './routes/simulate.js';
-import { tiktokRouter } from './routes/tiktok.js';
+import { tiktokRouter } from './routes/tiktok.routes.js';
 import { asyncHandler, errorHandler } from './utils/errors.js';
 
 /**
@@ -40,7 +41,10 @@ export function createApp(): Express {
     }),
   );
 
-  // Autenticación y perfil de streamer
+  // Configuración pública de la plataforma (Términos y Condiciones + Redes Sociales)
+  app.use('/api/platform', platformRouter);
+
+  // Autenticación, OAuth 2.0 y perfil de streamer
   app.use('/api/auth', authRouter);
 
   // Rutas exclusivas de Administrador (requireAuth + requireAdmin)

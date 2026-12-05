@@ -7,7 +7,6 @@ import {
   Gift,
   Loader2,
   Plus,
-  RefreshCw,
   Save,
   Search,
   Shield,
@@ -63,7 +62,6 @@ const EMPTY_FORM: MappingFormState = {
 };
 
 export function MappingsView() {
-  const user = useTikSyncStore((s) => s.user);
   const games = useTikSyncStore((s) => s.games);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectedGameDetail = useTikSyncStore((s) => s.selectedGameDetail);
@@ -78,9 +76,6 @@ export function MappingsView() {
   const [sabotageTitle, setSabotageTitle] = useState('SABOTAJES');
   const [helpTitle, setHelpTitle] = useState('AYUDAS');
   const [isSavingTitles, setIsSavingTitles] = useState(false);
-
-  // Sincronización de regalos TikTok
-  const [isSyncingGifts, setIsSyncingGifts] = useState(false);
 
   // Filtro de catálogo visual y modal de regla
   const [giftSearch, setGiftSearch] = useState('');
@@ -113,6 +108,15 @@ export function MappingsView() {
   const actions = selectedGameDetail?.actions ?? [];
   const mappings = selectedGameDetail?.mappings ?? [];
 
+  const sabotageMappings = useMemo(
+    () => mappings.filter((m) => m.gameAction.category.toLowerCase().includes('sabot')),
+    [mappings],
+  );
+  const helpMappings = useMemo(
+    () => mappings.filter((m) => !m.gameAction.category.toLowerCase().includes('sabot')),
+    [mappings],
+  );
+
   const handleSaveColumnTitles = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!selectedGameId) return;
@@ -132,26 +136,18 @@ export function MappingsView() {
     }
   };
 
-  const handleSyncGifts = async (): Promise<void> => {
-    setIsSyncingGifts(true);
-    try {
-      const res = await api.syncTikTokGifts({
-        username: user?.tiktokUsername ?? undefined,
-        countryCode: user?.countryCode ?? giftsCountryCode,
-        force: true,
-      });
-      await refreshGifts(res.countryCode);
-      pushToast(res.source === 'tiktok_live' ? 'success' : 'info', res.message);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron sincronizar los regalos.';
-      pushToast('error', msg);
-    } finally {
-      setIsSyncingGifts(false);
-    }
-  };
+  const openCreateModal = (
+    preselectedGift?: GiftCatalogItem,
+    preferredBand?: 'sabotage' | 'help',
+  ): void => {
+    const preferredAction =
+      preferredBand === 'sabotage'
+        ? actions.find((a) => a.category.toLowerCase().includes('sabot'))
+        : preferredBand === 'help'
+          ? actions.find((a) => !a.category.toLowerCase().includes('sabot'))
+          : undefined;
 
-  const openCreateModal = (preselectedGift?: GiftCatalogItem): void => {
-    const firstAction = actions[0];
+    const firstAction = preferredAction ?? actions[0];
     setForm({
       ...EMPTY_FORM,
       gameActionId: firstAction?.id ?? '',
@@ -331,30 +327,6 @@ export function MappingsView() {
               </option>
             ))}
           </select>
-
-          <button
-            type="button"
-            disabled={isSyncingGifts}
-            onClick={() => void handleSyncGifts()}
-            className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
-          >
-            {isSyncingGifts ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            Sincronizar Regalos de mi Cuenta TikTok
-          </button>
-
-          <button
-            type="button"
-            disabled={!selectedGameId || actions.length === 0}
-            onClick={() => openCreateModal()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva Regla
-          </button>
         </div>
       </div>
 
@@ -411,128 +383,165 @@ export function MappingsView() {
         </form>
       )}
 
-      {/* Tus reglas activas para este juego */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-white">
-            Mis Reglas Configuradas ({mappings.length})
-          </h3>
-        </div>
-
-        {mappings.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
-            <p className="text-sm text-zinc-400">
-              Todavía no tienes reglas configuradas para este juego. Haz clic en cualquier regalo del
-              catálogo inferior o en <strong>Nueva Regla</strong>.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {mappings.map((mapping) => {
-              const isSabotage = mapping.gameAction.category.toLowerCase().includes('sabot');
-              const bandLabel = isSabotage ? sabotageTitle : helpTitle;
-
-              return (
-                <div
-                  key={mapping.id}
-                  className={`flex items-center gap-3 rounded-2xl border p-4 transition ${
-                    mapping.isEnabled
-                      ? 'border-zinc-800 bg-zinc-900/70'
-                      : 'border-zinc-800/50 bg-zinc-950/60 opacity-60'
-                  }`}
-                >
-                  {mapping.eventType === 'GIFT' ? (
-                    <GiftAvatar
-                      name={mapping.tiktokGiftName ?? 'Regalo'}
-                      imageUrl={mapping.giftImageUrl}
-                      diamondCount={mapping.giftCoinValue}
-                      size="md"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 text-fuchsia-400">
-                      <Gift className="h-5 w-5" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-bold text-white">
-                        {mapping.eventType === 'GIFT'
-                          ? mapping.tiktokGiftName ?? `Regalo #${mapping.tiktokGiftId}`
-                          : mapping.eventType === 'LIKE_THRESHOLD'
-                            ? `Cada ${mapping.threshold} Likes`
-                            : mapping.eventType === 'CHAT_COMMAND'
-                              ? `Chat: ${mapping.chatKeyword}`
-                              : EVENT_TYPE_LABELS[mapping.eventType]}
-                      </span>
-                      {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                          <Coins className="h-2.5 w-2.5" />
-                          {mapping.giftCoinValue}
-                        </span>
-                      )}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          isSabotage
-                            ? 'bg-rose-500/15 text-rose-300'
-                            : 'bg-emerald-500/15 text-emerald-300'
-                        }`}
-                      >
-                        {bandLabel}
-                      </span>
-                    </div>
-
-                    <p className="mt-0.5 truncate text-xs text-zinc-300">
-                      → <strong>{mapping.gameAction.displayName}</strong>{' '}
-                      <span className="font-mono text-[10px] text-zinc-500">
-                        ({mapping.gameAction.actionKey})
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-500">
-                      Prioridad {mapping.priority} · Cooldown {mapping.cooldownMs}ms ·{' '}
-                      {mapping.streakMode === 'PER_UNIT' ? 'Por unidad' : 'Al terminar combo'}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleMapping(mapping)}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                        mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
-                      }`}
-                      title={mapping.isEnabled ? 'Desactivar regla' : 'Activar regla'}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                          mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(mapping)}
-                      className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-                      title="Editar regla"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteMapping(mapping)}
-                      className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
-                      title="Eliminar regla"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+      {/* Columnas de Bandos (SABOTAJES / AYUDAS) con botón "+ Nueva Regla" debajo de los títulos */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {(
+          [
+            {
+              key: 'sabotage' as const,
+              title: sabotageTitle || 'SABOTAJES',
+              items: sabotageMappings,
+              accentBorder: 'border-rose-500/30',
+              headerBg: 'bg-rose-500/10',
+              titleColor: 'text-rose-300',
+              btnClass:
+                'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25',
+              Icon: Flame,
+            },
+            {
+              key: 'help' as const,
+              title: helpTitle || 'AYUDAS',
+              items: helpMappings,
+              accentBorder: 'border-emerald-500/30',
+              headerBg: 'bg-emerald-500/10',
+              titleColor: 'text-emerald-300',
+              btnClass:
+                'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
+              Icon: Shield,
+            },
+          ] as const
+        ).map((column) => {
+          const BandIcon = column.Icon;
+          return (
+            <div
+              key={column.key}
+              className={`flex flex-col space-y-3 rounded-2xl border ${column.accentBorder} bg-zinc-900/50 p-4`}
+            >
+              {/* Título de la columna */}
+              <div
+                className={`flex items-center justify-between rounded-xl ${column.headerBg} px-4 py-2.5`}
+              >
+                <div className={`flex items-center gap-2 text-sm font-extrabold tracking-wide uppercase ${column.titleColor}`}>
+                  <BandIcon className="h-4 w-4" />
+                  <span>{column.title}</span>
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <span className="rounded-full bg-zinc-950/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                  {column.items.length} reglas
+                </span>
+              </div>
+
+              {/* Botón "+ Nueva Regla" ubicado debajo del título de cada columna */}
+              <button
+                type="button"
+                disabled={!selectedGameId || actions.length === 0}
+                onClick={() => openCreateModal(undefined, column.key)}
+                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${column.btnClass}`}
+              >
+                <Plus className="h-4 w-4" />
+                + Nueva Regla para {column.title}
+              </button>
+
+              {column.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
+                  Aún no tienes reglas en <strong>{column.title}</strong>. Usa el botón superior o
+                  elige un regalo del catálogo.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {column.items.map((mapping) => (
+                    <div
+                      key={mapping.id}
+                      className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${
+                        mapping.isEnabled
+                          ? 'border-zinc-800 bg-zinc-950/70'
+                          : 'border-zinc-800/50 bg-zinc-950/40 opacity-60'
+                      }`}
+                    >
+                      {mapping.eventType === 'GIFT' ? (
+                        <GiftAvatar
+                          name={mapping.tiktokGiftName ?? 'Regalo'}
+                          imageUrl={mapping.giftImageUrl}
+                          diamondCount={mapping.giftCoinValue}
+                          size="md"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-fuchsia-400">
+                          <Gift className="h-5 w-5" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-bold text-white">
+                            {mapping.eventType === 'GIFT'
+                              ? mapping.tiktokGiftName ?? `Regalo #${mapping.tiktokGiftId}`
+                              : mapping.eventType === 'LIKE_THRESHOLD'
+                                ? `Cada ${mapping.threshold} Likes`
+                                : mapping.eventType === 'CHAT_COMMAND'
+                                  ? `Chat: ${mapping.chatKeyword}`
+                                  : EVENT_TYPE_LABELS[mapping.eventType]}
+                          </span>
+                          {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                              <Coins className="h-2.5 w-2.5" />
+                              {mapping.giftCoinValue}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="mt-0.5 truncate text-xs text-zinc-300">
+                          → <strong>{mapping.gameAction.displayName}</strong>{' '}
+                          <span className="font-mono text-[10px] text-zinc-500">
+                            ({mapping.gameAction.actionKey})
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-zinc-500">
+                          Prioridad {mapping.priority} · Cooldown {mapping.cooldownMs}ms ·{' '}
+                          {mapping.streakMode === 'PER_UNIT' ? 'Por unidad' : 'Al terminar combo'}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleMapping(mapping)}
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                            mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
+                          }`}
+                          title={mapping.isEnabled ? 'Desactivar regla' : 'Activar regla'}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                              mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(mapping)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                          title="Editar regla"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMapping(mapping)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                          title="Eliminar regla"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Catálogo visual de regalos por país */}

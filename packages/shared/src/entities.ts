@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
+  DEFAULT_ALLOWED_MENUS,
   DeliveryModeSchema,
   EventLogStatusSchema,
   EventTypeSchema,
+  MenuKeySchema,
   StreakModeSchema,
+  SubscriptionStatusSchema,
   UserRoleSchema,
 } from './enums.js';
 import { ActionParamsSchema } from './json.js';
@@ -68,16 +71,32 @@ const OptionalCountryCodeSchema = z
   .nullable()
   .optional();
 
+export const UsernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'El alias / nombre de usuario debe tener al menos 3 caracteres')
+  .max(30, 'El alias / nombre de usuario no puede superar 30 caracteres')
+  .regex(
+    /^[a-zA-Z0-9_.-]+$/,
+    'El alias solo puede contener letras, números, puntos, guiones y guiones bajos',
+  );
+
 // ============================================================================
 // 0. User (Usuarios SaaS: ADMIN | STREAMER)
 // ============================================================================
 
 export const PublicUserSchema = z.object({
   id: z.string().uuid(),
+  username: z.string().min(3).max(30),
   name: z.string().min(1).max(100),
   email: z.string().email(),
   role: UserRoleSchema,
   isActive: z.boolean(),
+  emailVerified: z.boolean(),
+  acceptedTermsAt: z.string().datetime().nullable(),
+  oauthProvider: z.string().nullable(),
+  subscriptionStatus: SubscriptionStatusSchema,
+  allowedMenus: z.array(MenuKeySchema),
   tiktokUsername: z.string().nullable(),
   robloxUsername: z.string().nullable(),
   countryCode: z.string().nullable(),
@@ -87,17 +106,42 @@ export const PublicUserSchema = z.object({
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 
 export const RegisterSchema = z.object({
-  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100),
+  username: UsernameSchema,
+  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100).optional(),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
   password: z
     .string()
     .min(6, 'La contraseña debe tener al menos 6 caracteres')
     .max(128, 'La contraseña es demasiado larga'),
-  tiktokUsername: OptionalHandleSchema,
-  robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,
+  acceptTerms: z.literal(true, {
+    errorMap: () => ({ message: 'Debes aceptar los Términos y Condiciones de TikSync' }),
+  }),
 });
 export type RegisterInput = z.infer<typeof RegisterSchema>;
+
+export const VerifyEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de verificación debe tener 6 dígitos numéricos'),
+});
+export type VerifyEmailInput = z.infer<typeof VerifyEmailSchema>;
+
+export const ResendVerificationSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
+});
+export type ResendVerificationInput = z.infer<typeof ResendVerificationSchema>;
+
+export const RegisterResponseSchema = z.object({
+  requiresEmailVerification: z.boolean(),
+  email: z.string().email(),
+  message: z.string(),
+  token: z.string().min(1).optional(),
+  user: PublicUserSchema.optional(),
+});
+export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
 
 export const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
@@ -106,6 +150,7 @@ export const LoginSchema = z.object({
 export type LoginInput = z.infer<typeof LoginSchema>;
 
 export const UpdateProfileSchema = z.object({
+  username: UsernameSchema.optional(),
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100).optional(),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
@@ -114,11 +159,15 @@ export const UpdateProfileSchema = z.object({
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
 export const AdminCreateUserSchema = z.object({
+  username: UsernameSchema,
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').max(128),
   role: UserRoleSchema.default('STREAMER'),
   isActive: z.boolean().default(true),
+  emailVerified: z.boolean().default(true),
+  subscriptionStatus: SubscriptionStatusSchema.default('FREE'),
+  allowedMenus: z.array(MenuKeySchema).default([...DEFAULT_ALLOWED_MENUS]),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,
@@ -126,11 +175,15 @@ export const AdminCreateUserSchema = z.object({
 export type AdminCreateUserInput = z.infer<typeof AdminCreateUserSchema>;
 
 export const AdminUpdateUserSchema = z.object({
+  username: UsernameSchema.optional(),
   name: z.string().trim().min(2).max(100).optional(),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160).optional(),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').max(128).optional(),
   role: UserRoleSchema.optional(),
   isActive: z.boolean().optional(),
+  emailVerified: z.boolean().optional(),
+  subscriptionStatus: SubscriptionStatusSchema.optional(),
+  allowedMenus: z.array(MenuKeySchema).optional(),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,

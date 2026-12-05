@@ -1,20 +1,37 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Radio, Sliders, UserCog } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { MenuKey } from '@tiksync/shared';
+import {
+  Crown,
+  Gamepad2,
+  Loader2,
+  Lock,
+  Radio,
+  Sliders,
+  UserCog,
+} from 'lucide-react';
 import { AppShell, type ShellNavItem } from '../components/AppShell';
+import { GamesCatalogView } from '../components/GamesCatalogView';
 import { LiveDashboard } from '../components/LiveDashboard';
 import { MappingsView } from '../components/MappingsView';
 import { ProfileView } from '../components/ProfileView';
+import { SubscriptionsView } from '../components/SubscriptionsView';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
-const STREAMER_NAV: ShellNavItem[] = [
+const ALL_STREAMER_NAV: Array<ShellNavItem & { id: MenuKey }> = [
   {
-    id: 'live',
+    id: 'dashboard',
     label: 'Control en Vivo',
     description: 'TikTok Live, cola y pruebas',
     icon: Radio,
   },
   {
-    id: 'mappings',
+    id: 'games',
+    label: 'Juegos Disponibles',
+    description: 'Catálogo interactivo activo',
+    icon: Gamepad2,
+  },
+  {
+    id: 'configurator',
     label: 'Regalos y Reglas',
     description: 'Catálogo visual y bandos',
     icon: Sliders,
@@ -25,13 +42,34 @@ const STREAMER_NAV: ShellNavItem[] = [
     description: 'Vincular TikTok ↔ Roblox',
     icon: UserCog,
   },
+  {
+    id: 'subscriptions',
+    label: 'Suscripción',
+    description: 'Estado de tu plan actual',
+    icon: Crown,
+  },
 ];
 
 export function StreamerDashboardPage() {
-  const [activeTab, setActiveTab] = useState<'live' | 'mappings' | 'profile'>('live');
+  const user = useTikSyncStore((s) => s.user);
   const isLoadingStreamerData = useTikSyncStore((s) => s.isLoadingStreamerData);
   const initializeStreamerData = useTikSyncStore((s) => s.initializeStreamerData);
   const initSocketListeners = useTikSyncStore((s) => s.initSocketListeners);
+
+  // Filtrar dinámicamente el menú lateral según `user.allowedMenus` asignado por el Admin
+  const allowedNavItems = useMemo(() => {
+    const allowedSet = new Set<MenuKey>(user?.allowedMenus ?? []);
+    return ALL_STREAMER_NAV.filter((item) => allowedSet.has(item.id));
+  }, [user?.allowedMenus]);
+
+  const [activeTab, setActiveTab] = useState<MenuKey>('dashboard');
+
+  // Si la pestaña activa ya no está permitida para este usuario, cambiar automáticamente a la primera permitida
+  useEffect(() => {
+    if (allowedNavItems.length > 0 && !allowedNavItems.some((item) => item.id === activeTab)) {
+      setActiveTab(allowedNavItems[0]!.id);
+    }
+  }, [allowedNavItems, activeTab]);
 
   useEffect(() => {
     void initializeStreamerData();
@@ -39,26 +77,50 @@ export function StreamerDashboardPage() {
     return cleanup;
   }, [initializeStreamerData, initSocketListeners]);
 
+  const canAccess = (key: MenuKey): boolean => allowedNavItems.some((item) => item.id === key);
+
   return (
     <AppShell
       sectionTitle="Panel de Streamer"
-      navItems={STREAMER_NAV}
+      navItems={allowedNavItems}
       activeNavId={activeTab}
-      onSelectNav={(id) => setActiveTab(id as 'live' | 'mappings' | 'profile')}
-      showLiveStatus
+      onSelectNav={(id) => setActiveTab(id as MenuKey)}
+      showLiveStatus={canAccess('dashboard')}
     >
       {isLoadingStreamerData ? (
         <div className="flex h-96 flex-col items-center justify-center gap-3 text-zinc-400">
           <Loader2 className="h-8 w-8 animate-spin text-fuchsia-400" />
           <p className="text-sm">Cargando tus juegos, regalos y sesión en vivo...</p>
         </div>
-      ) : activeTab === 'live' ? (
-        <LiveDashboard onOpenProfile={() => setActiveTab('profile')} />
-      ) : activeTab === 'mappings' ? (
+      ) : allowedNavItems.length === 0 ? (
+        <div className="flex h-80 flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
+          <Lock className="h-10 w-10 text-zinc-600" />
+          <h3 className="mt-3 text-base font-bold text-white">Sin secciones habilitadas</h3>
+          <p className="mt-1 max-w-md text-xs text-zinc-400">
+            Tu cuenta no tiene módulos de menú asignados actualmente. Contacta con un administrador
+            de TikSync para habilitar tus permisos de acceso.
+          </p>
+        </div>
+      ) : activeTab === 'dashboard' && canAccess('dashboard') ? (
+        <LiveDashboard
+          onOpenProfile={() => {
+            if (canAccess('profile')) setActiveTab('profile');
+          }}
+        />
+      ) : activeTab === 'games' && canAccess('games') ? (
+        <GamesCatalogView
+          onOpenLive={canAccess('dashboard') ? () => setActiveTab('dashboard') : undefined}
+          onOpenConfigurator={
+            canAccess('configurator') ? () => setActiveTab('configurator') : undefined
+          }
+        />
+      ) : activeTab === 'configurator' && canAccess('configurator') ? (
         <MappingsView />
-      ) : (
+      ) : activeTab === 'profile' && canAccess('profile') ? (
         <ProfileView />
-      )}
+      ) : activeTab === 'subscriptions' && canAccess('subscriptions') ? (
+        <SubscriptionsView />
+      ) : null}
     </AppShell>
   );
 }

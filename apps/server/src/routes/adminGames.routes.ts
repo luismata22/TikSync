@@ -1,8 +1,5 @@
-import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import {
-  AdminCreateUserSchema,
-  AdminUpdateUserSchema,
   CreateGameActionSchema,
   CreateGameSchema,
   GameExportSchema,
@@ -12,180 +9,16 @@ import {
 } from '@tiksync/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
-import { getAuthUser, requireAdmin, requireAuth } from '../middleware/auth.js';
-import { realtimeHub } from '../realtime/socket.js';
+import { getAuthUser } from '../middleware/auth.js';
 import { eventQueueService } from '../services/eventQueue.js';
-import { normalizeCountryCode } from '../services/giftCatalogService.js';
 import { sessionStateService } from '../services/sessionState.js';
-import { tiktokManager } from '../services/tiktokManager.js';
 import { generateGameApiKey } from '../utils/apiKey.js';
-import { toPublicUser } from '../utils/auth.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
-export const adminRouter = Router();
+export const adminGamesRouter = Router();
 
-// Todas las rutas de /api/admin requieren sesión activa y rol ADMIN
-adminRouter.use(requireAuth, requireAdmin);
-
-// ============================================================================
-// 1. Gestión de Usuarios (Roles, Creación Manual y Habilitar/Inhabilitar)
-// ============================================================================
-
-adminRouter.get(
-  '/users',
-  asyncHandler(async (_req, res) => {
-    const users = await prisma.user.findMany({
-      orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
-      include: {
-        _count: {
-          select: {
-            mappings: true,
-            eventLogs: true,
-          },
-        },
-      },
-    });
-
-    res.json({
-      users: users.map((u) => ({
-        ...toPublicUser(u),
-        _count: u._count,
-        liveStatus: sessionStateService.getState(u.id).connectionStatus,
-      })),
-    });
-  }),
-);
-
-adminRouter.post(
-  '/users',
-  asyncHandler(async (req, res) => {
-    const input = AdminCreateUserSchema.parse(req.body);
-
-    const existing = await prisma.user.findUnique({ where: { email: input.email } });
-    if (existing) {
-      throw new AppError(
-        409,
-        'Ya existe un usuario registrado con ese correo electrónico.',
-        'EMAIL_ALREADY_EXISTS',
-      );
-    }
-
-    const passwordHash = await bcrypt.hash(input.password, 10);
-    const created = await prisma.user.create({
-      data: {
-        name: input.name,
-        email: input.email,
-        passwordHash,
-        role: input.role,
-        isActive: input.isActive,
-        tiktokUsername: input.tiktokUsername ?? null,
-        robloxUsername: input.robloxUsername ?? null,
-        countryCode: input.countryCode ? normalizeCountryCode(input.countryCode) : 'VE',
-      },
-    });
-
-    res.status(201).json({ user: toPublicUser(created) });
-  }),
-);
-
-adminRouter.patch(
-  '/users/:userId',
-  asyncHandler(async (req, res) => {
-    const adminUser = getAuthUser(res);
-    const userId = requireRouteParam(req.params['userId'], 'userId');
-    const input = AdminUpdateUserSchema.parse(req.body);
-
-    const target = await prisma.user.findUnique({ where: { id: userId } });
-    if (!target) {
-      throw new AppError(404, 'Usuario no encontrado.', 'USER_NOT_FOUND');
-    }
-
-    // Evitar que el propio admin se auto-inhabilite o se quite su rol ADMIN por accidente
-    if (target.id === adminUser.id) {
-      if (input.isActive === false) {
-        throw new AppError(
-          400,
-          'No puedes inhabilitar tu propia cuenta de administrador.',
-          'SELF_DISABLE_FORBIDDEN',
-        );
-      }
-      if (input.role === 'STREAMER') {
-        throw new AppError(
-          400,
-          'No puedes degradar tu propio rol de administrador.',
-          'SELF_DEMOTE_FORBIDDEN',
-        );
-      }
-    }
-
-    const passwordHash =
-      input.password !== undefined ? await bcrypt.hash(input.password, 10) : undefined;
-
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.email !== undefined ? { email: input.email } : {}),
-        ...(passwordHash !== undefined ? { passwordHash } : {}),
-        ...(input.role !== undefined ? { role: input.role } : {}),
-        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-        ...(input.tiktokUsername !== undefined ? { tiktokUsername: input.tiktokUsername } : {}),
-        ...(input.robloxUsername !== undefined ? { robloxUsername: input.robloxUsername } : {}),
-        ...(input.countryCode !== undefined
-          ? { countryCode: input.countryCode ? normalizeCountryCode(input.countryCode) : null }
-          : {}),
-      },
-    });
-
-    // Si fue inhabilitado: desconectar inmediatamente sus lives y sockets activos
-    if (input.isActive === false) {
-      await tiktokManager.disconnectUser(
-        updated.id,
-        'Cuenta inhabilitada por un administrador.',
-      );
-      realtimeHub.disconnectUserSockets(updated.id);
-    } else {
-      tiktokManager.updateStreamerProfileCache(
-        updated.id,
-        updated.robloxUsername,
-        updated.countryCode,
-      );
-    }
-
-    res.json({ user: toPublicUser(updated) });
-  }),
-);
-
-adminRouter.delete(
-  '/users/:userId',
-  asyncHandler(async (req, res) => {
-    const adminUser = getAuthUser(res);
-    const userId = requireRouteParam(req.params['userId'], 'userId');
-
-    if (userId === adminUser.id) {
-      throw new AppError(400, 'No puedes eliminar tu propia cuenta.', 'SELF_DELETE_FORBIDDEN');
-    }
-
-    const existing = await prisma.user.findUnique({ where: { id: userId } });
-    if (!existing) {
-      throw new AppError(404, 'Usuario no encontrado.', 'USER_NOT_FOUND');
-    }
-
-    await tiktokManager.disconnectUser(userId, 'Cuenta eliminada por un administrador.');
-    realtimeHub.disconnectUserSockets(userId);
-    eventQueueService.clearForUser(userId);
-    await prisma.user.delete({ where: { id: userId } });
-
-    res.status(204).send();
-  }),
-);
-
-// ============================================================================
-// 2. Gestión Global de Juegos (Game), API Keys y Catálogo de Acciones
-// ============================================================================
-
-adminRouter.get(
-  '/games',
+adminGamesRouter.get(
+  '/',
   asyncHandler(async (_req, res) => {
     const games = await prisma.game.findMany({
       orderBy: { createdAt: 'desc' },
@@ -209,8 +42,8 @@ adminRouter.get(
   }),
 );
 
-adminRouter.get(
-  '/games/:gameId',
+adminGamesRouter.get(
+  '/:gameId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
@@ -241,8 +74,8 @@ adminRouter.get(
   }),
 );
 
-adminRouter.post(
-  '/games',
+adminGamesRouter.post(
+  '/',
   asyncHandler(async (req, res) => {
     const input = CreateGameSchema.parse(req.body);
 
@@ -264,8 +97,8 @@ adminRouter.post(
   }),
 );
 
-adminRouter.patch(
-  '/games/:gameId',
+adminGamesRouter.patch(
+  '/:gameId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
     const input = UpdateGameSchema.parse(req.body);
@@ -295,8 +128,8 @@ adminRouter.patch(
   }),
 );
 
-adminRouter.delete(
-  '/games/:gameId',
+adminGamesRouter.delete(
+  '/:gameId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
@@ -313,8 +146,8 @@ adminRouter.delete(
   }),
 );
 
-adminRouter.post(
-  '/games/:gameId/regenerate-key',
+adminGamesRouter.post(
+  '/:gameId/regenerate-key',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
@@ -332,8 +165,8 @@ adminRouter.post(
   }),
 );
 
-adminRouter.get(
-  '/games/:gameId/roblox-snippet',
+adminGamesRouter.get(
+  '/:gameId/roblox-snippet',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
@@ -366,8 +199,8 @@ adminRouter.get(
   }),
 );
 
-adminRouter.get(
-  '/games/:gameId/export',
+adminGamesRouter.get(
+  '/:gameId/export',
   asyncHandler(async (req, res) => {
     const adminUser = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -429,8 +262,8 @@ adminRouter.get(
   }),
 );
 
-adminRouter.post(
-  '/games/import',
+adminGamesRouter.post(
+  '/import',
   asyncHandler(async (req, res) => {
     const adminUser = getAuthUser(res);
     const payload = GameExportSchema.parse(req.body);
@@ -508,12 +341,9 @@ adminRouter.post(
   }),
 );
 
-// ============================================================================
-// 3. CRUD de Acciones por Juego (GameAction)
-// ============================================================================
-
-adminRouter.post(
-  '/games/:gameId/actions',
+// CRUD de Acciones por Juego (GameAction)
+adminGamesRouter.post(
+  '/:gameId/actions',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
     const input = CreateGameActionSchema.parse(req.body);
@@ -538,8 +368,8 @@ adminRouter.post(
   }),
 );
 
-adminRouter.patch(
-  '/games/:gameId/actions/:actionId',
+adminGamesRouter.patch(
+  '/:gameId/actions/:actionId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
     const actionId = requireRouteParam(req.params['actionId'], 'actionId');
@@ -569,8 +399,8 @@ adminRouter.patch(
   }),
 );
 
-adminRouter.delete(
-  '/games/:gameId/actions/:actionId',
+adminGamesRouter.delete(
+  '/:gameId/actions/:actionId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
     const actionId = requireRouteParam(req.params['actionId'], 'actionId');

@@ -6,6 +6,7 @@ import { AdminPage } from './pages/AdminPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StreamerDashboardPage } from './pages/StreamerDashboardPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { useTikSyncStore } from './store/useTikSyncStore';
 
 function FullScreenLoader() {
@@ -79,6 +80,14 @@ export function App() {
           element={
             <PublicOnly>
               <RegisterPage />
+            </PublicOnly>
+          }
+        />
+        <Route
+          path="/verify-email"
+          element={
+            <PublicOnly>
+              <VerifyEmailPage />
             </PublicOnly>
           }
         />

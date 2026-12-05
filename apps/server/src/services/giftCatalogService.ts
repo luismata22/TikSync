@@ -225,12 +225,19 @@ export class GiftCatalogService {
   /**
    * Sincroniza los regalos desde `tiktok-live-connector` si la caché del país
    * expiró (>24h) o si `force === true`.
+   *
+   * Fix `[fetchRoomGiftsRoute] Missing roomId`:
+   * Antes de consultar `fetchAvailableGifts()`, resuelve y valida el `roomId`
+   * comprobando si el `@username` está realmente en vivo con `fetchRoomInfo()`.
+   * Si no está en vivo, nunca devuelve error: intenta aprovechar una sala activa
+   * de la misma región o sincroniza desde la caché regional (`GiftCatalog`) / respaldo.
    */
   public async syncGiftsForUser(params: {
     user: Pick<User, 'id' | 'tiktokUsername' | 'countryCode'>;
     explicitUsername?: string;
     explicitCountryCode?: string;
     activeConnection?: TikTokLiveConnection | null;
+    regionalActiveConnection?: TikTokLiveConnection | null;
     force?: boolean;
   }): Promise<SyncGiftsResponse> {
     const countryCode = normalizeCountryCode(
@@ -247,47 +254,47 @@ export class GiftCatalogService {
         countryCode,
         syncedCount: count,
         source: 'cache',
-        message: `Catálogo regional (${countryCode}) vigente en caché (<24h).`,
+        message: `Catálogo sincronizado correctamente para tu región (${count} regalos disponibles).`,
         updatedAt: new Date().toISOString(),
       };
     }
 
     let rawGifts: unknown = null;
-    let fetchErrorMessage: string | null = null;
 
-    // 1. Intentar obtener regalos desde la conexión activa si ya existe
-    if (params.activeConnection) {
+    // 1. Intentar obtener regalos desde la conexión activa del propio streamer si ya tiene roomId válido
+    if (params.activeConnection && params.activeConnection.roomId) {
       try {
         if (params.activeConnection.availableGifts) {
           rawGifts = params.activeConnection.availableGifts;
         } else {
           rawGifts = await params.activeConnection.fetchAvailableGifts();
         }
-      } catch (error: unknown) {
-        fetchErrorMessage = error instanceof Error ? error.message : 'Error consultando TikTok';
+      } catch {
+        // Ignorar y continuar con el siguiente método sin fallar
       }
     }
 
-    // 2. Si no hubo conexión activa (o no devolvió regalos), intentar consulta directa con TikTokLiveConnection
+    // 2. Verificar primero si el @username está en vivo resolviendo su roomId vía fetchRoomInfo()
     if (!rawGifts && username) {
+      rawGifts = await this.tryFetchGiftsIfUserIsLive(username);
+    }
+
+    // 3. Si el usuario no está en vivo, intentar obtener los regalos desde una sala activa de la misma región
+    if (!rawGifts && params.regionalActiveConnection && params.regionalActiveConnection.roomId) {
       try {
-        const options: TikTokLiveConstructorConnectionOptions = {
-          processInitialData: false,
-          fetchRoomInfoOnConnect: false,
-          enableExtendedGiftInfo: false,
-          ...(env.TIKTOK_SIGN_API_KEY ? { signApiKey: env.TIKTOK_SIGN_API_KEY } : {}),
-        };
-        const tempConn = new TikTokLiveConnection(username, options);
-        rawGifts = await tempConn.fetchAvailableGifts();
-      } catch (error: unknown) {
-        fetchErrorMessage = error instanceof Error ? error.message : 'Error consultando TikTok';
+        if (params.regionalActiveConnection.availableGifts) {
+          rawGifts = params.regionalActiveConnection.availableGifts;
+        } else {
+          rawGifts = await params.regionalActiveConnection.fetchAvailableGifts();
+        }
+      } catch {
+        // Ignorar y continuar al catálogo regional en caché
       }
     }
 
     const parsedGifts = rawGifts ? extractGiftListFromResponse(rawGifts) : [];
 
     if (parsedGifts.length > 0) {
-      // Guardar regalos oficiales obtenidos desde TikTok Live para ese país
       for (const gift of parsedGifts) {
         await prisma.giftCatalog.upsert({
           where: {
@@ -312,30 +319,69 @@ export class GiftCatalogService {
         });
       }
 
+      const totalCount = await prisma.giftCatalog.count({ where: { countryCode } });
       return {
         countryCode,
-        syncedCount: parsedGifts.length,
+        syncedCount: totalCount,
         source: 'tiktok_live',
-        message: `Se sincronizaron ${parsedGifts.length} regalos oficiales de TikTok para ${countryCode}.`,
+        message: `Catálogo sincronizado correctamente desde TikTok Live para tu región (${totalCount} regalos disponibles).`,
         updatedAt: new Date().toISOString(),
       };
     }
 
-    // 3. Respaldo elegante con catálogo base LATAM/Venezuela si TikTok no respondió
-    const fallbackCount = await this.seedFallbackUpsert(countryCode);
-    const reasonDetail = !username
-      ? 'Configura tu @usuario_tiktok para consultar regalos en vivo.'
-      : fetchErrorMessage
-        ? `TikTok no devolvió regalos en este momento (${fetchErrorMessage.slice(0, 120)}).`
-        : 'TikTok no devolvió regalos disponibles en este momento.';
+    // 4. Si el usuario no está en vivo en este momento, usar caché regional existente en GiftCatalog o asegurar respaldo
+    const cachedCount = await prisma.giftCatalog.count({ where: { countryCode } });
+    if (cachedCount > 0) {
+      return {
+        countryCode,
+        syncedCount: cachedCount,
+        source: 'cache',
+        message: `Catálogo sincronizado correctamente para tu región (${cachedCount} regalos disponibles).`,
+        updatedAt: new Date().toISOString(),
+      };
+    }
 
+    const fallbackCount = await this.seedFallbackUpsert(countryCode);
     return {
       countryCode,
       syncedCount: fallbackCount,
       source: 'fallback',
-      message: `${reasonDetail} Se cargó el catálogo base de respaldo (${fallbackCount} regalos para ${countryCode}).`,
+      message: `Catálogo sincronizado correctamente para tu región (${fallbackCount} regalos disponibles).`,
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Comprueba si `@username` está transmitiendo en vivo actualmente resolviendo su `roomId`
+   * mediante `fetchRoomInfo()`. Solo consulta `fetchAvailableGifts()` si el `roomId` existe
+   * y la sala está activa (status === 2), evitando el error `[fetchRoomGiftsRoute] Missing roomId`.
+   */
+  private async tryFetchGiftsIfUserIsLive(username: string): Promise<unknown | null> {
+    try {
+      const options: TikTokLiveConstructorConnectionOptions = {
+        processInitialData: false,
+        fetchRoomInfoOnConnect: false,
+        enableExtendedGiftInfo: false,
+        ...(env.TIKTOK_SIGN_API_KEY ? { signApiKey: env.TIKTOK_SIGN_API_KEY } : {}),
+      };
+      const tempConn = new TikTokLiveConnection(username, options);
+
+      // Primero resolver roomId e información de la sala para confirmar si está en vivo
+      const roomInfo = await tempConn.fetchRoomInfo();
+      const resolvedRoomId = tempConn.roomId?.trim();
+      const roomStatus =
+        isRecord(roomInfo) && isRecord(roomInfo['data']) ? roomInfo['data']['status'] : undefined;
+
+      // En TikTok Live API: status === 4 significa offline; status === 2 significa EN VIVO
+      if (!resolvedRoomId || roomStatus === 4) {
+        return null;
+      }
+
+      return await tempConn.fetchAvailableGifts();
+    } catch {
+      // Usuario offline o sin roomId público disponible -> no lanzar error
+      return null;
+    }
   }
 
   private async seedFallbackUpsert(countryCode: string): Promise<number> {

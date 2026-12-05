@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { SUPPORTED_COUNTRIES, type UserRole } from '@tiksync/shared';
+import {
+  DEFAULT_ALLOWED_MENUS,
+  MENU_PERMISSION_DEFINITIONS,
+  SUPPORTED_COUNTRIES,
+  type SubscriptionStatus,
+  type UserRole,
+} from '@tiksync/shared';
 import {
   CheckCircle2,
   Edit3,
+  KeyRound,
   Loader2,
+  MailCheck,
+  MailWarning,
   Plus,
   RefreshCw,
   Search,
@@ -17,14 +26,18 @@ import {
 } from 'lucide-react';
 import { api, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { UserMenuPermissionsModal } from './UserMenuPermissionsModal';
 
 interface UserFormState {
   id: string | null;
+  username: string;
   name: string;
   email: string;
   password: string;
   role: UserRole;
   isActive: boolean;
+  emailVerified: boolean;
+  subscriptionStatus: SubscriptionStatus;
   tiktokUsername: string;
   robloxUsername: string;
   countryCode: string;
@@ -32,11 +45,14 @@ interface UserFormState {
 
 const EMPTY_USER_FORM: UserFormState = {
   id: null,
+  username: '',
   name: '',
   email: '',
   password: '',
   role: 'STREAMER',
   isActive: true,
+  emailVerified: true,
+  subscriptionStatus: 'FREE',
   tiktokUsername: '',
   robloxUsername: '',
   countryCode: 'VE',
@@ -55,6 +71,7 @@ export function AdminUsersPanel() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<UserFormState>(EMPTY_USER_FORM);
   const [isSaving, setIsSaving] = useState(false);
+  const [permissionsUser, setPermissionsUser] = useState<AdminUserRow | null>(null);
 
   const loadUsers = async (): Promise<void> => {
     setIsLoading(true);
@@ -80,6 +97,7 @@ export function AdminUsersPanel() {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (!q) return true;
       return (
+        u.username.toLowerCase().includes(q) ||
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         (u.tiktokUsername?.toLowerCase().includes(q) ?? false) ||
@@ -105,11 +123,14 @@ export function AdminUsersPanel() {
   const openEditModal = (u: AdminUserRow): void => {
     setForm({
       id: u.id,
+      username: u.username,
       name: u.name,
       email: u.email,
       password: '',
       role: u.role,
       isActive: u.isActive,
+      emailVerified: u.emailVerified,
+      subscriptionStatus: u.subscriptionStatus,
       tiktokUsername: u.tiktokUsername ?? '',
       robloxUsername: u.robloxUsername ?? '',
       countryCode: u.countryCode ?? 'VE',
@@ -123,28 +144,35 @@ export function AdminUsersPanel() {
     try {
       if (form.id) {
         await api.adminUpdateUser(form.id, {
+          username: form.username.trim(),
           name: form.name.trim(),
           email: form.email.trim(),
           ...(form.password.trim() ? { password: form.password } : {}),
           role: form.role,
           isActive: form.isActive,
+          emailVerified: form.emailVerified,
+          subscriptionStatus: form.subscriptionStatus,
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
           countryCode: form.countryCode,
         });
-        pushToast('success', `Usuario ${form.name} actualizado.`);
+        pushToast('success', `Usuario @${form.username.trim()} actualizado.`);
       } else {
         await api.adminCreateUser({
+          username: form.username.trim(),
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
           role: form.role,
           isActive: form.isActive,
+          emailVerified: form.emailVerified,
+          subscriptionStatus: form.subscriptionStatus,
+          allowedMenus: [...DEFAULT_ALLOWED_MENUS],
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
           countryCode: form.countryCode,
         });
-        pushToast('success', `Usuario ${form.name} (${form.role}) creado correctamente.`);
+        pushToast('success', `Usuario @${form.username.trim()} (${form.role}) creado correctamente.`);
       }
       setIsModalOpen(false);
       await loadUsers();
@@ -299,9 +327,9 @@ export function AdminUsersPanel() {
               <tr>
                 <th className="px-4 py-3">Usuario</th>
                 <th className="px-4 py-3">TikTok / Roblox</th>
-                <th className="px-4 py-3">Rol</th>
+                <th className="px-4 py-3">Rol / Plan</th>
                 <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Reglas</th>
+                <th className="px-4 py-3">Menús / Reglas</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
@@ -313,10 +341,28 @@ export function AdminUsersPanel() {
                   <tr key={u.id} className="transition hover:bg-zinc-900/80">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-white">
-                        {u.name}{' '}
+                        <span className="font-mono text-cyan-300">@{u.username}</span>{' '}
+                        <span className="text-zinc-300">· {u.name}</span>{' '}
                         {isSelf && <span className="text-[10px] text-fuchsia-400">(Tú)</span>}
                       </p>
-                      <p className="text-zinc-400">{u.email}</p>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-zinc-400">
+                        <span>{u.email}</span>
+                        {u.emailVerified ? (
+                          <span
+                            title="Correo verificado"
+                            className="inline-flex items-center text-emerald-400"
+                          >
+                            <MailCheck className="h-3 w-3" />
+                          </span>
+                        ) : (
+                          <span
+                            title="Correo pendiente de verificación"
+                            className="inline-flex items-center text-amber-400"
+                          >
+                            <MailWarning className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">
                       <div className="text-zinc-300">
@@ -326,16 +372,21 @@ export function AdminUsersPanel() {
                       <div className="text-[10px] text-zinc-500">País: {u.countryCode ?? 'VE'}</div>
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          u.role === 'ADMIN'
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
-                        }`}
-                      >
-                        <Shield className="h-3 w-3" />
-                        {u.role}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={`inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            u.role === 'ADMIN'
+                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                              : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                          }`}
+                        >
+                          <Shield className="h-3 w-3" />
+                          {u.role}
+                        </span>
+                        <span className="w-fit rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                          Plan {u.subscriptionStatus}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col gap-1">
@@ -364,10 +415,26 @@ export function AdminUsersPanel() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-zinc-300">
-                      {u._count.mappings} reglas · {u._count.eventLogs} logs
+                      <div className="font-semibold text-cyan-300">
+                        {u.allowedMenus.length}/{MENU_PERMISSION_DEFINITIONS.length} menús
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        {u._count.mappings} reglas · {u._count.eventLogs} logs
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setPermissionsUser(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-40"
+                          title="Configurar Permisos de Acceso al Menú"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          Permisos
+                        </button>
+
                         <button
                           type="button"
                           disabled={isBusy || isSelf}
@@ -447,8 +514,22 @@ export function AdminUsersPanel() {
 
             <form onSubmit={(e) => void handleSaveUser(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-medium text-zinc-300">Nombre</label>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Alias único (`@username`)</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    value={form.username}
+                    onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                    placeholder="ej: streamer_pro"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
                   <input
                     type="text"
                     required
@@ -498,6 +579,24 @@ export function AdminUsersPanel() {
                 </div>
 
                 <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Suscripción</label>
+                  <select
+                    value={form.subscriptionStatus}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        subscriptionStatus: e.target.value as SubscriptionStatus,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="FREE">FREE</option>
+                    <option value="PRO">PRO</option>
+                    <option value="VIP">VIP</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">País</label>
                   <select
                     value={form.countryCode}
@@ -523,7 +622,7 @@ export function AdminUsersPanel() {
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-medium text-zinc-300">Usuario Roblox</label>
                   <input
                     type="text"
@@ -534,15 +633,27 @@ export function AdminUsersPanel() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-fuchsia-500"
-                />
-                Cuenta activa (puede iniciar sesión y conectar TikTok Live)
-              </label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-fuchsia-500"
+                  />
+                  Cuenta activa (puede iniciar sesión y conectar TikTok Live)
+                </label>
+
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={form.emailVerified}
+                    onChange={(e) => setForm((p) => ({ ...p, emailVerified: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-cyan-400"
+                  />
+                  Correo electrónico verificado
+                </label>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -564,6 +675,15 @@ export function AdminUsersPanel() {
             </form>
           </div>
         </div>
+      )}
+      {/* Modal Permisos de Acceso al Menú */}
+      {permissionsUser && (
+        <UserMenuPermissionsModal
+          key={permissionsUser.id}
+          user={permissionsUser}
+          onClose={() => setPermissionsUser(null)}
+          onSaved={loadUsers}
+        />
       )}
     </div>
   );

@@ -106,6 +106,31 @@ export class TikTokManager {
   }
 
   /**
+   * Busca una conexión activa de cualquier streamer en la misma región/país
+   * para poder consultar regalos oficiales sin molestar a cuentas offline.
+   */
+  public findActiveConnectionByCountry(countryCode: string): TikTokLiveConnection | null {
+    const normalized = countryCode.trim().toUpperCase();
+    for (const handle of this.handles.values()) {
+      if (
+        handle.connection &&
+        handle.connection.isConnected &&
+        handle.connection.roomId &&
+        (handle.countryCode ?? 'VE').toUpperCase() === normalized
+      ) {
+        return handle.connection;
+      }
+    }
+    // Como segundo recurso, cualquier conexión en vivo activa en el servidor
+    for (const handle of this.handles.values()) {
+      if (handle.connection && handle.connection.isConnected && handle.connection.roomId) {
+        return handle.connection;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Conecta dinámicamente a la transmisión de TikTok Live de un streamer específico.
    */
   public async connect(

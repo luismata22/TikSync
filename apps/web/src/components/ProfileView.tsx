@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Globe2,
   Loader2,
+  RefreshCw,
   Save,
   SearchCheck,
   User as UserIcon,
@@ -15,8 +16,8 @@ import { useTikSyncStore } from '../store/useTikSyncStore';
 
 /**
  * Vista "Mi Perfil de Conexión" del Streamer:
- * Permite guardar @usuario_tiktok, robloxUsername (con verificación pública de Roblox y avatar)
- * y el código de país para el catálogo regional de regalos.
+ * Permite guardar alias único, @usuario_tiktok (con sincronización directa de regalos al lado),
+ * robloxUsername (con verificación pública de Roblox y avatar) y el código de país.
  */
 export function ProfileView() {
   const user = useTikSyncStore((s) => s.user);
@@ -24,24 +25,52 @@ export function ProfileView() {
   const refreshGifts = useTikSyncStore((s) => s.refreshGifts);
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
+  const [username, setUsername] = useState(user?.username ?? '');
   const [name, setName] = useState(user?.name ?? '');
   const [tiktokUsername, setTiktokUsername] = useState(user?.tiktokUsername ?? '');
   const [robloxUsername, setRobloxUsername] = useState(user?.robloxUsername ?? '');
   const [countryCode, setCountryCode] = useState(user?.countryCode ?? 'VE');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isSyncingGifts, setIsSyncingGifts] = useState(false);
+  const [syncResultMessage, setSyncResultMessage] = useState<string | null>(null);
   const [isVerifyingRoblox, setIsVerifyingRoblox] = useState(false);
   const [verifiedRoblox, setVerifiedRoblox] = useState<RobloxUserLookup | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
+      setUsername(user.username);
       setName(user.name);
       setTiktokUsername(user.tiktokUsername ?? '');
       setRobloxUsername(user.robloxUsername ?? '');
       setCountryCode(user.countryCode ?? 'VE');
     }
   }, [user]);
+
+  const handleSyncTikTokGifts = async (): Promise<void> => {
+    setIsSyncingGifts(true);
+    setSyncResultMessage(null);
+    try {
+      const cleanTikTok = tiktokUsername.trim().replace(/^@+/, '');
+      const res = await api.syncTikTokGifts({
+        username: cleanTikTok || undefined,
+        countryCode,
+        force: true,
+      });
+      await refreshGifts(res.countryCode);
+      setSyncResultMessage(res.message);
+      pushToast('success', res.message);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo sincronizar el catálogo regional de regalos.';
+      pushToast('error', msg);
+    } finally {
+      setIsSyncingGifts(false);
+    }
+  };
 
   const handleVerifyRoblox = async (): Promise<void> => {
     const clean = robloxUsername.trim();
@@ -73,6 +102,7 @@ export function ProfileView() {
     setIsSaving(true);
     try {
       const updated = await api.updateProfile({
+        username: username.trim(),
         name: name.trim(),
         tiktokUsername: tiktokUsername.trim().replace(/^@+/, '') || null,
         robloxUsername: robloxUsername.trim() || null,
@@ -104,36 +134,75 @@ export function ProfileView() {
           onSubmit={(e) => void handleSave(e)}
           className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 lg:col-span-2"
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
-            <div className="relative">
-              <UserIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                required
-                minLength={2}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-              />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300">Alias único (`@username`)</label>
+              <div className="relative">
+                <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 font-mono text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
+              <div className="relative">
+                <UserIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">Usuario de TikTok Live</label>
-            <div className="relative">
-              <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                value={tiktokUsername}
-                onChange={(e) => setTiktokUsername(e.target.value)}
-                placeholder="ej: tu_canal_tiktok (sin @)"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
-              />
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={tiktokUsername}
+                  onChange={(e) => {
+                    setTiktokUsername(e.target.value);
+                    setSyncResultMessage(null);
+                  }}
+                  placeholder="ej: tu_canal_tiktok (sin @)"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingGifts}
+                onClick={() => void handleSyncTikTokGifts()}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-4 py-2.5 text-xs font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:opacity-50"
+              >
+                {isSyncingGifts ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Sincronizar regalos de mi cuenta TikTok
+              </button>
             </div>
+            {syncResultMessage && (
+              <p className="text-xs font-medium text-emerald-400">{syncResultMessage}</p>
+            )}
             <p className="text-xs text-zinc-500">
-              Se usará automáticamente para conectar tu live y sincronizar los regalos disponibles en
-              tu región.
+              Se usará automáticamente para conectar tu live y sincronizar el catálogo regional de
+              regalos de tu país ({countryCode}).
             </p>
           </div>
 

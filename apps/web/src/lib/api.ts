@@ -15,9 +15,13 @@ import type {
   InteractionState,
   LiveSessionState,
   LoginInput,
+  OAuthProvidersStatus,
+  PlatformPublicConfig,
   PublicGame,
   PublicUser,
   RegisterInput,
+  RegisterResponse,
+  ResendVerificationInput,
   RobloxQueuedEvent,
   RobloxUserLookup,
   SimulateEventInput,
@@ -28,8 +32,10 @@ import type {
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
+  UpdatePlatformSettingsInput,
   UpdateProfileInput,
   UpdateStreamerGameConfigInput,
+  VerifyEmailInput,
 } from '@tiksync/shared';
 
 const API_BASE_URL =
@@ -200,10 +206,62 @@ async function request<T>(
 }
 
 export const api = {
-  // --- Autenticación y Perfil ---
-  async register(input: RegisterInput): Promise<AuthResponse> {
-    return request<AuthResponse>(
+  // --- Plataforma Pública ---
+  async getPublicPlatformConfig(): Promise<PlatformPublicConfig> {
+    return request<PlatformPublicConfig>('/api/platform/public', undefined, { skipAuth: true });
+  },
+
+  // --- Autenticación, OAuth, Verificación de Correo y Perfil ---
+  async getOAuthProviders(): Promise<OAuthProvidersStatus> {
+    const res = await request<{ providers: OAuthProvidersStatus }>(
+      '/api/auth/oauth/providers',
+      undefined,
+      { skipAuth: true },
+    );
+    return res.providers;
+  },
+
+  getOAuthStartUrl(provider: 'google' | 'discord'): string {
+    return `${API_BASE_URL}/api/auth/oauth/${provider}`;
+  },
+
+  async checkUsernameAvailability(
+    username: string,
+  ): Promise<{ available: boolean; reason: string | null }> {
+    return request<{ available: boolean; reason: string | null }>(
+      `/api/auth/check-username?username=${encodeURIComponent(username.trim())}`,
+      undefined,
+      { skipAuth: true },
+    );
+  },
+
+  async register(input: RegisterInput): Promise<RegisterResponse> {
+    return request<RegisterResponse>(
       '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async verifyEmail(input: VerifyEmailInput): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/verify-email',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async resendVerification(
+    input: ResendVerificationInput,
+  ): Promise<{ ok: boolean; alreadyVerified: boolean; message: string }> {
+    return request<{ ok: boolean; alreadyVerified: boolean; message: string }>(
+      '/api/auth/resend-verification',
       {
         method: 'POST',
         body: JSON.stringify(input),
@@ -347,6 +405,19 @@ export const api = {
 
   async adminDeleteAction(gameId: string, actionId: string): Promise<void> {
     await request<void>(`/api/admin/games/${gameId}/actions/${actionId}`, { method: 'DELETE' });
+  },
+
+  async adminGetPlatformConfig(): Promise<PlatformPublicConfig> {
+    return request<PlatformPublicConfig>('/api/admin/platform');
+  },
+
+  async adminUpdatePlatformConfig(
+    input: UpdatePlatformSettingsInput,
+  ): Promise<PlatformPublicConfig> {
+    return request<PlatformPublicConfig>('/api/admin/platform', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   },
 
   // --- Juegos, Configuración y Reglas del Streamer ---

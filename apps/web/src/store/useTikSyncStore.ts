@@ -4,8 +4,11 @@ import type {
   LiveFeedEvent,
   LiveSessionState,
   LoginInput,
+  PlatformPublicConfig,
   PublicUser,
   RegisterInput,
+  RegisterResponse,
+  VerifyEmailInput,
 } from '@tiksync/shared';
 import {
   api,
@@ -40,6 +43,9 @@ interface TikSyncStoreState {
   sessionState: LiveSessionState;
   feed: LiveFeedEvent[];
 
+  // Configuración pública de plataforma (Términos y Redes Sociales)
+  platformConfig: PlatformPublicConfig | null;
+
   // Notificaciones
   toasts: ToastItem[];
 
@@ -48,10 +54,15 @@ interface TikSyncStoreState {
   dismissToast: (id: string) => void;
   clearFeed: () => void;
 
+  // Acciones de plataforma
+  loadPlatformConfig: () => Promise<void>;
+
   // Acciones de autenticación
   bootstrapAuth: () => Promise<void>;
   login: (input: LoginInput) => Promise<PublicUser>;
-  register: (input: RegisterInput) => Promise<PublicUser>;
+  register: (input: RegisterInput) => Promise<RegisterResponse>;
+  verifyEmail: (input: VerifyEmailInput) => Promise<PublicUser>;
+  completeOAuthLogin: (token: string) => Promise<PublicUser>;
   logout: (silent?: boolean) => void;
   setUser: (user: PublicUser) => void;
 
@@ -92,7 +103,17 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   giftsCountryCode: 'VE',
   sessionState: DEFAULT_SESSION_STATE,
   feed: [],
+  platformConfig: null,
   toasts: [],
+
+  loadPlatformConfig: async () => {
+    try {
+      const config = await api.getPublicPlatformConfig();
+      set({ platformConfig: config });
+    } catch {
+      // Silencioso para no interrumpir la navegación si falla el endpoint público
+    }
+  },
 
   pushToast: (type, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -152,7 +173,22 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   },
 
   register: async (input) => {
-    const auth = await api.register(input);
+    const res = await api.register(input);
+    if (!res.requiresEmailVerification && res.token && res.user) {
+      setStoredToken(res.token);
+      set({
+        token: res.token,
+        user: res.user,
+        giftsCountryCode: res.user.countryCode ?? 'VE',
+        feed: [],
+        sessionState: DEFAULT_SESSION_STATE,
+      });
+    }
+    return res;
+  },
+
+  verifyEmail: async (input) => {
+    const auth = await api.verifyEmail(input);
     setStoredToken(auth.token);
     set({
       token: auth.token,
@@ -162,6 +198,27 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       sessionState: DEFAULT_SESSION_STATE,
     });
     return auth.user;
+  },
+
+  completeOAuthLogin: async (token) => {
+    setStoredToken(token);
+    set({ token, isCheckingAuth: true });
+    try {
+      const user = await api.getMe();
+      set({
+        token,
+        user,
+        giftsCountryCode: user.countryCode ?? 'VE',
+        feed: [],
+        sessionState: DEFAULT_SESSION_STATE,
+        isCheckingAuth: false,
+      });
+      return user;
+    } catch (error) {
+      setStoredToken(null);
+      set({ token: null, user: null, isCheckingAuth: false });
+      throw error;
+    }
   },
 
   logout: (silent = false) => {
