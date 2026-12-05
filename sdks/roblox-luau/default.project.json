@@ -1,0 +1,9 @@
+{
+  "name": "TikSyncSDK",
+  "tree": {
+    "$className": "Folder",
+    "TikTokBridge": {
+      "$path": "TikTokBridge.luau"
+    }
+  }
+}

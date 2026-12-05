@@ -1,0 +1,570 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { SUPPORTED_COUNTRIES, type UserRole } from '@tiksync/shared';
+import {
+  CheckCircle2,
+  Edit3,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldAlert,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
+import { api, type AdminUserRow } from '../lib/api';
+import { useTikSyncStore } from '../store/useTikSyncStore';
+
+interface UserFormState {
+  id: string | null;
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  isActive: boolean;
+  tiktokUsername: string;
+  robloxUsername: string;
+  countryCode: string;
+}
+
+const EMPTY_USER_FORM: UserFormState = {
+  id: null,
+  name: '',
+  email: '',
+  password: '',
+  role: 'STREAMER',
+  isActive: true,
+  tiktokUsername: '',
+  robloxUsername: '',
+  countryCode: 'VE',
+};
+
+export function AdminUsersPanel() {
+  const currentUser = useTikSyncStore((s) => s.user);
+  const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [form, setForm] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const loadUsers = async (): Promise<void> => {
+    setIsLoading(true);
+    try {
+      const list = await api.adminGetUsers();
+      setUsers(list);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudieron cargar los usuarios.';
+      pushToast('error', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.tiktokUsername?.toLowerCase().includes(q) ?? false) ||
+        (u.robloxUsername?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [users, search, roleFilter]);
+
+  const stats = useMemo(() => {
+    return {
+      total: users.length,
+      admins: users.filter((u) => u.role === 'ADMIN').length,
+      activeStreamers: users.filter((u) => u.role === 'STREAMER' && u.isActive).length,
+      liveNow: users.filter((u) => u.liveStatus === 'CONNECTED').length,
+    };
+  }, [users]);
+
+  const openCreateModal = (): void => {
+    setForm(EMPTY_USER_FORM);
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (u: AdminUserRow): void => {
+    setForm({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      password: '',
+      role: u.role,
+      isActive: u.isActive,
+      tiktokUsername: u.tiktokUsername ?? '',
+      robloxUsername: u.robloxUsername ?? '',
+      countryCode: u.countryCode ?? 'VE',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleSaveUser = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setIsSaving(true);
+    try {
+      if (form.id) {
+        await api.adminUpdateUser(form.id, {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          ...(form.password.trim() ? { password: form.password } : {}),
+          role: form.role,
+          isActive: form.isActive,
+          tiktokUsername: form.tiktokUsername.trim() || null,
+          robloxUsername: form.robloxUsername.trim() || null,
+          countryCode: form.countryCode,
+        });
+        pushToast('success', `Usuario ${form.name} actualizado.`);
+      } else {
+        await api.adminCreateUser({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role: form.role,
+          isActive: form.isActive,
+          tiktokUsername: form.tiktokUsername.trim() || null,
+          robloxUsername: form.robloxUsername.trim() || null,
+          countryCode: form.countryCode,
+        });
+        pushToast('success', `Usuario ${form.name} (${form.role}) creado correctamente.`);
+      }
+      setIsModalOpen(false);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar el usuario.';
+      pushToast('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleRole = async (u: AdminUserRow): Promise<void> => {
+    const nextRole: UserRole = u.role === 'ADMIN' ? 'STREAMER' : 'ADMIN';
+    setBusyId(u.id);
+    try {
+      await api.adminUpdateUser(u.id, { role: nextRole });
+      pushToast('success', `Rol de ${u.name} cambiado a ${nextRole}.`);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cambiar el rol.';
+      pushToast('error', msg);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleActive = async (u: AdminUserRow): Promise<void> => {
+    const nextActive = !u.isActive;
+    setBusyId(u.id);
+    try {
+      await api.adminUpdateUser(u.id, { isActive: nextActive });
+      pushToast(
+        nextActive ? 'success' : 'warning',
+        nextActive
+          ? `Cuenta de ${u.name} habilitada.`
+          : `Cuenta de ${u.name} inhabilitada y sesiones desconectadas.`,
+      );
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cambiar el estado.';
+      pushToast('error', msg);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteUser = async (u: AdminUserRow): Promise<void> => {
+    if (!window.confirm(`¿Eliminar permanentemente a "${u.name}" (${u.email}) y sus reglas?`)) {
+      return;
+    }
+    setBusyId(u.id);
+    try {
+      await api.adminDeleteUser(u.id);
+      pushToast('info', `Usuario ${u.name} eliminado.`);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo eliminar el usuario.';
+      pushToast('error', msg);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Gestión de Usuarios</h2>
+          <p className="mt-0.5 text-sm text-zinc-400">
+            Administra cuentas de streamers y administradores, asigna roles o inhabilita accesos en
+            tiempo real.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadUsers()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Actualizar
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500"
+          >
+            <Plus className="h-4 w-4" />
+            Crear Usuario
+          </button>
+        </div>
+      </div>
+
+      {/* Métricas */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <p className="text-xs text-zinc-400">Usuarios registrados</p>
+          <p className="mt-1 text-2xl font-bold text-white">{stats.total}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <p className="text-xs text-zinc-400">Streamers activos</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-400">{stats.activeStreamers}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <p className="text-xs text-zinc-400">Administradores</p>
+          <p className="mt-1 text-2xl font-bold text-amber-400">{stats.admins}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <p className="text-xs text-zinc-400">Lives conectados ahora</p>
+          <p className="mt-1 text-2xl font-bold text-fuchsia-400">{stats.liveNow}</p>
+        </div>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre, correo, @tiktok o usuario Roblox..."
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-fuchsia-500 focus:outline-none"
+          />
+        </div>
+        <select
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value as 'ALL' | UserRole)}
+          className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm text-zinc-200 focus:border-fuchsia-500 focus:outline-none"
+        >
+          <option value="ALL">Todos los roles</option>
+          <option value="STREAMER">Solo STREAMER</option>
+          <option value="ADMIN">Solo ADMIN</option>
+        </select>
+      </div>
+
+      {/* Tabla */}
+      {isLoading ? (
+        <div className="flex h-48 items-center justify-center text-zinc-400">
+          <Loader2 className="h-6 w-6 animate-spin text-fuchsia-400" />
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-400">
+          <Users className="mx-auto mb-2 h-7 w-7 text-zinc-600" />
+          No se encontraron usuarios con esos filtros.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-900/60">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
+              <tr>
+                <th className="px-4 py-3">Usuario</th>
+                <th className="px-4 py-3">TikTok / Roblox</th>
+                <th className="px-4 py-3">Rol</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3">Reglas</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/70">
+              {filteredUsers.map((u) => {
+                const isSelf = u.id === currentUser?.id;
+                const isBusy = busyId === u.id;
+                return (
+                  <tr key={u.id} className="transition hover:bg-zinc-900/80">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-white">
+                        {u.name}{' '}
+                        {isSelf && <span className="text-[10px] text-fuchsia-400">(Tú)</span>}
+                      </p>
+                      <p className="text-zinc-400">{u.email}</p>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[11px]">
+                      <div className="text-zinc-300">
+                        TT: {u.tiktokUsername ? `@${u.tiktokUsername}` : '—'}
+                      </div>
+                      <div className="text-cyan-300">RBX: {u.robloxUsername ?? '—'}</div>
+                      <div className="text-[10px] text-zinc-500">País: {u.countryCode ?? 'VE'}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          u.role === 'ADMIN'
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                        }`}
+                      >
+                        <Shield className="h-3 w-3" />
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            u.isActive
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-300'
+                          }`}
+                        >
+                          {u.isActive ? (
+                            <>
+                              <CheckCircle2 className="h-3 w-3" /> Activo
+                            </>
+                          ) : (
+                            <>
+                              <ShieldAlert className="h-3 w-3" /> Inhabilitado
+                            </>
+                          )}
+                        </span>
+                        {u.liveStatus === 'CONNECTED' && (
+                          <span className="text-[10px] font-semibold text-fuchsia-400">
+                            ● En vivo ahora
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {u._count.mappings} reglas · {u._count.eventLogs} logs
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy || isSelf}
+                          onClick={() => void handleToggleRole(u)}
+                          className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-40"
+                          title="Cambiar rol entre STREAMER y ADMIN"
+                        >
+                          {u.role === 'ADMIN' ? 'A Streamer' : 'A Admin'}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || isSelf}
+                          onClick={() => void handleToggleActive(u)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition disabled:opacity-40 ${
+                            u.isActive
+                              ? 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                          }`}
+                        >
+                          {u.isActive ? (
+                            <>
+                              <UserX className="h-3 w-3" /> Inhabilitar
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="h-3 w-3" /> Habilitar
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => openEditModal(u)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                          title="Editar usuario"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || isSelf}
+                          onClick={() => void handleDeleteUser(u)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-30"
+                          title="Eliminar usuario"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Modal Crear / Editar Usuario */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">
+                {form.id ? 'Editar Usuario' : 'Crear Nuevo Usuario'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveUser(e)} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-medium text-zinc-300">Nombre</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Correo electrónico</label>
+                  <input
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">
+                    Contraseña {form.id && <span className="text-zinc-500">(opcional)</span>}
+                  </label>
+                  <input
+                    type="password"
+                    required={!form.id}
+                    minLength={6}
+                    value={form.password}
+                    onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                    placeholder={form.id ? 'Dejar vacío para mantener' : 'Mínimo 6 caracteres'}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Rol</label>
+                  <select
+                    value={form.role}
+                    onChange={(e) => setForm((p) => ({ ...p, role: e.target.value as UserRole }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="STREAMER">STREAMER</option>
+                    <option value="ADMIN">ADMIN</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">País</label>
+                  <select
+                    value={form.countryCode}
+                    onChange={(e) => setForm((p) => ({ ...p, countryCode: e.target.value }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  >
+                    {SUPPORTED_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Usuario TikTok</label>
+                  <input
+                    type="text"
+                    value={form.tiktokUsername}
+                    onChange={(e) => setForm((p) => ({ ...p, tiktokUsername: e.target.value }))}
+                    placeholder="sin @"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Usuario Roblox</label>
+                  <input
+                    type="text"
+                    value={form.robloxUsername}
+                    onChange={(e) => setForm((p) => ({ ...p, robloxUsername: e.target.value }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-fuchsia-500"
+                />
+                Cuenta activa (puede iniciar sesión y conectar TikTok Live)
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
+                >
+                  {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {form.id ? 'Guardar Cambios' : 'Crear Usuario'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

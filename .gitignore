@@ -1,0 +1,32 @@
+# Dependencias
+node_modules/
+
+# Compilación
+dist/
+build/
+*.tsbuildinfo
+
+# Variables de entorno (nunca subir credenciales reales)
+.env
+.env.local
+.env.*.local
+
+# Base de datos SQLite local
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+apps/server/prisma/*.db
+apps/server/prisma/*.db-*
+apps/server/prisma/dev.db*
+
+# Logs y archivos temporales
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/

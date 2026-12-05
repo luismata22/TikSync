@@ -1,0 +1,72 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import { env } from './config/env.js';
+import { prisma } from './db/prisma.js';
+import { adminRouter } from './routes/admin.js';
+import { authRouter } from './routes/auth.js';
+import { gamesRouter } from './routes/games.js';
+import { giftsRouter } from './routes/gifts.js';
+import { liveRouter } from './routes/live.js';
+import { logsRouter } from './routes/logs.js';
+import { robloxRouter } from './routes/roblox.js';
+import { simulateRouter } from './routes/simulate.js';
+import { tiktokRouter } from './routes/tiktok.js';
+import { asyncHandler, errorHandler } from './utils/errors.js';
+
+/**
+ * Construye y configura la instancia de Express para el backend SaaS de TikSync.
+ */
+export function createApp(): Express {
+  const app = express();
+
+  app.use(
+    cors({
+      origin: env.corsOrigins.length > 0 ? env.corsOrigins : true,
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  // Endpoint público de salud y verificación de conexión a base de datos
+  app.get(
+    '/api/health',
+    asyncHandler(async (_req, res) => {
+      await prisma.$queryRaw`SELECT 1`;
+      res.json({
+        status: 'ok',
+        service: 'tiksync-server',
+        timestamp: new Date().toISOString(),
+      });
+    }),
+  );
+
+  // Autenticación y perfil de streamer
+  app.use('/api/auth', authRouter);
+
+  // Rutas exclusivas de Administrador (requireAuth + requireAdmin)
+  app.use('/api/admin', adminRouter);
+
+  // Rutas de Streamer (requireAuth)
+  app.use('/api/games', gamesRouter);
+  app.use('/api/gifts', giftsRouter);
+  app.use('/api/tiktok', tiktokRouter);
+  app.use('/api/logs', logsRouter);
+  app.use('/api/live', liveRouter);
+  app.use('/api/simulate', simulateRouter);
+
+  // Puente Multi-Streamer para servidores de Roblox (autenticado por x-game-api-key)
+  app.use('/api/roblox', robloxRouter);
+
+  // Manejo de rutas API inexistentes
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: 'Ruta de API no encontrada.',
+      code: 'ROUTE_NOT_FOUND',
+    });
+  });
+
+  // Middleware global de errores
+  app.use(errorHandler);
+
+  return app;
+}

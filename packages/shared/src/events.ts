@@ -1,0 +1,219 @@
+import { z } from 'zod';
+import {
+  EventLogStatusSchema,
+  EventTypeSchema,
+  InteractionStateSchema,
+  TikTokConnectionStatusSchema,
+} from './enums.js';
+import { ActionParamsSchema } from './json.js';
+
+// ============================================================================
+// Puente Backend <-> Roblox (HTTP Batch Polling, Config Sync & Open Cloud)
+// ============================================================================
+
+/**
+ * Estructura de un evento encolado listo para ser consumido por Roblox.
+ * Incluye `targetRobloxUsername` para enrutar la acción al streamer dueño de la regla.
+ */
+export const RobloxQueuedEventSchema = z.object({
+  eventId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  userId: z.string().uuid().optional(),
+  targetRobloxUsername: z.string().nullable().default(null),
+  actionKey: z.string().min(1),
+  params: ActionParamsSchema,
+  priority: z.number().int().min(0).max(100),
+  source: z.object({
+    eventType: EventTypeSchema,
+    tiktokUser: z.string(),
+    tiktokDisplayName: z.string().optional(),
+    giftId: z.number().int().positive().optional(),
+    giftName: z.string().optional(),
+    giftImageUrl: z.string().nullable().optional(),
+    repeatCount: z.number().int().positive().optional(),
+    coinValue: z.number().int().nonnegative().optional(),
+    comment: z.string().optional(),
+    likeCount: z.number().int().nonnegative().optional(),
+    isSimulated: z.boolean().default(false),
+  }),
+  createdAt: z.string().datetime(),
+});
+export type RobloxQueuedEvent = z.infer<typeof RobloxQueuedEventSchema>;
+
+/**
+ * Respuesta del endpoint optimizado GET /api/roblox/poll?players=user1,user2,...
+ */
+export const RobloxPollResponseSchema = z.object({
+  gameId: z.string().uuid(),
+  serverTime: z.string().datetime(),
+  players: z.array(z.string()),
+  events: z.array(RobloxQueuedEventSchema),
+  remainingInQueue: z.number().int().nonnegative(),
+});
+export type RobloxPollResponse = z.infer<typeof RobloxPollResponseSchema>;
+
+/**
+ * Configuración activa de un streamer sincronizada hacia el servidor de Roblox.
+ */
+export const RobloxStreamerMappingItemSchema = z.object({
+  id: z.string().uuid(),
+  eventType: EventTypeSchema,
+  tiktokGiftId: z.number().int().positive().nullable(),
+  tiktokGiftName: z.string().nullable(),
+  giftCoinValue: z.number().int().nonnegative().nullable(),
+  giftImageUrl: z.string().nullable(),
+  threshold: z.number().int().positive().nullable(),
+  chatKeyword: z.string().nullable(),
+  actionKey: z.string(),
+  actionDisplayName: z.string(),
+  category: z.string(),
+  params: ActionParamsSchema,
+});
+export type RobloxStreamerMappingItem = z.infer<typeof RobloxStreamerMappingItemSchema>;
+
+export const RobloxStreamerConfigItemSchema = z.object({
+  userId: z.string().uuid(),
+  robloxUsername: z.string(),
+  tiktokUsername: z.string().nullable(),
+  sabotageColumnTitle: z.string(),
+  helpColumnTitle: z.string(),
+  mappings: z.array(RobloxStreamerMappingItemSchema),
+});
+export type RobloxStreamerConfigItem = z.infer<typeof RobloxStreamerConfigItemSchema>;
+
+/**
+ * Respuesta del endpoint GET /api/roblox/config?players=user1,user2,...
+ */
+export const RobloxConfigResponseSchema = z.object({
+  gameId: z.string().uuid(),
+  gameName: z.string(),
+  serverTime: z.string().datetime(),
+  streamers: z.record(z.string(), RobloxStreamerConfigItemSchema),
+});
+export type RobloxConfigResponse = z.infer<typeof RobloxConfigResponseSchema>;
+
+/**
+ * Reporte opcional de Roblox confirmando ejecución o fallo de un evento.
+ */
+export const RobloxAckPayloadSchema = z.object({
+  eventId: z.string().uuid(),
+  status: z.enum(['EXECUTED', 'FAILED']),
+  errorMessage: z.string().max(500).optional(),
+});
+export type RobloxAckPayload = z.infer<typeof RobloxAckPayloadSchema>;
+
+// ============================================================================
+// Control de Sesión en Vivo, Sincronización de Regalos y Simulador Manual
+// ============================================================================
+
+export const TikTokConnectSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, 'Debes ingresar un usuario de TikTok')
+    .max(64)
+    .transform((u) => u.replace(/^@+/, '')),
+  gameId: z.string().uuid('Debes seleccionar un juego activo'),
+});
+export type TikTokConnectInput = z.infer<typeof TikTokConnectSchema>;
+
+export const SyncGiftsInputSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .max(64)
+    .transform((u) => u.replace(/^@+/, ''))
+    .optional(),
+  countryCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Código de país inválido')
+    .optional(),
+  force: z.boolean().default(true),
+});
+export type SyncGiftsInput = z.infer<typeof SyncGiftsInputSchema>;
+
+export const SyncGiftsResponseSchema = z.object({
+  countryCode: z.string(),
+  syncedCount: z.number().int().nonnegative(),
+  source: z.enum(['tiktok_live', 'cache', 'fallback']),
+  message: z.string(),
+  updatedAt: z.string().datetime(),
+});
+export type SyncGiftsResponse = z.infer<typeof SyncGiftsResponseSchema>;
+
+export const InteractionStateUpdateSchema = z.object({
+  state: InteractionStateSchema,
+});
+export type InteractionStateUpdateInput = z.infer<typeof InteractionStateUpdateSchema>;
+
+export const SimulateEventSchema = z.object({
+  gameId: z.string().uuid('Debes seleccionar un juego'),
+  eventType: EventTypeSchema,
+  tiktokUser: z.string().trim().min(1).max(64).default('espectador_prueba'),
+  tiktokGiftId: z.number().int().positive().optional(),
+  tiktokGiftName: z.string().trim().max(100).optional(),
+  repeatCount: z.number().int().positive().default(1),
+  likeCount: z.number().int().positive().optional(),
+  comment: z.string().trim().max(200).optional(),
+  /** Permite sobrescribir el usuario de Roblox destino en pruebas; por defecto usa el del perfil */
+  targetRobloxUsername: z.string().trim().max(64).optional(),
+  /** Permite disparar directamente una acción sin pasar por reglas EventMapping */
+  directActionKey: z.string().trim().max(64).optional(),
+  paramsOverride: ActionParamsSchema.optional(),
+});
+export type SimulateEventInput = z.infer<typeof SimulateEventSchema>;
+
+/**
+ * Estado de la sesión en vivo de un streamer sincronizado por Socket.IO y REST.
+ */
+export const LiveSessionStateSchema = z.object({
+  userId: z.string().uuid().optional(),
+  activeGameId: z.string().uuid().nullable(),
+  tiktokUsername: z.string().nullable(),
+  robloxUsername: z.string().nullable().optional(),
+  connectionStatus: TikTokConnectionStatusSchema,
+  interactionState: InteractionStateSchema,
+  viewerCount: z.number().int().nonnegative(),
+  totalLikes: z.number().int().nonnegative(),
+  queueSize: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+});
+export type LiveSessionState = z.infer<typeof LiveSessionStateSchema>;
+
+/**
+ * Elemento del feed en tiempo real enviado al panel web del streamer por Socket.IO.
+ */
+export const LiveFeedEventSchema = z.object({
+  id: z.string().uuid(),
+  gameId: z.string().uuid(),
+  targetRobloxUsername: z.string().nullable().optional(),
+  tiktokUser: z.string(),
+  eventType: EventTypeSchema,
+  actionKey: z.string().nullable(),
+  actionDisplayName: z.string().nullable(),
+  summary: z.string(),
+  status: EventLogStatusSchema,
+  giftName: z.string().nullable().optional(),
+  giftImageUrl: z.string().nullable().optional(),
+  repeatCount: z.number().int().positive().nullable().optional(),
+  isSimulated: z.boolean().default(false),
+  createdAt: z.string().datetime(),
+});
+export type LiveFeedEvent = z.infer<typeof LiveFeedEventSchema>;
+
+// ============================================================================
+// Contratos tipados de Socket.IO (Backend <-> Web)
+// ============================================================================
+
+export interface ServerToClientEvents {
+  'session:state': (state: LiveSessionState) => void;
+  'feed:event': (event: LiveFeedEvent) => void;
+  'queue:updated': (payload: { gameId: string; queueSize: number }) => void;
+  'tiktok:error': (payload: { message: string; timestamp: string }) => void;
+}
+
+export interface ClientToServerEvents {
+  'session:requestState': () => void;
+}

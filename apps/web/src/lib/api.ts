@@ -1,0 +1,504 @@
+import type {
+  AdminCreateUserInput,
+  AdminUpdateUserInput,
+  AuthResponse,
+  CreateEventMappingInput,
+  CreateGameActionInput,
+  CreateGameInput,
+  CreateGiftCatalogItemInput,
+  EventLog,
+  EventMapping,
+  Game,
+  GameAction,
+  GameExportPayload,
+  GiftCatalogItem,
+  InteractionState,
+  LiveSessionState,
+  LoginInput,
+  PublicGame,
+  PublicUser,
+  RegisterInput,
+  RobloxQueuedEvent,
+  RobloxUserLookup,
+  SimulateEventInput,
+  StreamerGameConfig,
+  SyncGiftsInput,
+  SyncGiftsResponse,
+  TikTokConnectionStatus,
+  UpdateEventMappingInput,
+  UpdateGameActionInput,
+  UpdateGameInput,
+  UpdateProfileInput,
+  UpdateStreamerGameConfigInput,
+} from '@tiksync/shared';
+
+const API_BASE_URL =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
+
+export const AUTH_TOKEN_STORAGE_KEY = 'tiksync_auth_token';
+
+export function getStoredToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignorar errores de almacenamiento en entornos restringidos
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+export interface StreamerGameSummary extends PublicGame {
+  queueSize: number;
+  _count: {
+    actions: number;
+    mappings: number;
+  };
+}
+
+export interface AdminGameSummary extends Game {
+  queueSize: number;
+  _count: {
+    actions: number;
+    mappings: number;
+    eventLogs: number;
+  };
+}
+
+export interface AdminGameDetail extends Game {
+  queueSize: number;
+  actions: GameAction[];
+  _count: {
+    actions: number;
+    mappings: number;
+    eventLogs: number;
+  };
+}
+
+export interface AdminUserRow extends PublicUser {
+  liveStatus: TikTokConnectionStatus;
+  _count: {
+    mappings: number;
+    eventLogs: number;
+  };
+}
+
+export interface EventMappingWithAction extends EventMapping {
+  gameAction: GameAction;
+}
+
+export interface StreamerGameDetail extends PublicGame {
+  queueSize: number;
+  actions: GameAction[];
+  config: StreamerGameConfig;
+  mappings: EventMappingWithAction[];
+}
+
+export interface RobloxSnippetResponse {
+  gameId: string;
+  fileName: string;
+  snippet: string;
+}
+
+export interface SyncGiftsFullResponse extends SyncGiftsResponse {
+  gifts: GiftCatalogItem[];
+}
+
+export interface SimulateEventResponse {
+  ok: boolean;
+  matchedMappings: number;
+  dispatched: Array<{
+    eventId: string;
+    status: string;
+    deliveryMode: string;
+    queueSize: number;
+    targetRobloxUsername: string | null;
+    errorMessage?: string;
+  }>;
+  ignoredReason?: string;
+}
+
+interface ApiErrorBody {
+  error?: string;
+  code?: string;
+}
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(status: number, message: string, code = 'API_ERROR') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { skipAuth?: boolean },
+): Promise<T> {
+  const url = `${API_BASE_URL}${path}`;
+  const token = options?.skipAuth ? null : getStoredToken();
+
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const rawText = await response.text();
+  let parsed: unknown = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errBody = parsed as ApiErrorBody | null;
+    const code = errBody?.code ?? 'HTTP_ERROR';
+    const message = errBody?.error ?? `Error HTTP ${response.status}`;
+
+    if (
+      !options?.skipAuth &&
+      (response.status === 401 || code === 'ACCOUNT_DISABLED') &&
+      unauthorizedHandler
+    ) {
+      unauthorizedHandler();
+    }
+
+    throw new ApiError(response.status, message, code);
+  }
+
+  return parsed as T;
+}
+
+export const api = {
+  // --- Autenticación y Perfil ---
+  async register(input: RegisterInput): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async login(input: LoginInput): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async getMe(): Promise<PublicUser> {
+    const res = await request<{ user: PublicUser }>('/api/auth/me');
+    return res.user;
+  },
+
+  async updateProfile(input: UpdateProfileInput): Promise<PublicUser> {
+    const res = await request<{ user: PublicUser }>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.user;
+  },
+
+  async lookupRobloxUser(username: string): Promise<RobloxUserLookup> {
+    const res = await request<{ robloxUser: RobloxUserLookup }>(
+      `/api/auth/roblox-lookup/${encodeURIComponent(username.trim())}`,
+    );
+    return res.robloxUser;
+  },
+
+  // --- Panel Administrativo (/api/admin) ---
+  async adminGetUsers(): Promise<AdminUserRow[]> {
+    const res = await request<{ users: AdminUserRow[] }>('/api/admin/users');
+    return res.users;
+  },
+
+  async adminCreateUser(input: AdminCreateUserInput): Promise<PublicUser> {
+    const res = await request<{ user: PublicUser }>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.user;
+  },
+
+  async adminUpdateUser(userId: string, input: AdminUpdateUserInput): Promise<PublicUser> {
+    const res = await request<{ user: PublicUser }>(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.user;
+  },
+
+  async adminDeleteUser(userId: string): Promise<void> {
+    await request<void>(`/api/admin/users/${userId}`, { method: 'DELETE' });
+  },
+
+  async adminGetGames(): Promise<AdminGameSummary[]> {
+    const res = await request<{ games: AdminGameSummary[] }>('/api/admin/games');
+    return res.games;
+  },
+
+  async adminGetGame(gameId: string): Promise<AdminGameDetail> {
+    const res = await request<{ game: AdminGameDetail }>(`/api/admin/games/${gameId}`);
+    return res.game;
+  },
+
+  async adminCreateGame(input: CreateGameInput): Promise<Game> {
+    const res = await request<{ game: Game }>('/api/admin/games', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.game;
+  },
+
+  async adminUpdateGame(gameId: string, input: UpdateGameInput): Promise<Game> {
+    const res = await request<{ game: Game }>(`/api/admin/games/${gameId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.game;
+  },
+
+  async adminDeleteGame(gameId: string): Promise<void> {
+    await request<void>(`/api/admin/games/${gameId}`, { method: 'DELETE' });
+  },
+
+  async adminRegenerateGameKey(gameId: string): Promise<Game> {
+    const res = await request<{ game: Game }>(`/api/admin/games/${gameId}/regenerate-key`, {
+      method: 'POST',
+    });
+    return res.game;
+  },
+
+  async adminGetRobloxSnippet(gameId: string): Promise<RobloxSnippetResponse> {
+    return request<RobloxSnippetResponse>(`/api/admin/games/${gameId}/roblox-snippet`);
+  },
+
+  async adminExportGame(gameId: string): Promise<GameExportPayload> {
+    return request<GameExportPayload>(`/api/admin/games/${gameId}/export`);
+  },
+
+  async adminImportGame(payload: unknown): Promise<AdminGameDetail> {
+    const res = await request<{ game: AdminGameDetail }>('/api/admin/games/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.game;
+  },
+
+  async adminCreateAction(gameId: string, input: CreateGameActionInput): Promise<GameAction> {
+    const res = await request<{ action: GameAction }>(`/api/admin/games/${gameId}/actions`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.action;
+  },
+
+  async adminUpdateAction(
+    gameId: string,
+    actionId: string,
+    input: UpdateGameActionInput,
+  ): Promise<GameAction> {
+    const res = await request<{ action: GameAction }>(
+      `/api/admin/games/${gameId}/actions/${actionId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.action;
+  },
+
+  async adminDeleteAction(gameId: string, actionId: string): Promise<void> {
+    await request<void>(`/api/admin/games/${gameId}/actions/${actionId}`, { method: 'DELETE' });
+  },
+
+  // --- Juegos, Configuración y Reglas del Streamer ---
+  async getGames(): Promise<StreamerGameSummary[]> {
+    const res = await request<{ games: StreamerGameSummary[] }>('/api/games');
+    return res.games;
+  },
+
+  async getGame(gameId: string): Promise<StreamerGameDetail> {
+    const res = await request<{ game: StreamerGameDetail }>(`/api/games/${gameId}`);
+    return res.game;
+  },
+
+  async updateGameConfig(
+    gameId: string,
+    input: UpdateStreamerGameConfigInput,
+  ): Promise<StreamerGameConfig> {
+    const res = await request<{ config: StreamerGameConfig }>(`/api/games/${gameId}/config`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.config;
+  },
+
+  async createMapping(
+    gameId: string,
+    input: CreateEventMappingInput,
+  ): Promise<EventMappingWithAction> {
+    const res = await request<{ mapping: EventMappingWithAction }>(
+      `/api/games/${gameId}/mappings`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.mapping;
+  },
+
+  async updateMapping(
+    gameId: string,
+    mappingId: string,
+    input: UpdateEventMappingInput,
+  ): Promise<EventMappingWithAction> {
+    const res = await request<{ mapping: EventMappingWithAction }>(
+      `/api/games/${gameId}/mappings/${mappingId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.mapping;
+  },
+
+  async deleteMapping(gameId: string, mappingId: string): Promise<void> {
+    await request<void>(`/api/games/${gameId}/mappings/${mappingId}`, { method: 'DELETE' });
+  },
+
+  // --- Catálogo Regional de Regalos y Sincronización TikTok ---
+  async getGifts(params?: {
+    countryCode?: string;
+    q?: string;
+  }): Promise<{ countryCode: string; gifts: GiftCatalogItem[] }> {
+    const search = new URLSearchParams();
+    if (params?.countryCode) search.set('countryCode', params.countryCode);
+    if (params?.q?.trim()) search.set('q', params.q.trim());
+    const qs = search.toString() ? `?${search.toString()}` : '';
+    return request<{ countryCode: string; gifts: GiftCatalogItem[] }>(`/api/gifts${qs}`);
+  },
+
+  async syncTikTokGifts(input?: Partial<SyncGiftsInput>): Promise<SyncGiftsFullResponse> {
+    return request<SyncGiftsFullResponse>('/api/tiktok/sync-gifts', {
+      method: 'POST',
+      body: JSON.stringify({ force: true, ...(input ?? {}) }),
+    });
+  },
+
+  async createGift(input: CreateGiftCatalogItemInput): Promise<GiftCatalogItem> {
+    const res = await request<{ gift: GiftCatalogItem }>('/api/gifts', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.gift;
+  },
+
+  async deleteGift(id: string): Promise<void> {
+    await request<void>(`/api/gifts/${id}`, { method: 'DELETE' });
+  },
+
+  // --- Logs ---
+  async getLogs(gameId?: string, limit = 30): Promise<EventLog[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (gameId) params.set('gameId', gameId);
+    const res = await request<{ logs: EventLog[] }>(`/api/logs?${params.toString()}`);
+    return res.logs;
+  },
+
+  // --- Sesión en Vivo, Cola y Simulador ---
+  async getLiveState(): Promise<LiveSessionState> {
+    const res = await request<{ state: LiveSessionState }>('/api/live/state');
+    return res.state;
+  },
+
+  async setActiveGame(gameId: string | null): Promise<LiveSessionState> {
+    const res = await request<{ state: LiveSessionState }>('/api/live/active-game', {
+      method: 'PATCH',
+      body: JSON.stringify({ gameId }),
+    });
+    return res.state;
+  },
+
+  async setInteractionState(state: InteractionState): Promise<LiveSessionState> {
+    const res = await request<{ state: LiveSessionState }>('/api/live/interaction-state', {
+      method: 'PATCH',
+      body: JSON.stringify({ state }),
+    });
+    return res.state;
+  },
+
+  async connectTikTok(username: string, gameId: string): Promise<LiveSessionState> {
+    const res = await request<{ state: LiveSessionState }>('/api/live/connect', {
+      method: 'POST',
+      body: JSON.stringify({ username, gameId }),
+    });
+    return res.state;
+  },
+
+  async disconnectTikTok(): Promise<LiveSessionState> {
+    const res = await request<{ state: LiveSessionState }>('/api/live/disconnect', {
+      method: 'POST',
+    });
+    return res.state;
+  },
+
+  async clearQueue(gameId?: string): Promise<{ clearedCount: number; state: LiveSessionState }> {
+    return request<{ clearedCount: number; state: LiveSessionState }>('/api/live/queue/clear', {
+      method: 'POST',
+      body: JSON.stringify(gameId ? { gameId } : { clearAll: true }),
+    });
+  },
+
+  async getQueue(
+    gameId: string,
+  ): Promise<{ gameId: string; queueSize: number; events: RobloxQueuedEvent[] }> {
+    return request<{ gameId: string; queueSize: number; events: RobloxQueuedEvent[] }>(
+      `/api/live/queue/${gameId}`,
+    );
+  },
+
+  async simulateEvent(input: SimulateEventInput): Promise<SimulateEventResponse> {
+    return request<SimulateEventResponse>('/api/simulate', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+};

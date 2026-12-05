@@ -1,0 +1,33 @@
+{
+  "name": "ObbyCaoticoTikTok",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "TikSyncShared": {
+        "$path": "src/ReplicatedStorage"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "TikSyncSDK": {
+        "$className": "Folder",
+        "TikTokBridge": {
+          "$path": "../../../sdks/roblox-luau/TikTokBridge.luau"
+        }
+      },
+      "ObbyCaoticoServer": {
+        "$path": "src/ServerScriptService"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "ObbyCaoticoClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts"
+        }
+      }
+    }
+  }
+}

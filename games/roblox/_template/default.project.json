@@ -1,0 +1,36 @@
+{
+  "name": "TikSyncTemplateGame",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "TikSyncShared": {
+        "$className": "Folder",
+        "TikSyncRemotes": {
+          "$path": "src/ReplicatedStorage/TikSyncRemotes.luau"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "TikSyncSDK": {
+        "$className": "Folder",
+        "TikTokBridge": {
+          "$path": "../../../sdks/roblox-luau/TikTokBridge.luau"
+        }
+      },
+      "TikSyncGame": {
+        "$path": "src/ServerScriptService"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "TikTokAlertUI": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/TikTokAlertUI.client.luau"
+        }
+      }
+    }
+  }
+}

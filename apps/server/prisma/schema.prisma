@@ -1,0 +1,201 @@
+// ============================================================================
+// Esquema Prisma de TikSync (SaaS Multi-Streamer / Multi-Juego TikTok <-> Roblox)
+// ============================================================================
+// En desarrollo utiliza SQLite con PRAGMA journal_mode = WAL para alta concurrencia.
+// Para migrar a PostgreSQL basta cambiar `provider = "postgresql"` y `DATABASE_URL`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enumeraciones
+// ============================================================================
+
+enum UserRole {
+  ADMIN
+  STREAMER
+}
+
+enum DeliveryMode {
+  POLLING
+  OPEN_CLOUD
+}
+
+enum EventType {
+  GIFT
+  LIKE_THRESHOLD
+  SHARE
+  FOLLOW
+  CHAT_COMMAND
+  JOIN
+}
+
+enum StreakMode {
+  ON_REPEAT_END
+  PER_UNIT
+}
+
+enum EventLogStatus {
+  QUEUED
+  SENT
+  EXECUTED
+  FAILED
+  IGNORED
+}
+
+// ============================================================================
+// Modelos de Datos
+// ============================================================================
+
+/// Usuarios de la plataforma (Administradores y Streamers).
+/// Diseñado para permitir futuras suscripciones sin modificar la estructura base.
+model User {
+  id             String   @id @default(uuid())
+  name           String
+  email          String   @unique
+  passwordHash   String
+  role           UserRole @default(STREAMER)
+  isActive       Boolean  @default(true)
+  tiktokUsername String?
+  robloxUsername String?
+  countryCode    String?  @default("VE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  gameConfigs StreamerGameConfig[]
+  mappings    EventMapping[]
+  eventLogs   EventLog[]
+
+  @@index([role, isActive])
+  @@index([robloxUsername])
+}
+
+/// Juegos registrados globalmente por el Administrador.
+model Game {
+  id               String       @id @default(uuid())
+  name             String
+  slug             String       @unique
+  description      String?
+  thumbnailUrl     String?
+  robloxUniverseId String?
+  robloxPlaceId    String?
+  apiKey           String       @unique
+  isActive         Boolean      @default(true)
+  deliveryMode     DeliveryMode @default(POLLING)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  actions         GameAction[]
+  streamerConfigs StreamerGameConfig[]
+  mappings        EventMapping[]
+  eventLogs       EventLog[]
+}
+
+/// Catálogo de acciones disponibles por cada juego (gestionado por ADMIN).
+model GameAction {
+  id                String   @id @default(uuid())
+  gameId            String
+  actionKey         String
+  displayName       String
+  description       String?
+  category          String   @default("General")
+  defaultParamsJson String   @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  game     Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  mappings EventMapping[]
+
+  @@unique([gameId, actionKey])
+  @@index([gameId])
+}
+
+/// Configuración personalizada por Streamer + Juego (títulos de bandos/columnas, etc.).
+model StreamerGameConfig {
+  id                  String   @id @default(uuid())
+  userId              String
+  gameId              String
+  sabotageColumnTitle String   @default("SABOTAJES")
+  helpColumnTitle     String   @default("AYUDAS")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@index([gameId])
+}
+
+/// Reglas TikTok Live -> Acción de Roblox, completamente aisladas por Streamer y Juego.
+model EventMapping {
+  id                 String     @id @default(uuid())
+  userId             String
+  gameId             String
+  gameActionId       String
+  eventType          EventType
+  tiktokGiftId       Int?
+  tiktokGiftName     String?
+  giftCoinValue      Int?
+  giftImageUrl       String?
+  threshold          Int?
+  chatKeyword        String?
+  paramsOverrideJson String?
+  cooldownMs         Int        @default(0)
+  priority           Int        @default(0)
+  isEnabled          Boolean    @default(true)
+  streakMode         StreakMode @default(ON_REPEAT_END)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game       Game       @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gameAction GameAction @relation(fields: [gameActionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, gameId, eventType, isEnabled])
+  @@index([userId, gameId, tiktokGiftId])
+}
+
+/// Caché regional de regalos de TikTok Live por código de país (ej. VE, MX, CO, ES).
+model GiftCatalog {
+  id           String   @id @default(uuid())
+  giftId       Int
+  name         String
+  diamondCount Int      @default(1)
+  imageUrl     String?
+  countryCode  String   @default("VE")
+  isCustom     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([giftId, countryCode])
+  @@index([countryCode, diamondCount])
+  @@index([countryCode, name])
+}
+
+/// Historial y auditoría de eventos procesados y despachados hacia Roblox.
+model EventLog {
+  id                   String         @id @default(uuid())
+  userId               String?
+  gameId               String
+  targetRobloxUsername String?
+  tiktokUser           String
+  eventType            EventType
+  actionKey            String
+  payloadJson          String
+  status               EventLogStatus @default(QUEUED)
+  createdAt            DateTime       @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  game Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, createdAt])
+  @@index([userId, gameId, createdAt])
+  @@index([gameId, status])
+}

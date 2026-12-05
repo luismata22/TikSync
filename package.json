@@ -1,0 +1,28 @@
+{
+  "name": "tiksync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma interactiva multi-juego TikTok Live <-> Roblox",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:server": "npm run dev --workspace=@tiksync/server",
+    "dev:web": "npm run dev --workspace=@tiksync/web",
+    "build": "npm run build --workspace=@tiksync/shared && npm run build --workspace=@tiksync/server && npm run build --workspace=@tiksync/web",
+    "typecheck": "npm run typecheck --workspace=@tiksync/shared && npm run typecheck --workspace=@tiksync/server && npm run typecheck --workspace=@tiksync/web",
+    "clean": "npm run clean --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace=@tiksync/server",
+    "db:migrate": "npm run db:migrate --workspace=@tiksync/server",
+    "db:push": "npm run db:push --workspace=@tiksync/server",
+    "db:seed": "npm run db:seed --workspace=@tiksync/server",
+    "db:studio": "npm run db:studio --workspace=@tiksync/server"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

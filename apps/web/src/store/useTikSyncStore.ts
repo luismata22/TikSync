@@ -1,0 +1,347 @@
+import { create } from 'zustand';
+import type {
+  GiftCatalogItem,
+  LiveFeedEvent,
+  LiveSessionState,
+  LoginInput,
+  PublicUser,
+  RegisterInput,
+} from '@tiksync/shared';
+import {
+  api,
+  getStoredToken,
+  setStoredToken,
+  setUnauthorizedHandler,
+  type StreamerGameDetail,
+  type StreamerGameSummary,
+} from '../lib/api';
+import { connectSocket, disconnectSocket } from '../lib/socket';
+
+export interface ToastItem {
+  id: string;
+  type: 'success' | 'error' | 'info' | 'warning';
+  message: string;
+}
+
+interface TikSyncStoreState {
+  // Autenticación
+  token: string | null;
+  user: PublicUser | null;
+  isCheckingAuth: boolean;
+
+  // Datos del panel Streamer
+  socketConnected: boolean;
+  isLoadingStreamerData: boolean;
+  games: StreamerGameSummary[];
+  selectedGameId: string | null;
+  selectedGameDetail: StreamerGameDetail | null;
+  gifts: GiftCatalogItem[];
+  giftsCountryCode: string;
+  sessionState: LiveSessionState;
+  feed: LiveFeedEvent[];
+
+  // Notificaciones
+  toasts: ToastItem[];
+
+  // Acciones de notificaciones
+  pushToast: (type: ToastItem['type'], message: string) => void;
+  dismissToast: (id: string) => void;
+  clearFeed: () => void;
+
+  // Acciones de autenticación
+  bootstrapAuth: () => Promise<void>;
+  login: (input: LoginInput) => Promise<PublicUser>;
+  register: (input: RegisterInput) => Promise<PublicUser>;
+  logout: (silent?: boolean) => void;
+  setUser: (user: PublicUser) => void;
+
+  // Acciones del panel Streamer
+  initializeStreamerData: () => Promise<void>;
+  initSocketListeners: () => () => void;
+  refreshGames: () => Promise<void>;
+  refreshSelectedGame: (gameId?: string | null) => Promise<void>;
+  refreshGifts: (countryCode?: string) => Promise<void>;
+  selectGame: (gameId: string | null, syncAsActiveOnServer?: boolean) => Promise<void>;
+}
+
+const DEFAULT_SESSION_STATE: LiveSessionState = {
+  activeGameId: null,
+  tiktokUsername: null,
+  robloxUsername: null,
+  connectionStatus: 'DISCONNECTED',
+  interactionState: 'STOPPED',
+  viewerCount: 0,
+  totalLikes: 0,
+  queueSize: 0,
+  lastError: null,
+};
+
+const MAX_FEED_ITEMS = 120;
+
+export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
+  token: getStoredToken(),
+  user: null,
+  isCheckingAuth: true,
+
+  socketConnected: false,
+  isLoadingStreamerData: false,
+  games: [],
+  selectedGameId: null,
+  selectedGameDetail: null,
+  gifts: [],
+  giftsCountryCode: 'VE',
+  sessionState: DEFAULT_SESSION_STATE,
+  feed: [],
+  toasts: [],
+
+  pushToast: (type, message) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    set((state) => ({
+      toasts: [...state.toasts.slice(-4), { id, type, message }],
+    }));
+    window.setTimeout(() => {
+      get().dismissToast(id);
+    }, 4500);
+  },
+
+  dismissToast: (id) =>
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== id),
+    })),
+
+  clearFeed: () => set({ feed: [] }),
+
+  bootstrapAuth: async () => {
+    setUnauthorizedHandler(() => {
+      get().logout(true);
+    });
+
+    const stored = getStoredToken();
+    if (!stored) {
+      set({ token: null, user: null, isCheckingAuth: false });
+      return;
+    }
+
+    set({ isCheckingAuth: true, token: stored });
+    try {
+      const user = await api.getMe();
+      set({
+        user,
+        token: stored,
+        giftsCountryCode: user.countryCode ?? 'VE',
+        isCheckingAuth: false,
+      });
+    } catch {
+      setStoredToken(null);
+      disconnectSocket();
+      set({ token: null, user: null, isCheckingAuth: false });
+    }
+  },
+
+  login: async (input) => {
+    const auth = await api.login(input);
+    setStoredToken(auth.token);
+    set({
+      token: auth.token,
+      user: auth.user,
+      giftsCountryCode: auth.user.countryCode ?? 'VE',
+      feed: [],
+      sessionState: DEFAULT_SESSION_STATE,
+    });
+    return auth.user;
+  },
+
+  register: async (input) => {
+    const auth = await api.register(input);
+    setStoredToken(auth.token);
+    set({
+      token: auth.token,
+      user: auth.user,
+      giftsCountryCode: auth.user.countryCode ?? 'VE',
+      feed: [],
+      sessionState: DEFAULT_SESSION_STATE,
+    });
+    return auth.user;
+  },
+
+  logout: (silent = false) => {
+    setStoredToken(null);
+    disconnectSocket();
+    set({
+      token: null,
+      user: null,
+      socketConnected: false,
+      games: [],
+      selectedGameId: null,
+      selectedGameDetail: null,
+      gifts: [],
+      sessionState: DEFAULT_SESSION_STATE,
+      feed: [],
+    });
+    if (!silent) {
+      get().pushToast('info', 'Sesión cerrada correctamente.');
+    }
+  },
+
+  setUser: (user) =>
+    set({
+      user,
+      giftsCountryCode: user.countryCode ?? 'VE',
+    }),
+
+  initializeStreamerData: async () => {
+    const user = get().user;
+    if (!user) return;
+
+    set({ isLoadingStreamerData: true });
+    try {
+      const [games, giftPayload, sessionState] = await Promise.all([
+        api.getGames(),
+        api.getGifts({ countryCode: user.countryCode ?? 'VE' }),
+        api.getLiveState(),
+      ]);
+
+      const currentSelected = get().selectedGameId;
+      const validCurrent =
+        currentSelected && games.some((g) => g.id === currentSelected) ? currentSelected : null;
+
+      const initialGameId =
+        validCurrent ??
+        (sessionState.activeGameId && games.some((g) => g.id === sessionState.activeGameId)
+          ? sessionState.activeGameId
+          : null) ??
+        games[0]?.id ??
+        null;
+
+      set({
+        games,
+        gifts: giftPayload.gifts,
+        giftsCountryCode: giftPayload.countryCode,
+        sessionState,
+        selectedGameId: initialGameId,
+      });
+
+      if (initialGameId) {
+        await get().refreshSelectedGame(initialGameId);
+      } else {
+        set({ selectedGameDetail: null });
+      }
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'No se pudo cargar la configuración del streamer.';
+      get().pushToast('error', message);
+    } finally {
+      set({ isLoadingStreamerData: false });
+    }
+  },
+
+  initSocketListeners: () => {
+    const token = get().token;
+    if (!token) {
+      return () => undefined;
+    }
+
+    const socket = connectSocket(token);
+
+    const onConnect = (): void => {
+      set({ socketConnected: true });
+      socket.emit('session:requestState');
+    };
+
+    const onDisconnect = (): void => {
+      set({ socketConnected: false });
+    };
+
+    const onSessionState = (sessionState: LiveSessionState): void => {
+      set((state) => ({
+        sessionState,
+        selectedGameId: state.selectedGameId ?? sessionState.activeGameId,
+      }));
+    };
+
+    const onFeedEvent = (event: LiveFeedEvent): void => {
+      set((state) => ({
+        feed: [event, ...state.feed].slice(0, MAX_FEED_ITEMS),
+      }));
+    };
+
+    const onQueueUpdated = ({ gameId, queueSize }: { gameId: string; queueSize: number }): void => {
+      set((state) => ({
+        games: state.games.map((g) => (g.id === gameId ? { ...g, queueSize } : g)),
+        selectedGameDetail:
+          state.selectedGameDetail && state.selectedGameDetail.id === gameId
+            ? { ...state.selectedGameDetail, queueSize }
+            : state.selectedGameDetail,
+      }));
+    };
+
+    const onTikTokError = ({ message }: { message: string; timestamp: string }): void => {
+      get().pushToast('warning', `TikTok Live: ${message}`);
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('session:state', onSessionState);
+    socket.on('feed:event', onFeedEvent);
+    socket.on('queue:updated', onQueueUpdated);
+    socket.on('tiktok:error', onTikTokError);
+
+    if (socket.connected) {
+      onConnect();
+    }
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('session:state', onSessionState);
+      socket.off('feed:event', onFeedEvent);
+      socket.off('queue:updated', onQueueUpdated);
+      socket.off('tiktok:error', onTikTokError);
+    };
+  },
+
+  refreshGames: async () => {
+    const games = await api.getGames();
+    const currentSelected = get().selectedGameId;
+    const stillExists = currentSelected && games.some((g) => g.id === currentSelected);
+    const nextSelectedId = stillExists ? currentSelected : (games[0]?.id ?? null);
+
+    set({ games, selectedGameId: nextSelectedId });
+    if (nextSelectedId) {
+      await get().refreshSelectedGame(nextSelectedId);
+    } else {
+      set({ selectedGameDetail: null });
+    }
+  },
+
+  refreshSelectedGame: async (explicitId) => {
+    const targetId = explicitId !== undefined ? explicitId : get().selectedGameId;
+    if (!targetId) {
+      set({ selectedGameDetail: null });
+      return;
+    }
+    const detail = await api.getGame(targetId);
+    set({ selectedGameDetail: detail });
+  },
+
+  refreshGifts: async (countryCode) => {
+    const targetCountry = countryCode ?? get().user?.countryCode ?? get().giftsCountryCode ?? 'VE';
+    const res = await api.getGifts({ countryCode: targetCountry });
+    set({ gifts: res.gifts, giftsCountryCode: res.countryCode });
+  },
+
+  selectGame: async (gameId, syncAsActiveOnServer = true) => {
+    set({ selectedGameId: gameId });
+    if (syncAsActiveOnServer) {
+      try {
+        const sessionState = await api.setActiveGame(gameId);
+        set({ sessionState });
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : 'No se pudo cambiar el juego activo.';
+        get().pushToast('error', message);
+      }
+    }
+    await get().refreshSelectedGame(gameId);
+  },
+}));

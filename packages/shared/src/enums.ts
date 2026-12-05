@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+/**
+ * Roles de usuario dentro de la plataforma SaaS TikSync:
+ * - ADMIN: Gestiona usuarios, roles, juegos globales, acciones y claves API.
+ * - STREAMER: Vincula su TikTok <-> Roblox, configura sus reglas y controla su sesión en vivo.
+ */
+export const UserRoleSchema = z.enum(['ADMIN', 'STREAMER']);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+/**
+ * Modo de entrega de eventos hacia Roblox:
+ * - POLLING: El juego consulta periódicamente GET /api/roblox/poll.
+ * - OPEN_CLOUD: El backend publica directamente a MessagingService vía Open Cloud API.
+ */
+export const DeliveryModeSchema = z.enum(['POLLING', 'OPEN_CLOUD']);
+export type DeliveryMode = z.infer<typeof DeliveryModeSchema>;
+
+/**
+ * Tipos de eventos soportados desde TikTok Live.
+ */
+export const EventTypeSchema = z.enum([
+  'GIFT',
+  'LIKE_THRESHOLD',
+  'SHARE',
+  'FOLLOW',
+  'CHAT_COMMAND',
+  'JOIN',
+]);
+export type EventType = z.infer<typeof EventTypeSchema>;
+
+/**
+ * Estrategia de disparo para regalos en racha (streaks, giftType === 1):
+ * - ON_REPEAT_END: Dispara una sola vez cuando finaliza la racha (repeatEnd === true).
+ * - PER_UNIT: Dispara por cada unidad/delta recibida durante la racha.
+ */
+export const StreakModeSchema = z.enum(['ON_REPEAT_END', 'PER_UNIT']);
+export type StreakMode = z.infer<typeof StreakModeSchema>;
+
+/**
+ * Estados del ciclo de vida de un evento registrado en EventLog.
+ */
+export const EventLogStatusSchema = z.enum([
+  'QUEUED',
+  'SENT',
+  'EXECUTED',
+  'FAILED',
+  'IGNORED',
+]);
+export type EventLogStatus = z.infer<typeof EventLogStatusSchema>;
+
+/**
+ * Estado global de control de interacciones en vivo por streamer:
+ * - RUNNING: Los eventos se procesan y se despachan a Roblox.
+ * - PAUSED: Los eventos se muestran en el feed web, pero NO se envían a Roblox.
+ * - STOPPED: Despacho detenido / inactivo.
+ */
+export const InteractionStateSchema = z.enum(['RUNNING', 'PAUSED', 'STOPPED']);
+export type InteractionState = z.infer<typeof InteractionStateSchema>;
+
+/**
+ * Estado de la conexión con TikTok Live.
+ */
+export const TikTokConnectionStatusSchema = z.enum([
+  'DISCONNECTED',
+  'CONNECTING',
+  'CONNECTED',
+  'RECONNECTING',
+  'ERROR',
+]);
+export type TikTokConnectionStatus = z.infer<typeof TikTokConnectionStatusSchema>;
