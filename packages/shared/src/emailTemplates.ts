@@ -1,15 +1,17 @@
 import { z } from 'zod';
 
 /**
- * Claves oficiales de las 7 plantillas de correo automáticas de TikSync.
+ * Claves oficiales de las 9 plantillas de correo automáticas de TikSync.
  */
 export const EMAIL_TEMPLATE_KEYS = [
+  'WELCOME',
   'VERIFICATION',
   'PASSWORD_RESET',
   'ADMIN_PAYMENT_REVIEW',
   'PAYMENT_REJECTED',
   'MANUAL_PLAN_ASSIGNED',
   'INVOICE',
+  'TRIAL_STARTED',
   'TRIAL_EXPIRING',
 ] as const;
 
@@ -71,6 +73,11 @@ export type TestEmailTemplateInput = z.infer<typeof TestEmailTemplateSchema>;
  * y pruebas de envío real de cada plantilla.
  */
 export const EMAIL_TEMPLATE_SAMPLE_VARIABLES: Record<EmailTemplateKey, Record<string, string>> = {
+  WELCOME: {
+    userName: 'Alex Streamer',
+    email: 'alex@streamer.gg',
+    loginUrl: 'http://localhost:5173/login',
+  },
   VERIFICATION: {
     userName: 'Alex Streamer',
     username: 'alex_live',
@@ -128,6 +135,15 @@ export const EMAIL_TEMPLATE_SAMPLE_VARIABLES: Record<EmailTemplateKey, Record<st
     reference: 'PP-ORDER-8374921',
     startsAt: '06 de diciembre de 2026',
     expiresAt: '10 de enero de 2027',
+    gamesList: 'Obby Caótico TikTok, Torre Interactiva',
+  },
+  TRIAL_STARTED: {
+    userName: 'Alex Streamer',
+    planName: 'Plan Pro Caos',
+    trialDays: '7',
+    amount: '$0.00 (Período de Prueba Gratuita)',
+    startsAt: '06 de diciembre de 2026',
+    expiresAt: '13 de diciembre de 2026',
     gamesList: 'Obby Caótico TikTok, Torre Interactiva',
   },
   TRIAL_EXPIRING: {

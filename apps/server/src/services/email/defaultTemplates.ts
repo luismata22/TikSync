@@ -43,10 +43,61 @@ function wrapEmailShell(params: {
 }
 
 /**
- * Definición oficial de las 7 plantillas automáticas editables de TikSync.
+ * Definición oficial de las 9 plantillas automáticas editables de TikSync.
  * Se precargan mediante `prisma/seed.ts` (upsert) y sirven de respaldo y restauración.
  */
 export const DEFAULT_EMAIL_TEMPLATES: readonly DefaultEmailTemplateDefinition[] = [
+  {
+    key: 'WELCOME',
+    name: 'Correo de Bienvenida',
+    description:
+      'Se envía automáticamente al confirmar el correo electrónico o al crear una cuenta nueva por primera vez con Google o Discord OAuth.',
+    defaultSubject: '¡Bienvenido a TikSync, {{userName}}! Tu panel está listo',
+    availableVariables: ['{{userName}}', '{{email}}', '{{loginUrl}}'],
+    defaultBodyHtml: wrapEmailShell({
+      borderColor: '#22d3ee66',
+      badgeText: 'Bienvenido a TikSync',
+      badgeColor: '#22d3ee',
+      titleHtml: '¡Hola <span style="color:#e879f9;">{{userName}}</span>, bienvenido a TikSync!',
+      bodyHtml: `<p style="margin:0 0 16px; color:#a1a1aa; font-size:14px; line-height:1.65;">
+        Tu cuenta asociada a <strong style="color:#ffffff;">{{email}}</strong> ya está activa y lista para conectar tus transmisiones de <strong style="color:#22d3ee;">TikTok Live</strong> con juegos interactivos de <strong style="color:#e879f9;">Roblox</strong> en tiempo real.
+      </p>
+      <div style="margin:20px 0; padding:18px 20px; background:#141419; border:1px solid #27272a; border-radius:14px;">
+        <p style="margin:0 0 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#67e8f9;">
+          Tus primeros 3 pasos en TikSync
+        </p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; font-size:13px; color:#e4e4e7;">
+          <tr>
+            <td style="padding:7px 10px 7px 0; vertical-align:top; width:26px; font-weight:800; color:#22d3ee;">1.</td>
+            <td style="padding:7px 0; line-height:1.55;">
+              <strong style="color:#ffffff;">Vincula tu cuenta en Mi Perfil:</strong> configura tu <span style="color:#e879f9;">@usuario de TikTok Live</span>, verifica tu usuario exacto de <span style="color:#22d3ee;">Roblox</span> y sincroniza el catálogo de regalos de tu país.
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px 7px 0; vertical-align:top; width:26px; font-weight:800; color:#a855f7;">2.</td>
+            <td style="padding:7px 0; line-height:1.55;">
+              <strong style="color:#ffffff;">Explora los Juegos Interactivos:</strong> descubre el catálogo disponible y personaliza tus reglas de sabotajes, ayudas, likes y comandos de chat.
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:7px 10px 7px 0; vertical-align:top; width:26px; font-weight:800; color:#e879f9;">3.</td>
+            <td style="padding:7px 0; line-height:1.55;">
+              <strong style="color:#ffffff;">Activa un Plan o Prueba Gratuita:</strong> desbloquea tus juegos favoritos desde la sección <strong style="color:#34d399;">Suscripción</strong> y sal en vivo en minutos.
+            </td>
+          </tr>
+        </table>
+      </div>
+      <div style="margin:24px 0 8px; text-align:center;">
+        <a href="{{loginUrl}}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:13px 28px; border-radius:12px; background:linear-gradient(90deg, #06b6d4 0%, #7c3aed 50%, #d946ef 100%); color:#ffffff; font-size:14px; font-weight:800; text-decoration:none; letter-spacing:0.02em;">
+          Acceder a mi Panel de TikSync →
+        </a>
+      </div>
+      <p style="margin:14px 0 0; text-align:center; color:#71717a; font-size:11px; line-height:1.5;">
+        Si el botón no abre automáticamente, copia y pega este enlace en tu navegador:<br />
+        <span style="color:#22d3ee; word-break:break-all;">{{loginUrl}}</span>
+      </p>`,
+    }),
+  },
   {
     key: 'VERIFICATION',
     name: 'Verificación de Correo Electrónico',
@@ -309,6 +360,78 @@ export const DEFAULT_EMAIL_TEMPLATES: readonly DefaultEmailTemplateDefinition[] 
         <p style="margin:0 0 6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#67e8f9;">Juegos desbloqueados</p>
         <p style="margin:0; font-size:13px; color:#cffafe; line-height:1.6;">{{gamesList}}</p>
       </div>`,
+    }),
+  },
+  {
+    key: 'TRIAL_STARTED',
+    name: 'Comprobante de Suscripción con Días de Prueba',
+    description:
+      'Se envía automáticamente al usuario como comprobante oficial cuando activa un plan utilizando Días de Prueba Gratuita ($0.00).',
+    defaultSubject: 'Comprobante de Prueba Gratuita — {{planName}} en TikSync',
+    availableVariables: [
+      '{{userName}}',
+      '{{planName}}',
+      '{{trialDays}}',
+      '{{amount}}',
+      '{{startsAt}}',
+      '{{expiresAt}}',
+      '{{gamesList}}',
+    ],
+    defaultBodyHtml: wrapEmailShell({
+      borderColor: '#34d39966',
+      badgeText: 'Comprobante · Prueba Gratuita',
+      badgeColor: '#34d399',
+      titleHtml: 'Tu prueba gratuita de <span style="color:#22d3ee;">{{planName}}</span> está activa',
+      bodyHtml: `<p style="margin:0 0 18px; color:#a1a1aa; font-size:14px; line-height:1.6;">
+        Hola <strong style="color:#ffffff;">{{userName}}</strong>, hemos activado exitosamente tu período de prueba gratuita en TikSync. Aquí tienes tu comprobante oficial de suscripción:
+      </p>
+      <div style="padding:18px; background:#141419; border:1px solid #27272a; border-radius:14px; margin-bottom:18px;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; font-size:13px; color:#d4d4d8;">
+          <tr>
+            <td style="padding:6px 0; color:#71717a;">Titular</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#ffffff;">{{userName}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#71717a;">Plan en prueba</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#e879f9;">{{planName}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#71717a;">Días de prueba otorgados</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#34d399;">{{trialDays}} día(s)</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#71717a;">Fecha de inicio</td>
+            <td style="padding:6px 0; text-align:right; color:#e4e4e7;">{{startsAt}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#71717a;">Vencimiento exacto de la prueba</td>
+            <td style="padding:6px 0; text-align:right; font-weight:800; color:#fbbf24;">{{expiresAt}}</td>
+          </tr>
+        </table>
+      </div>
+      <div style="padding:18px; background:#18181b; border:1px solid #3f3f46; border-radius:14px; margin-bottom:18px;">
+        <p style="margin:0 0 10px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#a1a1aa;">Resumen del Comprobante</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; font-size:13px; color:#e4e4e7;">
+          <tr>
+            <td style="padding:6px 0;">
+              <strong style="color:#ffffff;">{{planName}}</strong>
+              <div style="font-size:11px; color:#a1a1aa;">Acceso completo durante {{trialDays}} día(s) de prueba gratuita</div>
+            </td>
+            <td style="padding:6px 0; text-align:right; vertical-align:top; color:#34d399; font-weight:700;">$0.00</td>
+          </tr>
+          <tr>
+            <td style="padding:12px 0 2px; border-top:1px solid #3f3f46; font-size:14px; font-weight:800; color:#ffffff;">Total Facturado</td>
+            <td style="padding:12px 0 2px; border-top:1px solid #3f3f46; text-align:right; font-size:14px; font-weight:800; color:#34d399;">{{amount}}</td>
+          </tr>
+        </table>
+      </div>
+      <div style="padding:14px 16px; background:#08334466; border:1px solid #06b6d455; border-radius:12px; margin-bottom:16px;">
+        <p style="margin:0 0 6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#67e8f9;">Juegos desbloqueados</p>
+        <p style="margin:0; font-size:13px; color:#cffafe; line-height:1.6;">{{gamesList}}</p>
+      </div>
+      <p style="margin:0; color:#a1a1aa; font-size:12px; line-height:1.6;">
+        Recuerda que tu prueba gratuita finalizará el <strong style="color:#fbbf24;">{{expiresAt}}</strong>. Puedes actualizar a un plan completo en cualquier momento desde la sección <strong style="color:#e879f9;">Suscripción</strong> de tu panel para continuar sin interrupciones.
+      </p>`,
     }),
   },
   {

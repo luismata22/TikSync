@@ -97,6 +97,10 @@ export class SessionStateService {
     }
   }
 
+  public removeUser(userId: string): void {
+    this.sessions.delete(userId);
+  }
+
   private broadcast(userId: string): LiveSessionState {
     const snapshot = this.getState(userId);
     realtimeHub.emitSessionState(userId, snapshot);

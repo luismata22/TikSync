@@ -185,6 +185,12 @@ export const UpdateProfileSchema = z.object({
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
+export const DeleteAccountSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  confirmationText: z.string().trim().max(32).optional(),
+});
+export type DeleteAccountInput = z.infer<typeof DeleteAccountSchema>;
+
 export const AdminCreateUserSchema = z.object({
   username: UsernameSchema,
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100),

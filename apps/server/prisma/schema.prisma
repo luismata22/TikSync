@@ -411,7 +411,7 @@ model PlatformAnnouncement {
   @@index([gameId])
 }
 
-/// Plantillas editables y activables para los 7 correos automáticos del sistema.
+/// Plantillas editables y activables para los 9 correos automáticos del sistema.
 model EmailTemplate {
   id                 String   @id @default(uuid())
   key                String   @unique

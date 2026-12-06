@@ -4,6 +4,7 @@ import { DEFAULT_ALLOWED_MENUS, type OAuthProvidersStatus } from '@tiksync/share
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../utils/errors.js';
+import { emailService } from './emailService.js';
 import { platformService } from './platformService.js';
 
 export type OAuthProvider = 'google' | 'discord';
@@ -161,7 +162,7 @@ class OAuthService {
     const uniqueUsername = await this.generateUniqueUsername(profile.preferredUsername);
     const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
 
-    return prisma.user.create({
+    const createdUser = await prisma.user.create({
       data: {
         username: uniqueUsername,
         name: profile.displayName || uniqueUsername,
@@ -178,6 +179,17 @@ class OAuthService {
         countryCode: 'VE',
       },
     });
+
+    void emailService
+      .sendWelcomeEmail({
+        to: createdUser.email,
+        userName: createdUser.name,
+      })
+      .catch((err: unknown) => {
+        console.error('[OAuth] Error enviando correo de bienvenida al nuevo usuario:', err);
+      });
+
+    return createdUser;
   }
 
   private getRedirectUri(provider: OAuthProvider): string {

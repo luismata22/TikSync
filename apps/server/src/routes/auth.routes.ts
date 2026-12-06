@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import {
   DEFAULT_ALLOWED_MENUS,
+  DeleteAccountSchema,
   ForgotPasswordSchema,
   LoginSchema,
   RegisterSchema,
@@ -16,8 +17,11 @@ import {
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { realtimeHub } from '../realtime/socket.js';
 import { emailService } from '../services/emailService.js';
+import { eventQueueService } from '../services/eventQueue.js';
 import { normalizeCountryCode } from '../services/giftCatalogService.js';
+import { sessionStateService } from '../services/sessionState.js';
 import { subscriptionService } from '../services/subscriptionService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
 import { generateVerificationCode, signJwtToken, toPublicUser } from '../utils/auth.js';
@@ -200,6 +204,15 @@ authRouter.post(
         emailVerificationExpiresAt: null,
       },
     });
+
+    void emailService
+      .sendWelcomeEmail({
+        to: verifiedUser.email,
+        userName: verifiedUser.name,
+      })
+      .catch((err: unknown) => {
+        console.error('[Auth] Error enviando correo de bienvenida tras verificación:', err);
+      });
 
     const token = signJwtToken(verifiedUser);
     res.json({
@@ -576,6 +589,114 @@ authRouter.get(
     await subscriptionService.syncExpiredSubscriptions(user.id);
     const freshUser = await prisma.user.findUnique({ where: { id: user.id } });
     res.json({ user: toPublicUser(freshUser ?? user) });
+  }),
+);
+
+/**
+ * DELETE /api/auth/me
+ * Elimina permanentemente la cuenta del usuario autenticado con validaciones de seguridad,
+ * borrado ordenado en cascada dentro de una transacción y desconexión de sesiones activas.
+ */
+authRouter.delete(
+  '/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const currentUser = getAuthUser(res);
+    const input = DeleteAccountSchema.parse(req.body ?? {});
+
+    // 1. Impedir eliminar la única cuenta de Administrador activa
+    if (currentUser.role === 'ADMIN') {
+      const activeAdminsCount = await prisma.user.count({
+        where: {
+          role: 'ADMIN',
+          isActive: true,
+        },
+      });
+      if (activeAdminsCount <= 1) {
+        throw new AppError(
+          409,
+          'No puedes eliminar la única cuenta de Administrador activa.',
+          'LAST_ACTIVE_ADMIN_FORBIDDEN',
+        );
+      }
+    }
+
+    // 2. Verificar identidad según método de registro (contraseña local vs OAuth Google/Discord)
+    const usesLocalPassword =
+      !currentUser.oauthProvider && currentUser.passwordHash.trim().length > 0;
+
+    if (usesLocalPassword) {
+      if (!input.password) {
+        throw new AppError(
+          400,
+          'Debes ingresar tu contraseña actual para confirmar la eliminación de tu cuenta.',
+          'PASSWORD_REQUIRED',
+        );
+      }
+
+      const isPasswordValid = await bcrypt.compare(input.password, currentUser.passwordHash);
+      if (!isPasswordValid) {
+        throw new AppError(
+          400,
+          'La contraseña ingresada es incorrecta. Verifica e inténtalo de nuevo.',
+          'INVALID_PASSWORD',
+        );
+      }
+    } else {
+      if ((input.confirmationText ?? '').trim() !== 'ELIMINAR') {
+        throw new AppError(
+          400,
+          'Debes escribir exactamente "ELIMINAR" para confirmar la eliminación de tu cuenta.',
+          'CONFIRMATION_TEXT_INVALID',
+        );
+      }
+    }
+
+    const userId = currentUser.id;
+
+    // 3. Borrado ordenado en cascada y anonimización dentro de transacción atómica
+    await prisma.$transaction(async (tx) => {
+      if (currentUser.role === 'ADMIN') {
+        const remainingActiveAdmins = await tx.user.count({
+          where: {
+            role: 'ADMIN',
+            isActive: true,
+            id: { not: userId },
+          },
+        });
+        if (remainingActiveAdmins === 0) {
+          throw new AppError(
+            409,
+            'No puedes eliminar la única cuenta de Administrador activa.',
+            'LAST_ACTIVE_ADMIN_FORBIDDEN',
+          );
+        }
+      }
+
+      await tx.userSubscription.deleteMany({ where: { userId } });
+      await tx.eventMapping.deleteMany({ where: { userId } });
+      await tx.streamerGameConfig.deleteMany({ where: { userId } });
+      await tx.gameFeedback.deleteMany({ where: { userId } });
+      await tx.eventLog.updateMany({
+        where: { userId },
+        data: {
+          userId: null,
+          targetRobloxUsername: null,
+        },
+      });
+      await tx.user.delete({ where: { id: userId } });
+    });
+
+    // 4. Desconectar sesiones activas de TikTok Live, colas en memoria y WebSockets
+    await tiktokManager.disconnectUser(userId, 'Cuenta eliminada por el usuario.');
+    eventQueueService.clearForUser(userId);
+    realtimeHub.disconnectUserSockets(userId);
+    sessionStateService.removeUser(userId);
+
+    res.status(200).json({
+      ok: true,
+      message: 'Tu cuenta ha sido eliminada permanentemente.',
+    });
   }),
 );
 

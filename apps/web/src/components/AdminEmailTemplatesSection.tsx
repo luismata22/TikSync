@@ -73,7 +73,7 @@ function buildPreviewDocument(bodyHtml: string): string {
 
 /**
  * Módulo "Plantillas y Tipos de Correos" dentro de la sección SMTP de Configuración de Plataforma.
- * Permite encender/apagar al instante cada uno de los 7 correos automáticos, editar asunto y HTML,
+ * Permite encender/apagar al instante cada uno de los 9 correos automáticos, editar asunto y HTML,
  * insertar variables en el cursor, ver vista previa renderizada, enviar prueba real y restaurar original.
  */
 export function AdminEmailTemplatesSection() {
@@ -321,7 +321,7 @@ export function AdminEmailTemplatesSection() {
 
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-[11px] font-semibold text-zinc-300">
           <MailCheck className="h-3.5 w-3.5 text-cyan-400" />
-          {activeCount} / {templates.length || 7} activos
+          {activeCount} / {templates.length || 9} activos
         </span>
       </div>
 

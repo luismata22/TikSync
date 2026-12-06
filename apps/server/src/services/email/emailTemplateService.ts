@@ -45,11 +45,11 @@ export function serializeEmailTemplate(record: EmailTemplate): EmailTemplateDto 
 }
 
 /**
- * Servicio CRUD y de restauración para las 7 plantillas editables de correo (`EmailTemplate`).
+ * Servicio CRUD y de restauración para las 9 plantillas editables de correo (`EmailTemplate`).
  */
 class EmailTemplateService {
   /**
-   * Garantiza que las 7 plantillas existan en base de datos sin sobrescribir
+   * Garantiza que las 9 plantillas existan en base de datos sin sobrescribir
    * ediciones personalizadas (`subject`, `bodyHtml`, `isActive`) hechas por el Admin.
    */
   public async ensureDefaultTemplates(): Promise<void> {
@@ -106,7 +106,7 @@ class EmailTemplateService {
   }
 
   /**
-   * Lista las 7 plantillas oficiales en orden consistente para el panel de Administración.
+   * Lista las 9 plantillas oficiales en orden consistente para el panel de Administración.
    */
   public async listTemplates(): Promise<EmailTemplateDto[]> {
     const count = await prisma.emailTemplate.count();

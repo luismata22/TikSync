@@ -15,6 +15,7 @@ import type {
   CreatePaymentMethodInput,
   CreateSubscriptionPlanInput,
   CreateSubscriptionRequestInput,
+  DeleteAccountInput,
   EmailTemplateDto,
   EmailTemplateKey,
   EventLog,
@@ -384,6 +385,13 @@ export const api = {
   async getMe(): Promise<PublicUser> {
     const res = await request<{ user: PublicUser }>('/api/auth/me');
     return res.user;
+  },
+
+  async deleteMyAccount(input: DeleteAccountInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>('/api/auth/me', {
+      method: 'DELETE',
+      body: JSON.stringify(input),
+    });
   },
 
   async updateProfile(input: UpdateProfileInput): Promise<PublicUser> {

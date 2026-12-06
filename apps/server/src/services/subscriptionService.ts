@@ -511,6 +511,23 @@ class SubscriptionService {
     });
 
     await this.syncUserSubscriptionStatus(userId);
+
+    if (created.user?.email) {
+      void emailService
+        .sendTrialStartedEmail({
+          to: created.user.email,
+          userName: created.user.name,
+          planName: created.plan.name,
+          trialDays: trialEval.trialDays,
+          startsAt,
+          expiresAt,
+          includedGames: created.plan.planGames.map((g) => g.name),
+        })
+        .catch((err: unknown) => {
+          console.error('[Subscriptions] Error enviando comprobante de prueba gratuita:', err);
+        });
+    }
+
     return serializeUserSubscription(created);
   }
 

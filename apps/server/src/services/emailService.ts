@@ -1,4 +1,5 @@
 import type { ProrationBreakdown } from '@tiksync/shared';
+import { env } from '../config/env.js';
 import { platformService } from './platformService.js';
 import {
   sendSmtpDiagnosticEmail,
@@ -17,9 +18,52 @@ export type { EmailDeliveryStatus };
 /**
  * Servicio unificado de envío de correos transaccionales de TikSync.
  * Todos los envíos del sistema pasan exclusivamente por `sendTemplatedEmail(...)`
- * utilizando las 7 plantillas editables almacenadas en `EmailTemplate`.
+ * utilizando las 9 plantillas editables almacenadas en `EmailTemplate`.
  */
 class EmailService {
+  /**
+   * Correo de Bienvenida tras confirmar el correo o crear cuenta nueva vía Google/Discord OAuth.
+   */
+  public async sendWelcomeEmail(params: {
+    to: string;
+    userName: string;
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const loginUrl = `${env.frontendUrl}/login`;
+    const res = await sendTemplatedEmail('WELCOME', params.to, {
+      userName: params.userName,
+      email: params.to,
+      loginUrl,
+    });
+    return { deliveredVia: res.deliveredVia };
+  }
+
+  /**
+   * Comprobante / Factura oficial al activar una suscripción con Días de Prueba Gratuita ($0.00).
+   */
+  public async sendTrialStartedEmail(params: {
+    to: string;
+    userName: string;
+    planName: string;
+    trialDays: number;
+    startsAt: Date;
+    expiresAt: Date;
+    includedGames: string[];
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const res = await sendTemplatedEmail('TRIAL_STARTED', params.to, {
+      userName: params.userName,
+      planName: params.planName,
+      trialDays: String(params.trialDays),
+      amount: '$0.00 (Período de Prueba Gratuita)',
+      startsAt: formatDateLongEs(params.startsAt),
+      expiresAt: formatDateLongEs(params.expiresAt),
+      gamesList:
+        params.includedGames.length > 0
+          ? params.includedGames.join(', ')
+          : 'Juegos activos de tu plan de prueba',
+    });
+    return { deliveredVia: res.deliveredVia };
+  }
+
   /**
    * 1. Código de verificación de correo (6 dígitos) al registrarse o reenviar verificación.
    */

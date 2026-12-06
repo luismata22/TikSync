@@ -4,6 +4,7 @@ import {
   EmailTemplateKeySchema,
   type EmailTemplateKey,
 } from '@tiksync/shared';
+import { env } from '../../config/env.js';
 import { AppError } from '../../utils/errors.js';
 import { platformService, type RuntimeSmtpConfig } from '../platformService.js';
 import { buildSmtpDiagnosticEmail } from './defaultTemplates.js';
@@ -59,6 +60,15 @@ function logConsoleFallback(params: {
   }
   if (params.variables['daysLeft']) {
     console.log(`  Días    : ${String(params.variables['daysLeft'])} restante(s)`);
+  }
+  if (params.variables['trialDays']) {
+    console.log(`  Prueba  : ${String(params.variables['trialDays'])} día(s)`);
+  }
+  if (params.variables['expiresAt']) {
+    console.log(`  Vence   : ${String(params.variables['expiresAt'])}`);
+  }
+  if (params.variables['loginUrl']) {
+    console.log(`  Acceso  : ${String(params.variables['loginUrl'])}`);
   }
   console.log('==============================================================\n');
 }
@@ -170,7 +180,10 @@ export async function sendTemplateTestEmail(params: {
   }
 
   const template = await emailTemplateService.getRecordByKey(parsedKey.data);
-  const sampleVars = EMAIL_TEMPLATE_SAMPLE_VARIABLES[parsedKey.data];
+  const sampleVars: Record<string, string> = {
+    ...EMAIL_TEMPLATE_SAMPLE_VARIABLES[parsedKey.data],
+    ...(parsedKey.data === 'WELCOME' ? { loginUrl: `${env.frontendUrl}/login` } : {}),
+  };
 
   const subjectSource = params.subjectOverride?.trim() || template.subject;
   const bodySource = params.bodyHtmlOverride?.trim() || template.bodyHtml;
