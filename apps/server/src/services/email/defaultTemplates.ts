@@ -43,7 +43,7 @@ function wrapEmailShell(params: {
 }
 
 /**
- * Definición oficial de las 9 plantillas automáticas editables de TikSync.
+ * Definición oficial de las 10 plantillas automáticas editables de TikSync.
  * Se precargan mediante `prisma/seed.ts` (upsert) y sirven de respaldo y restauración.
  */
 export const DEFAULT_EMAIL_TEMPLATES: readonly DefaultEmailTemplateDefinition[] = [
@@ -473,6 +473,45 @@ export const DEFAULT_EMAIL_TEMPLATES: readonly DefaultEmailTemplateDefinition[] 
       </div>
       <p style="margin:0; color:#a1a1aa; font-size:13px; line-height:1.6;">
         Para evitar interrupciones en tus transmisiones de TikTok Live y conservar el acceso inmediato a tus juegos y reglas configuradas, ingresa a la sección <strong style="color:#e879f9;">Suscripción</strong> en tu panel de TikSync y activa tu plan definitivo antes del vencimiento.
+      </p>`,
+    }),
+  },
+  {
+    key: 'ACCOUNT_DELETED',
+    name: 'Confirmación de Eliminación de Cuenta',
+    description:
+      'Se envía automáticamente al correo del usuario cuando elimina su propia cuenta de TikSync de forma permanente.',
+    defaultSubject: 'Confirmación de eliminación de tu cuenta en TikSync',
+    availableVariables: ['{{userName}}', '{{email}}', '{{deletedAt}}'],
+    defaultBodyHtml: wrapEmailShell({
+      borderColor: '#f43f5e66',
+      badgeText: 'Cuenta Eliminada',
+      badgeColor: '#fb7185',
+      titleHtml: 'Tu cuenta en <span style="color:#e879f9;">TikSync</span> ha sido eliminada',
+      bodyHtml: `<p style="margin:0 0 16px; color:#a1a1aa; font-size:14px; line-height:1.65;">
+        Hola <strong style="color:#ffffff;">{{userName}}</strong>, te confirmamos que tu cuenta de <strong style="color:#22d3ee;">TikSync</strong> asociada al correo <strong style="color:#ffffff;">{{email}}</strong> y todos sus datos asociados han sido eliminados permanentemente de nuestra plataforma.
+      </p>
+      <div style="margin:20px 0; padding:18px; background:#141419; border:1px solid #f43f5e55; border-radius:14px;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; font-size:13px; color:#e4e4e7;">
+          <tr>
+            <td style="padding:6px 0; color:#a1a1aa;">Titular</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#ffffff;">{{userName}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#a1a1aa;">Correo eliminado</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#22d3ee;">{{email}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0; color:#a1a1aa;">Fecha de eliminación</td>
+            <td style="padding:6px 0; text-align:right; font-weight:700; color:#fb7185;">{{deletedAt}}</td>
+          </tr>
+        </table>
+      </div>
+      <div style="padding:14px 16px; background:#18181b; border:1px solid #27272a; border-radius:12px; font-size:12px; line-height:1.6; color:#a1a1aa; margin-bottom:16px;">
+        <strong style="color:#e4e4e7;">¿Qué fue eliminado?</strong> Tu perfil, vinculaciones de TikTok Live y Roblox, reglas de eventos, configuraciones de juegos, suscripciones y reportes fueron borrados definitivamente y tus sesiones activas fueron desconectadas.
+      </div>
+      <p style="margin:0; color:#71717a; font-size:12px; line-height:1.6;">
+        Gracias por haber formado parte de TikSync. Si en el futuro deseas volver a conectar tus transmisiones interactivas, siempre podrás crear una nueva cuenta. Si no reconoces esta acción, contáctanos de inmediato a través de nuestros canales oficiales de soporte.
       </p>`,
     }),
   },

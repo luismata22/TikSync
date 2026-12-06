@@ -314,7 +314,7 @@ async function main(): Promise<void> {
   });
   console.log('Configuración global de plataforma (Términos y Redes Sociales) asegurada.');
 
-  // 0.1 Precargar las 9 plantillas de correo editables (upsert preservando ediciones del Admin)
+  // 0.1 Precargar las 10 plantillas de correo editables (upsert preservando ediciones del Admin)
   for (const tpl of DEFAULT_EMAIL_TEMPLATES) {
     await prisma.emailTemplate.upsert({
       where: { key: tpl.key },

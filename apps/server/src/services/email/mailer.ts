@@ -70,6 +70,9 @@ function logConsoleFallback(params: {
   if (params.variables['loginUrl']) {
     console.log(`  Acceso  : ${String(params.variables['loginUrl'])}`);
   }
+  if (params.variables['deletedAt']) {
+    console.log(`  Baja    : ${String(params.variables['deletedAt'])}`);
+  }
   console.log('==============================================================\n');
 }
 

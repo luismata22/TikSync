@@ -66,7 +66,7 @@ adminPlatformRouter.post(
 
 /**
  * GET /api/admin/platform/email-templates
- * Lista las 7 plantillas automáticas de correo del sistema.
+ * Lista las 10 plantillas automáticas de correo del sistema.
  */
 adminPlatformRouter.get(
   '/email-templates',

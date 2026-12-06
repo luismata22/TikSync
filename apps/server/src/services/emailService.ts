@@ -18,7 +18,7 @@ export type { EmailDeliveryStatus };
 /**
  * Servicio unificado de envío de correos transaccionales de TikSync.
  * Todos los envíos del sistema pasan exclusivamente por `sendTemplatedEmail(...)`
- * utilizando las 9 plantillas editables almacenadas en `EmailTemplate`.
+ * utilizando las 10 plantillas editables almacenadas en `EmailTemplate`.
  */
 class EmailService {
   /**

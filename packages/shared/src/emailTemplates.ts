@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Claves oficiales de las 9 plantillas de correo automáticas de TikSync.
+ * Claves oficiales de las 10 plantillas de correo automáticas de TikSync.
  */
 export const EMAIL_TEMPLATE_KEYS = [
   'WELCOME',
@@ -13,6 +13,7 @@ export const EMAIL_TEMPLATE_KEYS = [
   'INVOICE',
   'TRIAL_STARTED',
   'TRIAL_EXPIRING',
+  'ACCOUNT_DELETED',
 ] as const;
 
 export const EmailTemplateKeySchema = z.enum(EMAIL_TEMPLATE_KEYS);
@@ -152,5 +153,10 @@ export const EMAIL_TEMPLATE_SAMPLE_VARIABLES: Record<EmailTemplateKey, Record<st
     planName: 'Plan Pro Caos',
     daysLeft: '2',
     expiresAt: '08 de diciembre de 2026',
+  },
+  ACCOUNT_DELETED: {
+    userName: 'Alex Streamer',
+    email: 'alex@streamer.gg',
+    deletedAt: '06 de diciembre de 2026, 18:00',
   },
 };

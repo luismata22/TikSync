@@ -19,6 +19,7 @@ import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { realtimeHub } from '../realtime/socket.js';
 import { emailService } from '../services/emailService.js';
+import { sendTemplatedEmail } from '../services/email/mailer.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { normalizeCountryCode } from '../services/giftCatalogService.js';
 import { sessionStateService } from '../services/sessionState.js';
@@ -653,6 +654,8 @@ authRouter.delete(
     }
 
     const userId = currentUser.id;
+    const userEmail = currentUser.email;
+    const userName = currentUser.name;
 
     // 3. Borrado ordenado en cascada y anonimización dentro de transacción atómica
     await prisma.$transaction(async (tx) => {
@@ -692,6 +695,26 @@ authRouter.delete(
     eventQueueService.clearForUser(userId);
     realtimeHub.disconnectUserSockets(userId);
     sessionStateService.removeUser(userId);
+
+    // 5. Enviar correo de confirmación de eliminación de cuenta de forma no bloqueante
+    const deletedAt = new Date().toLocaleString('es-ES', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    void sendTemplatedEmail('ACCOUNT_DELETED', userEmail, {
+      userName,
+      email: userEmail,
+      deletedAt,
+    }).catch((err: unknown) => {
+      console.error(
+        '[Auth] Error enviando correo de confirmación de eliminación de cuenta:',
+        err,
+      );
+    });
 
     res.status(200).json({
       ok: true,
