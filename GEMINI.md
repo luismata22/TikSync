@@ -45,7 +45,11 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
    - `createdAt`, `updatedAt`.
 
 2. **`PlatformSetting`** (Configuración global de la plataforma gestionada por `ADMIN`, fila singleton `id = "default"`):
-   - `id` (`"default"`), `termsAndConditions` (texto/Markdown legal vigente), `termsUpdatedAt` (DateTime), `socialLinksJson` (JSON con enlaces, estado activo/inactivo y bandera `showComingSoon` para TikTok, Discord, YouTube, Instagram y X), `createdAt`, `updatedAt`.
+   - Legal y Redes: `id` (`"default"`), `termsAndConditions` (texto/Markdown legal vigente), `termsUpdatedAt` (DateTime), `socialLinksJson` (JSON con enlaces, estado activo/inactivo y bandera `showComingSoon` para TikTok, Discord, YouTube, Instagram y X).
+   - Correo SMTP y Notificaciones: `smtpHost`, `smtpPort`, `smtpSecure`, `smtpUser`, `smtpPass` (secreto blindado, nunca expuesto al frontend), `smtpFrom`, `adminNotificationEmail` (correo del administrador para avisos de pagos en revisión).
+   - Autenticación Social OAuth 2.0 (dinámica): `googleClientId`, `googleClientSecret` (secreto), `discordClientId`, `discordClientSecret` (secreto).
+   - Pasarelas de Pago: `paypalClientId`, `paypalClientSecret` (secreto), `paypalMode` (`SANDBOX` | `LIVE`), `binancePayApiKey`, `binancePaySecretKey` (secreto).
+   - `createdAt`, `updatedAt`.
 
 3. **`Game`**:
    - `id` (UUID), `name`, `slug`, `description`, `thumbnailUrl`, `imageUrl` (portada para tarjetas), `isBeta` (boolean — marca juegos en Fase Beta).
@@ -87,7 +91,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 11. **`UserSubscription`** (Suscripciones y pagos de usuarios):
     - `id` (UUID), `userId` (FK), `planId` (FK), `paymentMethodId` (FK nullable).
-    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `paymentReference` (comprobante manual).
+    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `paymentReference` (comprobante manual), `rejectionReason` (motivo del rechazo guardado y enviado por correo al usuario).
     - Campos de pasarelas automáticas: `externalTransactionId`, `externalSubscriptionId`, `gatewayMetadataJson`.
     - `amountPaid` (Float final con descuento), `bonusDaysGranted` (Int días promocionales otorgados), `startsAt`, `expiresAt`, `createdAt`.
 
@@ -100,11 +104,14 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - `POST /api/auth/verify-email` y `POST /api/auth/resend-verification`: valida/reenvía el código de 6 dígitos y entrega JWT al confirmar.
   - `POST /api/auth/login` (valida credenciales, `isActive === true` y `emailVerified === true`), `GET /api/auth/me`, `PATCH /api/auth/profile`, `GET /api/auth/roblox-lookup/:username`.
 - **OAuth 2.0 Google & Discord (`src/routes/oauth.routes.ts`, `src/services/oauthService.ts`)**:
-  - `GET /api/auth/oauth/providers`: informa disponibilidad de Google y Discord según `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`).
+  - Lee dinámicamente `googleClientId`/`googleClientSecret` y `discordClientId`/`discordClientSecret` desde `PlatformSetting` en cada petición (con respaldo en `.env`) sin requerir reiniciar el servidor.
+  - `GET /api/auth/oauth/providers`: informa disponibilidad de Google y Discord en tiempo real.
   - `GET /api/auth/oauth/:provider` y `GET /api/auth/oauth/:provider/callback`: flujo OAuth 2.0 completo con estado anti-CSRF y creación/vinculación de cuenta con alias único.
-- **Plataforma Pública y Admin (`src/routes/platform.routes.ts`, `src/routes/adminPlatform.routes.ts`)**:
-  - `GET /api/platform/public`: entrega Términos y Condiciones vigentes y redes sociales activas al Registro y al Sidebar.
-  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): edición en caliente de Términos y Condiciones y redes sociales oficiales.
+- **Plataforma Pública, Admin y Correos Dinámicos (`src/routes/platform.routes.ts`, `src/routes/adminPlatform.routes.ts`, `src/services/emailService.ts`)**:
+  - `GET /api/platform/public`: entrega únicamente Términos y Condiciones vigentes y redes sociales activas al Registro y al Sidebar.
+  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, OAuth, pasarelas de pago, Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
+  - `POST /api/admin/platform/test-email` (`requireAdmin`): valida y envía un correo real de prueba con la configuración SMTP activa.
+  - `emailService.ts` lee la configuración SMTP desde `PlatformSetting` (respaldo `.env`) para enviar códigos de verificación al registrarse, avisos al `adminNotificationEmail` cuando hay pagos en revisión y correos con el motivo de rechazo al streamer.
 - **Admin (`/api/admin/...` — `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`)**:
   - Gestión completa de usuarios (crear, editar, alias único, rol `STREAMER` ↔ `ADMIN`, suscripción, verificación de correo, **permisos granulares `allowedMenus`**, habilitar/inhabilitar desconectando lives activos) y gestión de juegos/acciones/API keys.
 - **Sesiones Independientes**: `TikTokManager`, `SessionStateService` y las salas de Socket.IO (`user:<userId>`) están aislados por `userId` para permitir múltiples streamers simultáneos.
@@ -137,19 +144,20 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 - **Rutas públicas (`/login`, `/register`, `/verify-email`)**:
   - Fondo cibernético/neon animado (`AuthBackground.tsx`), logo protagonista, botones de Google y Discord (`OAuthButtons.tsx`) con aviso claro si no hay credenciales en `.env`.
   - Registro sin campos de TikTok/Roblox, con validación de alias único en vivo, casilla obligatoria con modal dinámico de Términos y Condiciones (`TermsModal.tsx`) y pantalla de confirmación de correo por código de 6 dígitos (`VerifyEmailPage.tsx`).
-- **Layout Fijo (`AppShell.tsx`)**:
-  - **Sidebar Lateral Fijo (`fixed`)**: Logo grande arriba, navegación dinámica filtrada por permisos en medio y sección de **Redes Sociales Oficiales de TikSync** (`SocialLinksBar.tsx`) abajo.
-  - **Topbar Fija (`sticky`)**: Datos del usuario (avatar con iniciales, `@username`, rol y estado de suscripción) + botón **Cerrar Sesión** siempre visible en la esquina superior derecha.
+- **Layout Fijo (`AppShell.tsx`) y Modales Propios (`ConfirmModal.tsx`)**:
+  - **Sidebar Lateral Fijo (`fixed`)**: Bloque superior del Logo (`h-20` exactamente alineado con la Topbar), navegación dinámica filtrada por permisos en medio y sección de **Redes Sociales Oficiales de TikSync** (`SocialLinksBar.tsx`) abajo.
+  - **Topbar Fija (`sticky`, `h-20`)**: Tarjeta interactiva del usuario en la esquina superior derecha que despliega un **Popup / Dropdown moderno** con los datos del usuario (nombre, `@username`, correo, rol, plan), el estado en vivo (**Tiempo real** y **TikTok Live**) y el botón **Cerrar Sesión**.
+  - **Modales de Confirmación (`ConfirmModal.tsx`)**: Reemplazan por completo `window.confirm` / `alert` en toda la aplicación con estética oscura/neon.
 - **`/admin` (Solo `ADMIN`)**:
-  - **Usuarios y Permisos**: CRUD completo + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + asignación manual de plan de suscripción.
+  - **Usuarios y Permisos**: CRUD completo (sin selector manual de suscripción en el modal de usuario) + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + asignación manual de plan mediante el botón **"Plan"**.
   - **Juegos y Acciones**: Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), acciones, `apiKey` y snippet `Config.luau`.
   - **Planes de Suscripción** (`AdminPlansPage.tsx`): CRUD completo con precio base, descuento `%`, días gratis promocionales (`NONE` / `FIRST_PURCHASE` / `DATE_RANGE` / `ALWAYS`), checkboxes de juegos desbloqueados y `externalPayPalPlanId`.
   - **Formas de Pago** (`AdminPaymentMethodsPage.tsx`): CRUD de métodos (`MANUAL`, `BINANCE_PAY`, `PAYPAL`) con datos/instrucciones detalladas.
-  - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** / **"Rechazar"** y asignación manual.
-  - **Configuración de Plataforma** (`AdminPlatformPanel.tsx`): Editor Markdown con vista previa de Términos y Condiciones y gestor de enlaces/visibilidad de redes sociales.
+  - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo al usuario) y asignación manual.
+  - **Configuración de Plataforma** (`AdminPlatformPanel.tsx`): Organizada en 5 tarjetas independientes: (1) Correo Electrónico SMTP y Notificaciones + botón *"Probar envío de correo"*, (2) Autenticación Social Google & Discord OAuth, (3) Pasarelas de Pago PayPal y Binance Pay, (4) Editor Markdown con vista previa de Términos y Condiciones, y (5) Redes Sociales Oficiales.
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus` (sin duplicar menús; `games` y `subscriptions` habilitados por defecto para `STREAMER`):
   - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real y Simulador (restringido a juegos desbloqueados).
-  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a `subscriptions` preseleccionando el plan) si está bloqueado.
+  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando con botón **"+ Nueva Regla"** directamente debajo de cada título, catálogo visual y editor de parámetros.
   - **`profile` (Mi Perfil)**: Alias único, campo `"Usuario de TikTok Live"` con el botón **"Sincronizar regalos de mi cuenta TikTok"** justo al lado, `robloxUsername` con verificación y avatar oficial, y país.
   - **`subscriptions` (Suscripción)**: Estado actual (plan activo, vencimiento, días gratis recibidos, juegos desbloqueados), aviso bloqueante *"Tienes un pago en revisión"* si hay solicitud `PENDING`, tarjetas de planes activos con descuentos y badges promocionales de días gratis, y modal de checkout con formas de pago y referencia.

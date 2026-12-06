@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { UpdatePlatformSettingsSchema } from '@tiksync/shared';
+import { TestPlatformEmailSchema, UpdatePlatformSettingsSchema } from '@tiksync/shared';
+import { getAuthUser } from '../middleware/auth.js';
+import { emailService } from '../services/emailService.js';
 import { platformService } from '../services/platformService.js';
 import { asyncHandler } from '../utils/errors.js';
 
@@ -7,7 +9,7 @@ export const adminPlatformRouter = Router();
 
 /**
  * GET /api/admin/platform
- * Devuelve la configuración completa de Términos y Condiciones y Redes Sociales para el editor Admin.
+ * Devuelve la configuración completa de la plataforma para el editor Admin (sin secretos reales).
  */
 adminPlatformRouter.get(
   '/',
@@ -19,7 +21,7 @@ adminPlatformRouter.get(
 
 /**
  * PUT /api/admin/platform
- * Actualiza Términos y Condiciones vigentes y los enlaces oficiales de Redes Sociales de TikSync.
+ * Actualiza SMTP, OAuth, Pasarelas de Pago, Términos y Condiciones y Redes Sociales.
  */
 adminPlatformRouter.put(
   '/',
@@ -27,5 +29,27 @@ adminPlatformRouter.put(
     const input = UpdatePlatformSettingsSchema.parse(req.body);
     const updated = await platformService.updateSettings(input);
     res.json(updated);
+  }),
+);
+
+/**
+ * POST /api/admin/platform/test-email
+ * Envía un correo de prueba utilizando la configuración SMTP guardada en `PlatformSetting`.
+ */
+adminPlatformRouter.post(
+  '/test-email',
+  asyncHandler(async (req, res) => {
+    const adminUser = getAuthUser(res);
+    const input = TestPlatformEmailSchema.parse(req.body ?? {});
+    const smtpConfig = await platformService.getRuntimeSmtpConfig();
+    const targetEmail = input.to || smtpConfig.adminNotificationEmail || adminUser.email;
+
+    const result = await emailService.sendTestEmail(targetEmail);
+    res.json({
+      ok: true,
+      to: result.to,
+      source: result.source,
+      message: `Correo de prueba enviado correctamente a ${result.to}.`,
+    });
   }),
 );

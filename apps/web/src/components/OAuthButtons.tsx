@@ -39,12 +39,8 @@ export function OAuthButtons({ mode }: OAuthButtonsProps) {
 
     if (!isConfigured) {
       const label = provider === 'google' ? 'Google' : 'Discord';
-      const envVars =
-        provider === 'google'
-          ? 'GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET'
-          : 'DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET';
       setNotice(
-        `El acceso con ${label} aún no está habilitado: agrega ${envVars} en el archivo .env del servidor y reinicia el backend.`,
+        `El acceso con ${label} aún no está habilitado. Un administrador puede configurar sus credenciales desde Configuración de Plataforma.`,
       );
       return;
     }

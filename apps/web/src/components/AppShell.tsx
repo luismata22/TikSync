@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
   Crown,
   LogOut,
+  Mail,
   Menu,
   Radio,
   ShieldCheck,
@@ -57,15 +59,15 @@ const SUBSCRIPTION_STYLES = {
 
 /**
  * Layout SaaS Fijo de TikSync:
- * - Sidebar lateral fijo (`fixed`) con Logo protagonista arriba, menú dinámico en medio y Redes Sociales abajo.
- * - Topbar fija (`sticky`) a lo ancho del área de contenido con datos del usuario, estado de suscripción y Cerrar Sesión a la derecha.
+ * - Sidebar lateral fijo (`fixed`) con bloque de Logo (`h-20`), menú dinámico en medio y Redes Sociales abajo.
+ * - Topbar fija (`sticky`, `h-20` exactamente alineada al bloque del logo) con tarjeta de usuario interactiva
+ *   que despliega un popup moderno con datos del usuario, estado en vivo y Cerrar Sesión.
  */
 export function AppShell({
   sectionTitle,
   navItems,
   activeNavId,
   onSelectNav,
-  showLiveStatus = false,
   children,
 }: AppShellProps) {
   const navigate = useNavigate();
@@ -78,6 +80,8 @@ export function AppShell({
   const loadPlatformConfig = useTikSyncStore((s) => s.loadPlatformConfig);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!platformConfig) {
@@ -85,9 +89,33 @@ export function AppShell({
     }
   }, [platformConfig, loadPlatformConfig]);
 
+  useEffect(() => {
+    if (!userMenuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent): void => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userMenuOpen]);
+
   const isInAdminRoute = location.pathname.startsWith('/admin');
 
   const handleLogout = (): void => {
+    setUserMenuOpen(false);
     logout();
     navigate('/login', { replace: true });
   };
@@ -101,8 +129,8 @@ export function AppShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-zinc-950/95">
-      {/* Parte superior del Sidebar: ÚNICAMENTE Logo y Nombre grande de TikSync */}
-      <div className="flex items-center justify-between border-b border-zinc-800/90 px-5 py-5">
+      {/* Parte superior del Sidebar: altura exacta h-20 alineada con la Topbar */}
+      <div className="flex h-20 shrink-0 items-center justify-between border-b border-zinc-800/90 px-5">
         <Logo size="md" />
         <button
           type="button"
@@ -144,39 +172,6 @@ export function AppShell({
             </button>
           );
         })}
-
-        {showLiveStatus && (
-          <div className="pt-4">
-            <div className="space-y-1.5 rounded-xl border border-zinc-800/90 bg-zinc-900/60 p-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-400">Tiempo real</span>
-                <span
-                  className={`inline-flex items-center gap-1 font-medium ${
-                    socketConnected ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {socketConnected ? (
-                    <>
-                      <Wifi className="h-3.5 w-3.5" /> Conectado
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="h-3.5 w-3.5" /> Sin conexión
-                    </>
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-400">TikTok Live</span>
-                <span className="truncate font-mono text-[11px] font-semibold text-zinc-200">
-                  {sessionState.connectionStatus === 'CONNECTED' && sessionState.tiktokUsername
-                    ? `@${sessionState.tiktokUsername}`
-                    : sessionState.connectionStatus}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
       </nav>
 
       {/* Sección inferior: Redes Sociales Oficiales de TikSync */}
@@ -206,8 +201,8 @@ export function AppShell({
 
       {/* Columna de Contenido desplazada a la derecha del Sidebar Fijo */}
       <div className="flex min-h-screen flex-col lg:pl-72">
-        {/* Franja Superior (Topbar Fija) */}
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-950/90 px-4 backdrop-blur-md sm:px-6">
+        {/* Franja Superior (Topbar Fija): altura h-20 exactamente alineada al bloque del logo */}
+        <header className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-950/90 px-4 backdrop-blur-md sm:px-6">
           {/* Izquierda: Menú móvil + Selector de panel para Admin */}
           <div className="flex items-center gap-3">
             <button
@@ -228,7 +223,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => navigate('/admin')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     isInAdminRoute
                       ? 'bg-amber-500/20 text-amber-200'
                       : 'text-zinc-400 hover:text-white'
@@ -240,7 +235,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => navigate('/dashboard')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     !isInAdminRoute
                       ? 'bg-fuchsia-500/20 text-fuchsia-200'
                       : 'text-zinc-400 hover:text-white'
@@ -253,7 +248,7 @@ export function AppShell({
             )}
           </div>
 
-          {/* Derecha de la Topbar: Datos del usuario (avatar/iniciales, alias, rol, suscripción) + Cerrar Sesión */}
+          {/* Derecha de la Topbar: Card interactiva del usuario con Popup/Dropdown */}
           {user && (
             <div className="flex items-center gap-2.5 sm:gap-3">
               {/* Mobile admin/streamer quick toggle */}
@@ -276,46 +271,162 @@ export function AppShell({
                 </button>
               )}
 
-              <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-800/90 bg-zinc-900/75 px-3 py-1.5">
-                {/* Avatar con iniciales */}
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-xs font-extrabold text-zinc-950 shadow-sm">
-                  {getUserInitials(user.name, user.username)}
-                </div>
-
-                <div className="hidden min-w-0 sm:block">
-                  <div className="flex items-center gap-1.5">
-                    <span className="max-w-[140px] truncate text-xs font-bold text-white">
-                      @{user.username}
-                    </span>
+              <div ref={userMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  className={`flex items-center gap-2.5 rounded-2xl border px-3 py-1.5 text-left transition ${
+                    userMenuOpen
+                      ? 'border-fuchsia-500/60 bg-zinc-900 shadow-lg shadow-fuchsia-950/30'
+                      : 'border-zinc-800/90 bg-zinc-900/75 hover:border-zinc-700 hover:bg-zinc-900'
+                  }`}
+                >
+                  {/* Avatar con iniciales + punto de estado en vivo */}
+                  <div className="relative shrink-0">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-xs font-extrabold text-zinc-950 shadow-sm">
+                      {getUserInitials(user.name, user.username)}
+                    </div>
                     <span
-                      className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase ${
-                        user.role === 'ADMIN'
-                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                          : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                      title={socketConnected ? 'Tiempo real conectado' : 'Tiempo real desconectado'}
+                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-900 ${
+                        socketConnected ? 'bg-emerald-400' : 'bg-zinc-500'
                       }`}
-                    >
-                      {user.role}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase ${subBadge.className}`}
-                    >
-                      {user.subscriptionStatus !== 'FREE' && <Crown className="h-2.5 w-2.5" />}
-                      {subBadge.label}
-                    </span>
+                    />
                   </div>
-                  <p className="max-w-[220px] truncate text-[11px] text-zinc-400">{user.name}</p>
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-200"
-                title="Cerrar Sesión"
-              >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden md:inline">Cerrar Sesión</span>
-              </button>
+                  <div className="hidden min-w-0 sm:block">
+                    <div className="flex items-center gap-1.5">
+                      <span className="max-w-[140px] truncate text-xs font-bold text-white">
+                        @{user.username}
+                      </span>
+                      <span
+                        className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase ${
+                          user.role === 'ADMIN'
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                        }`}
+                      >
+                        {user.role}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase ${subBadge.className}`}
+                      >
+                        {user.subscriptionStatus !== 'FREE' && <Crown className="h-2.5 w-2.5" />}
+                        {subBadge.label}
+                      </span>
+                    </div>
+                    <p className="max-w-[220px] truncate text-[11px] text-zinc-400">{user.name}</p>
+                  </div>
+
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
+                      userMenuOpen ? 'rotate-180 text-fuchsia-300' : ''
+                    }`}
+                  />
+                </button>
+
+                {/* Popup / Dropdown moderno del Usuario */}
+                {userMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2.5 w-80 max-w-[calc(100vw-2rem)] origin-top-right overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/95 shadow-2xl shadow-black/70 ring-1 ring-fuchsia-500/15 backdrop-blur-xl"
+                  >
+                    {/* Cabecera con datos del usuario */}
+                    <div className="border-b border-zinc-800/90 bg-gradient-to-br from-fuchsia-500/10 via-zinc-900/80 to-cyan-500/10 p-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-sm font-extrabold text-zinc-950 shadow-md">
+                          {getUserInitials(user.name, user.username)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-white">{user.name}</p>
+                          <p className="truncate font-mono text-xs text-cyan-300">
+                            @{user.username}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-1.5 text-xs text-zinc-400">
+                        <Mail className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <span className="truncate">{user.email}</span>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
+                            user.role === 'ADMIN'
+                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                              : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                          }`}
+                        >
+                          Rol: {user.role}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${subBadge.className}`}
+                        >
+                          {user.subscriptionStatus !== 'FREE' && <Crown className="h-2.5 w-2.5" />}
+                          {subBadge.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Estado en vivo (Tiempo real y TikTok Live) */}
+                    <div className="border-b border-zinc-800/90 p-3.5">
+                      <p className="mb-2 text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
+                        Estado en Vivo
+                      </p>
+                      <div className="space-y-2 rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">Tiempo real</span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-semibold ${
+                              socketConnected ? 'text-emerald-400' : 'text-rose-400'
+                            }`}
+                          >
+                            {socketConnected ? (
+                              <>
+                                <Wifi className="h-3.5 w-3.5" /> Conectado
+                              </>
+                            ) : (
+                              <>
+                                <WifiOff className="h-3.5 w-3.5" /> Sin conexión
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-zinc-400">TikTok Live</span>
+                          <span
+                            className={`truncate font-mono text-[11px] font-semibold ${
+                              sessionState.connectionStatus === 'CONNECTED'
+                                ? 'text-cyan-300'
+                                : 'text-zinc-300'
+                            }`}
+                          >
+                            {sessionState.connectionStatus === 'CONNECTED' &&
+                            sessionState.tiktokUsername
+                              ? `@${sessionState.tiktokUsername}`
+                              : sessionState.connectionStatus}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Acción de Cerrar Sesión al final del popup */}
+                    <div className="p-2.5">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-200 transition hover:border-rose-500/50 hover:bg-rose-500/20 hover:text-white"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Cerrar Sesión
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </header>

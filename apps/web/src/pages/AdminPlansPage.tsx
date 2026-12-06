@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   api,
   type AdminGameSummary,
@@ -82,6 +83,8 @@ export function AdminPlansPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<PlanFormState>(EMPTY_PLAN_FORM);
   const [isSaving, setIsSaving] = useState(false);
+  const [planToDelete, setPlanToDelete] = useState<AdminSubscriptionPlanRow | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadData = async (): Promise<void> => {
     setIsLoading(true);
@@ -203,17 +206,23 @@ export function AdminPlansPage() {
     }
   };
 
-  const handleDelete = async (plan: AdminSubscriptionPlanRow): Promise<void> => {
-    if (!window.confirm(`¿Eliminar el plan "${plan.name}"?`)) {
-      return;
-    }
+  const handleDelete = (plan: AdminSubscriptionPlanRow): void => {
+    setPlanToDelete(plan);
+  };
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!planToDelete) return;
+    setIsDeleting(true);
     try {
-      await api.adminDeletePlan(plan.id);
-      pushToast('info', `Plan "${plan.name}" eliminado.`);
+      await api.adminDeletePlan(planToDelete.id);
+      pushToast('info', `Plan "${planToDelete.name}" eliminado.`);
+      setPlanToDelete(null);
       await loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar el plan.';
       pushToast('error', msg);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -377,7 +386,7 @@ export function AdminPlansPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleDelete(plan)}
+                    onClick={() => handleDelete(plan)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
                     title="Eliminar plan"
                   >
@@ -691,6 +700,21 @@ export function AdminPlansPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={planToDelete !== null}
+        variant="danger"
+        title="Eliminar Plan de Suscripción"
+        description={
+          planToDelete
+            ? `¿Eliminar permanentemente el plan "${planToDelete.name}"? Solo es posible si no tiene suscripciones históricas asociadas.`
+            : ''
+        }
+        confirmLabel="Eliminar Plan"
+        isLoading={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setPlanToDelete(null)}
+      />
     </div>
   );
 }

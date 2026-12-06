@@ -4,6 +4,7 @@ import {
   CreatePaymentMethodSchema,
   CreateSubscriptionPlanSchema,
   CreateSubscriptionRequestSchema,
+  RejectSubscriptionSchema,
   UpdatePaymentMethodSchema,
   UpdateSubscriptionPlanSchema,
   UserSubscriptionStatusSchema,
@@ -11,6 +12,7 @@ import {
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { emailService } from '../services/emailService.js';
 import { paymentGatewayService } from '../services/payment/paymentGatewayService.js';
 import {
   PLAN_INCLUDE,
@@ -204,6 +206,20 @@ subscriptionsRouter.post(
         paymentMethod: true,
       },
     });
+
+    // Notificar por correo al administrador configurado (no bloquea la solicitud si falla)
+    void emailService
+      .sendPaymentPendingAdminNotification({
+        username: user.username,
+        userEmail: user.email,
+        planName: plan.name,
+        amountPaid,
+        paymentMethodName: paymentMethod?.name ?? 'Pago Manual',
+        paymentReference: updated.paymentReference,
+      })
+      .catch((err: unknown) => {
+        console.error('[Subscriptions] Error notificando pago pendiente al admin:', err);
+      });
 
     res.status(201).json({
       subscription: serializeUserSubscription(updated),
@@ -554,6 +570,7 @@ adminUserSubscriptionsRouter.post(
   '/:subscriptionId/reject',
   asyncHandler(async (req, res) => {
     const subscriptionId = requireRouteParam(req.params['subscriptionId'], 'subscriptionId');
+    const input = RejectSubscriptionSchema.parse(req.body);
 
     const existing = await prisma.userSubscription.findUnique({ where: { id: subscriptionId } });
     if (!existing) {
@@ -569,7 +586,10 @@ adminUserSubscriptionsRouter.post(
 
     const updated = await prisma.userSubscription.update({
       where: { id: subscriptionId },
-      data: { status: 'REJECTED' },
+      data: {
+        status: 'REJECTED',
+        rejectionReason: input.reason,
+      },
       include: {
         plan: { include: PLAN_INCLUDE },
         paymentMethod: true,
@@ -584,7 +604,19 @@ adminUserSubscriptionsRouter.post(
       },
     });
 
-    res.json({ subscription: serializeUserSubscription(updated) });
+    const emailDelivery = await emailService.sendSubscriptionRejectedEmail({
+      to: updated.user.email,
+      username: updated.user.username,
+      planName: updated.plan.name,
+      amountPaid: updated.amountPaid,
+      paymentReference: updated.paymentReference,
+      reason: input.reason,
+    });
+
+    res.json({
+      subscription: serializeUserSubscription(updated),
+      emailDelivery,
+    });
   }),
 );
 

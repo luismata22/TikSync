@@ -98,6 +98,7 @@ export function serializeUserSubscription(sub: FullUserSubscription): UserSubscr
     paymentMethodId: sub.paymentMethodId,
     status: sub.status,
     paymentReference: sub.paymentReference,
+    rejectionReason: sub.rejectionReason ?? null,
     externalTransactionId: sub.externalTransactionId,
     externalSubscriptionId: sub.externalSubscriptionId,
     gatewayMetadataJson: sub.gatewayMetadataJson,

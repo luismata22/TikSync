@@ -4,6 +4,7 @@ import { DEFAULT_ALLOWED_MENUS, type OAuthProvidersStatus } from '@tiksync/share
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../utils/errors.js';
+import { platformService } from './platformService.js';
 
 export type OAuthProvider = 'google' | 'discord';
 
@@ -23,33 +24,34 @@ interface OAuthUserProfile {
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 
 /**
- * Servicio OAuth 2.0 preparado para Google y Discord.
- * Valida las credenciales del entorno, gestiona tokens `state` anti-CSRF,
- * intercambia códigos de autorización y vincula/crea usuarios con alias únicos.
+ * Servicio OAuth 2.0 dinámico para Google y Discord.
+ * Lee Client ID y Client Secret desde `PlatformSetting` en cada petición
+ * (con respaldo automático en `.env`), sin requerir reiniciar el servidor.
  */
 class OAuthService {
   private readonly states = new Map<string, OAuthStateEntry>();
 
-  public getProvidersStatus(): OAuthProvidersStatus {
+  public async getProvidersStatus(): Promise<OAuthProvidersStatus> {
+    const cfg = await platformService.getRuntimeOAuthConfig();
     return {
-      google: env.isGoogleOAuthConfigured,
-      discord: env.isDiscordOAuthConfigured,
+      google: cfg.google.isConfigured,
+      discord: cfg.discord.isConfigured,
     };
   }
 
-  public isProviderConfigured(provider: OAuthProvider): boolean {
-    return provider === 'google' ? env.isGoogleOAuthConfigured : env.isDiscordOAuthConfigured;
+  public async isProviderConfigured(provider: OAuthProvider): Promise<boolean> {
+    const cfg = await platformService.getRuntimeOAuthConfig();
+    return provider === 'google' ? cfg.google.isConfigured : cfg.discord.isConfigured;
   }
 
-  public createAuthorizationUrl(provider: OAuthProvider): string {
-    if (!this.isProviderConfigured(provider)) {
-      const vars =
-        provider === 'google'
-          ? 'GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET'
-          : 'DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET';
+  public async createAuthorizationUrl(provider: OAuthProvider): Promise<string> {
+    const cfg = await platformService.getRuntimeOAuthConfig();
+    const providerCfg = provider === 'google' ? cfg.google : cfg.discord;
+
+    if (!providerCfg.isConfigured) {
       throw new AppError(
         503,
-        `El inicio de sesión con ${provider === 'google' ? 'Google' : 'Discord'} aún no está configurado en el servidor (${vars} en .env).`,
+        `El inicio de sesión con ${provider === 'google' ? 'Google' : 'Discord'} aún no está configurado en Configuración de Plataforma.`,
         'OAUTH_NOT_CONFIGURED',
       );
     }
@@ -62,7 +64,7 @@ class OAuthService {
 
     if (provider === 'google') {
       const params = new URLSearchParams({
-        client_id: env.GOOGLE_CLIENT_ID,
+        client_id: providerCfg.clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
         scope: 'openid email profile',
@@ -74,7 +76,7 @@ class OAuthService {
     }
 
     const params = new URLSearchParams({
-      client_id: env.DISCORD_CLIENT_ID,
+      client_id: providerCfg.clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
       scope: 'identify email',
@@ -97,14 +99,21 @@ class OAuthService {
     provider: OAuthProvider,
     code: string,
   ): Promise<OAuthUserProfile> {
-    if (!this.isProviderConfigured(provider)) {
-      throw new AppError(503, 'Proveedor OAuth no configurado en el servidor.', 'OAUTH_NOT_CONFIGURED');
+    const cfg = await platformService.getRuntimeOAuthConfig();
+    const providerCfg = provider === 'google' ? cfg.google : cfg.discord;
+
+    if (!providerCfg.isConfigured) {
+      throw new AppError(
+        503,
+        'Proveedor OAuth no configurado en el servidor.',
+        'OAUTH_NOT_CONFIGURED',
+      );
     }
 
     if (provider === 'google') {
-      return this.fetchGoogleProfile(code);
+      return this.fetchGoogleProfile(code, providerCfg.clientId, providerCfg.clientSecret);
     }
-    return this.fetchDiscordProfile(code);
+    return this.fetchDiscordProfile(code, providerCfg.clientId, providerCfg.clientSecret);
   }
 
   public async findOrCreateOAuthUser(profile: OAuthUserProfile) {
@@ -175,14 +184,18 @@ class OAuthService {
     return `${env.oauthCallbackBaseUrl}/api/auth/oauth/${provider}/callback`;
   }
 
-  private async fetchGoogleProfile(code: string): Promise<OAuthUserProfile> {
+  private async fetchGoogleProfile(
+    code: string,
+    clientId: string,
+    clientSecret: string,
+  ): Promise<OAuthUserProfile> {
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code,
-        client_id: env.GOOGLE_CLIENT_ID,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
+        client_id: clientId,
+        client_secret: clientSecret,
         redirect_uri: this.getRedirectUri('google'),
         grant_type: 'authorization_code',
       }),
@@ -225,14 +238,18 @@ class OAuthService {
     };
   }
 
-  private async fetchDiscordProfile(code: string): Promise<OAuthUserProfile> {
+  private async fetchDiscordProfile(
+    code: string,
+    clientId: string,
+    clientSecret: string,
+  ): Promise<OAuthUserProfile> {
     const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code,
-        client_id: env.DISCORD_CLIENT_ID,
-        client_secret: env.DISCORD_CLIENT_SECRET,
+        client_id: clientId,
+        client_secret: clientSecret,
         redirect_uri: this.getRedirectUri('discord'),
         grant_type: 'authorization_code',
       }),

@@ -139,3 +139,9 @@ export const UserSubscriptionStatusSchema = z.enum([
   'REJECTED',
 ]);
 export type UserSubscriptionStatus = z.infer<typeof UserSubscriptionStatusSchema>;
+
+/**
+ * Entorno de operación de la pasarela PayPal.
+ */
+export const PayPalModeSchema = z.enum(['SANDBOX', 'LIVE']);
+export type PayPalMode = z.infer<typeof PayPalModeSchema>;

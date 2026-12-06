@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api, type AdminGameDetail, type AdminGameSummary } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
 import { ParamEditor } from './ParamEditor';
 
 interface GameFormState {
@@ -94,6 +95,14 @@ export function AdminGamesPanel() {
   const [actionForm, setActionForm] = useState<ActionFormState>(EMPTY_ACTION_FORM);
   const [isSavingAction, setIsSavingAction] = useState(false);
 
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'regenerate-key'; game: AdminGameDetail }
+    | { kind: 'delete-game'; game: AdminGameDetail }
+    | { kind: 'delete-action'; action: GameAction }
+    | null
+  >(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+
   const loadGames = async (preferredId?: string | null): Promise<void> => {
     setIsLoading(true);
     try {
@@ -165,18 +174,8 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleRegenerateKey = async (game: AdminGameDetail): Promise<void> => {
-    if (!window.confirm('¿Regenerar API Key? Deberás actualizar Config.luau en Roblox Studio.')) {
-      return;
-    }
-    try {
-      await api.adminRegenerateGameKey(game.id);
-      pushToast('warning', 'API Key regenerada correctamente.');
-      await loadGames(game.id);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error regenerando API Key.';
-      pushToast('error', msg);
-    }
+  const handleRegenerateKey = (game: AdminGameDetail): void => {
+    setPendingConfirm({ kind: 'regenerate-key', game });
   };
 
   const handleOpenSnippet = async (game: AdminGameDetail): Promise<void> => {
@@ -224,18 +223,8 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleDeleteGame = async (game: AdminGameDetail): Promise<void> => {
-    if (!window.confirm(`¿Eliminar el juego "${game.name}" y todas sus acciones/reglas?`)) {
-      return;
-    }
-    try {
-      await api.adminDeleteGame(game.id);
-      pushToast('info', `Juego "${game.name}" eliminado.`);
-      await loadGames(null);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error eliminando juego.';
-      pushToast('error', msg);
-    }
+  const handleDeleteGame = (game: AdminGameDetail): void => {
+    setPendingConfirm({ kind: 'delete-game', game });
   };
 
   const openCreateActionModal = (): void => {
@@ -285,18 +274,34 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleDeleteAction = async (action: GameAction): Promise<void> => {
+  const handleDeleteAction = (action: GameAction): void => {
     if (!selectedGameId) return;
-    if (!window.confirm(`¿Eliminar la acción "${action.displayName}" (${action.actionKey})?`)) {
-      return;
-    }
+    setPendingConfirm({ kind: 'delete-action', action });
+  };
+
+  const executePendingConfirm = async (): Promise<void> => {
+    if (!pendingConfirm) return;
+    setIsConfirming(true);
     try {
-      await api.adminDeleteAction(selectedGameId, action.id);
-      pushToast('info', 'Acción eliminada.');
-      await loadGames(selectedGameId);
+      if (pendingConfirm.kind === 'regenerate-key') {
+        await api.adminRegenerateGameKey(pendingConfirm.game.id);
+        pushToast('warning', 'API Key regenerada correctamente.');
+        await loadGames(pendingConfirm.game.id);
+      } else if (pendingConfirm.kind === 'delete-game') {
+        await api.adminDeleteGame(pendingConfirm.game.id);
+        pushToast('info', `Juego "${pendingConfirm.game.name}" eliminado.`);
+        await loadGames(null);
+      } else if (pendingConfirm.kind === 'delete-action' && selectedGameId) {
+        await api.adminDeleteAction(selectedGameId, pendingConfirm.action.id);
+        pushToast('info', 'Acción eliminada.');
+        await loadGames(selectedGameId);
+      }
+      setPendingConfirm(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la acción.';
+      const msg = err instanceof Error ? err.message : 'No se pudo completar la operación.';
       pushToast('error', msg);
+    } finally {
+      setIsConfirming(false);
     }
   };
 
@@ -877,6 +882,34 @@ export function AdminGamesPanel() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación Propio */}
+      <ConfirmModal
+        open={pendingConfirm !== null}
+        variant={pendingConfirm?.kind === 'regenerate-key' ? 'warning' : 'danger'}
+        title={
+          pendingConfirm?.kind === 'regenerate-key'
+            ? 'Regenerar API Key del Juego'
+            : pendingConfirm?.kind === 'delete-game'
+              ? 'Eliminar Juego'
+              : 'Eliminar Acción'
+        }
+        description={
+          pendingConfirm?.kind === 'regenerate-key'
+            ? `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`
+            : pendingConfirm?.kind === 'delete-game'
+              ? `¿Eliminar permanentemente el juego "${pendingConfirm.game.name}" junto con todas sus acciones, reglas y registros asociados?`
+              : pendingConfirm?.kind === 'delete-action'
+                ? `¿Eliminar la acción "${pendingConfirm.action.displayName}" (${pendingConfirm.action.actionKey}) del catálogo del juego?`
+                : ''
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'regenerate-key' ? 'Regenerar Clave' : 'Eliminar'
+        }
+        isLoading={isConfirming}
+        onConfirm={executePendingConfirm}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

@@ -3,7 +3,6 @@ import {
   DEFAULT_ALLOWED_MENUS,
   MENU_PERMISSION_DEFINITIONS,
   SUPPORTED_COUNTRIES,
-  type SubscriptionStatus,
   type UserRole,
 } from '@tiksync/shared';
 import {
@@ -27,6 +26,7 @@ import {
 } from 'lucide-react';
 import { api, type AdminSubscriptionPlanRow, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
 import { UserMenuPermissionsModal } from './UserMenuPermissionsModal';
 
 interface UserFormState {
@@ -38,7 +38,6 @@ interface UserFormState {
   role: UserRole;
   isActive: boolean;
   emailVerified: boolean;
-  subscriptionStatus: SubscriptionStatus;
   tiktokUsername: string;
   robloxUsername: string;
   countryCode: string;
@@ -53,7 +52,6 @@ const EMPTY_USER_FORM: UserFormState = {
   role: 'STREAMER',
   isActive: true,
   emailVerified: true,
-  subscriptionStatus: 'FREE',
   tiktokUsername: '',
   robloxUsername: '',
   countryCode: 'VE',
@@ -73,6 +71,8 @@ export function AdminUsersPanel() {
   const [form, setForm] = useState<UserFormState>(EMPTY_USER_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [permissionsUser, setPermissionsUser] = useState<AdminUserRow | null>(null);
+  const [userToDelete, setUserToDelete] = useState<AdminUserRow | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
 
   // Asignación manual de plan a un usuario
   const [plans, setPlans] = useState<AdminSubscriptionPlanRow[]>([]);
@@ -169,7 +169,6 @@ export function AdminUsersPanel() {
       role: u.role,
       isActive: u.isActive,
       emailVerified: u.emailVerified,
-      subscriptionStatus: u.subscriptionStatus,
       tiktokUsername: u.tiktokUsername ?? '',
       robloxUsername: u.robloxUsername ?? '',
       countryCode: u.countryCode ?? 'VE',
@@ -190,7 +189,6 @@ export function AdminUsersPanel() {
           role: form.role,
           isActive: form.isActive,
           emailVerified: form.emailVerified,
-          subscriptionStatus: form.subscriptionStatus,
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
           countryCode: form.countryCode,
@@ -205,7 +203,7 @@ export function AdminUsersPanel() {
           role: form.role,
           isActive: form.isActive,
           emailVerified: form.emailVerified,
-          subscriptionStatus: form.subscriptionStatus,
+          subscriptionStatus: 'FREE',
           allowedMenus: [...DEFAULT_ALLOWED_MENUS],
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
@@ -258,19 +256,24 @@ export function AdminUsersPanel() {
     }
   };
 
-  const handleDeleteUser = async (u: AdminUserRow): Promise<void> => {
-    if (!window.confirm(`¿Eliminar permanentemente a "${u.name}" (${u.email}) y sus reglas?`)) {
-      return;
-    }
-    setBusyId(u.id);
+  const handleDeleteUser = (u: AdminUserRow): void => {
+    setUserToDelete(u);
+  };
+
+  const confirmDeleteUser = async (): Promise<void> => {
+    if (!userToDelete) return;
+    setIsDeletingUser(true);
+    setBusyId(userToDelete.id);
     try {
-      await api.adminDeleteUser(u.id);
-      pushToast('info', `Usuario ${u.name} eliminado.`);
+      await api.adminDeleteUser(userToDelete.id);
+      pushToast('info', `Usuario ${userToDelete.name} eliminado.`);
+      setUserToDelete(null);
       await loadUsers();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar el usuario.';
       pushToast('error', msg);
     } finally {
+      setIsDeletingUser(false);
       setBusyId(null);
     }
   };
@@ -537,7 +540,7 @@ export function AdminUsersPanel() {
                         <button
                           type="button"
                           disabled={isBusy || isSelf}
-                          onClick={() => void handleDeleteUser(u)}
+                          onClick={() => handleDeleteUser(u)}
                           className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-30"
                           title="Eliminar usuario"
                         >
@@ -637,24 +640,6 @@ export function AdminUsersPanel() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Suscripción</label>
-                  <select
-                    value={form.subscriptionStatus}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        subscriptionStatus: e.target.value as SubscriptionStatus,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  >
-                    <option value="FREE">FREE</option>
-                    <option value="PRO">PRO</option>
-                    <option value="VIP">VIP</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">País</label>
                   <select
                     value={form.countryCode}
@@ -680,7 +665,7 @@ export function AdminUsersPanel() {
                   />
                 </div>
 
-                <div className="space-y-1 sm:col-span-2">
+                <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Usuario Roblox</label>
                   <input
                     type="text"
@@ -829,6 +814,22 @@ export function AdminUsersPanel() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Eliminar Usuario */}
+      <ConfirmModal
+        open={userToDelete !== null}
+        variant="danger"
+        title="Eliminar Usuario Permanentemente"
+        description={
+          userToDelete
+            ? `¿Eliminar permanentemente a "${userToDelete.name}" (@${userToDelete.username} · ${userToDelete.email}) junto con sus reglas, configuraciones y suscripciones? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Eliminar Usuario"
+        isLoading={isDeletingUser}
+        onConfirm={confirmDeleteUser}
+        onCancel={() => setUserToDelete(null)}
+      />
     </div>
   );
 }

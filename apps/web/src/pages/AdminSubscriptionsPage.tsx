@@ -12,6 +12,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   api,
   type AdminSubscriptionPlanRow,
@@ -46,6 +47,11 @@ export function AdminSubscriptionsPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | UserSubscriptionStatus>('ALL');
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Modal de confirmación de rechazo con Motivo del Rechazo
+  const [rejectTarget, setRejectTarget] = useState<UserSubscriptionDto | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [isRejecting, setIsRejecting] = useState(false);
 
   // Modal de asignación manual
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -115,23 +121,37 @@ export function AdminSubscriptionsPage() {
     }
   };
 
-  const handleReject = async (sub: UserSubscriptionDto): Promise<void> => {
-    if (
-      !window.confirm(
-        `¿Rechazar el comprobante de @${sub.user?.username ?? 'este usuario'} por $${sub.amountPaid.toFixed(2)}?`,
-      )
-    ) {
+  const openRejectModal = (sub: UserSubscriptionDto): void => {
+    setRejectTarget(sub);
+    setRejectionReason('');
+  };
+
+  const confirmReject = async (): Promise<void> => {
+    if (!rejectTarget) return;
+    const trimmedReason = rejectionReason.trim();
+    if (trimmedReason.length < 3) {
+      pushToast('warning', 'Escribe el motivo del rechazo (mínimo 3 caracteres).');
       return;
     }
-    setBusyId(sub.id);
+
+    setIsRejecting(true);
+    setBusyId(rejectTarget.id);
     try {
-      await api.adminRejectSubscription(sub.id);
-      pushToast('warning', 'Solicitud rechazada.');
+      const res = await api.adminRejectSubscription(rejectTarget.id, trimmedReason);
+      pushToast(
+        'warning',
+        res.emailDelivery.deliveredVia === 'smtp'
+          ? `Solicitud rechazada y notificación enviada por correo a ${rejectTarget.user?.email ?? 'el usuario'}.`
+          : 'Solicitud rechazada y motivo guardado (SMTP no configurado: aviso registrado en consola del servidor).',
+      );
+      setRejectTarget(null);
+      setRejectionReason('');
       await loadSubscriptions();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo rechazar la solicitud.';
       pushToast('error', msg);
     } finally {
+      setIsRejecting(false);
       setBusyId(null);
     }
   };
@@ -312,6 +332,14 @@ export function AdminSubscriptionsPage() {
                           </div>
                         </div>
                       )}
+                      {sub.status === 'REJECTED' && sub.rejectionReason && (
+                        <p
+                          className="mt-1.5 max-w-xs rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] leading-snug text-rose-200"
+                          title={sub.rejectionReason}
+                        >
+                          Motivo: {sub.rejectionReason}
+                        </p>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 text-right">
@@ -333,7 +361,7 @@ export function AdminSubscriptionsPage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleReject(sub)}
+                            onClick={() => openRejectModal(sub)}
                             className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
                           >
                             <XCircle className="h-3.5 w-3.5" />
@@ -447,6 +475,50 @@ export function AdminSubscriptionsPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Rechazar Suscripción + Motivo del Rechazo */}
+      <ConfirmModal
+        open={rejectTarget !== null}
+        variant="danger"
+        title="Rechazar Comprobante de Pago"
+        description={
+          rejectTarget
+            ? `Indica el motivo del rechazo para @${rejectTarget.user?.username ?? 'usuario'} (${rejectTarget.plan.name} — $${rejectTarget.amountPaid.toFixed(2)} USD). Se guardará y se enviará automáticamente por correo electrónico al usuario.`
+            : ''
+        }
+        confirmLabel="Rechazar y Notificar"
+        isLoading={isRejecting}
+        confirmDisabled={rejectionReason.trim().length < 3}
+        onConfirm={confirmReject}
+        onCancel={() => {
+          setRejectTarget(null);
+          setRejectionReason('');
+        }}
+      >
+        <div className="space-y-1.5">
+          <label
+            htmlFor="rejection-reason-input"
+            className="block text-xs font-semibold text-zinc-200"
+          >
+            Motivo del Rechazo <span className="text-rose-400">*</span>
+          </label>
+          <textarea
+            id="rejection-reason-input"
+            rows={4}
+            required
+            minLength={3}
+            maxLength={1000}
+            value={rejectionReason}
+            onChange={(e) => setRejectionReason(e.target.value)}
+            placeholder="Ej: El número de referencia no coincide con ninguna transacción recibida o el monto transferido es incompleto."
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500 focus:outline-none"
+          />
+          <p className="text-[11px] text-zinc-500">
+            El usuario recibirá este mensaje en{' '}
+            <span className="font-mono text-zinc-300">{rejectTarget?.user?.email ?? 'su correo'}</span>.
+          </p>
+        </div>
+      </ConfirmModal>
     </div>
   );
 }

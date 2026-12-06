@@ -109,14 +109,30 @@ model User {
 }
 
 /// Configuración global de la plataforma gestionada por el Administrador
-/// (Términos y Condiciones vigentes y enlaces oficiales de redes sociales).
+/// (Términos y Condiciones vigentes, redes sociales, SMTP, OAuth y pasarelas de pago).
 model PlatformSetting {
-  id                 String   @id @default("default")
-  termsAndConditions String
-  termsUpdatedAt     DateTime @default(now())
-  socialLinksJson    String   @default("[]")
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                     String   @id @default("default")
+  termsAndConditions     String
+  termsUpdatedAt         DateTime @default(now())
+  socialLinksJson        String   @default("[]")
+  smtpHost               String?
+  smtpPort               Int?
+  smtpSecure             Boolean  @default(false)
+  smtpUser               String?
+  smtpPass               String?
+  smtpFrom               String?
+  adminNotificationEmail String?
+  googleClientId         String?
+  googleClientSecret     String?
+  discordClientId        String?
+  discordClientSecret    String?
+  paypalClientId         String?
+  paypalClientSecret     String?
+  paypalMode             String   @default("SANDBOX")
+  binancePayApiKey       String?
+  binancePaySecretKey    String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 }
 
 /// Juegos registrados globalmente por el Administrador.
@@ -295,6 +311,7 @@ model UserSubscription {
   paymentMethodId        String?
   status                 UserSubscriptionStatus @default(PENDING)
   paymentReference       String?
+  rejectionReason        String?
   externalTransactionId  String?
   externalSubscriptionId String?
   gatewayMetadataJson    String?

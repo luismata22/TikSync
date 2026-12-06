@@ -215,6 +215,15 @@ export const AdminAssignSubscriptionSchema = z.object({
 });
 export type AdminAssignSubscriptionInput = z.infer<typeof AdminAssignSubscriptionSchema>;
 
+export const RejectSubscriptionSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Debes indicar el motivo del rechazo (mínimo 3 caracteres)')
+    .max(1000, 'El motivo del rechazo no puede superar 1000 caracteres'),
+});
+export type RejectSubscriptionInput = z.infer<typeof RejectSubscriptionSchema>;
+
 export const UserSubscriptionDtoSchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
@@ -222,6 +231,7 @@ export const UserSubscriptionDtoSchema = z.object({
   paymentMethodId: z.string().uuid().nullable(),
   status: UserSubscriptionStatusSchema,
   paymentReference: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
   externalTransactionId: z.string().nullable(),
   externalSubscriptionId: z.string().nullable(),
   gatewayMetadataJson: z.string().nullable(),

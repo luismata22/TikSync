@@ -12,6 +12,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -72,6 +73,8 @@ export function AdminPaymentMethodsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<PaymentMethodFormState>(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
+  const [methodToDelete, setMethodToDelete] = useState<PaymentMethodDto | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadMethods = async (): Promise<void> => {
     setIsLoading(true);
@@ -154,17 +157,23 @@ export function AdminPaymentMethodsPage() {
     }
   };
 
-  const handleDelete = async (m: PaymentMethodDto): Promise<void> => {
-    if (!window.confirm(`¿Eliminar la forma de pago "${m.name}"?`)) {
-      return;
-    }
+  const handleDelete = (m: PaymentMethodDto): void => {
+    setMethodToDelete(m);
+  };
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!methodToDelete) return;
+    setIsDeleting(true);
     try {
-      await api.adminDeletePaymentMethod(m.id);
-      pushToast('info', `Forma de pago "${m.name}" eliminada.`);
+      await api.adminDeletePaymentMethod(methodToDelete.id);
+      pushToast('info', `Forma de pago "${methodToDelete.name}" eliminada.`);
+      setMethodToDelete(null);
       await loadMethods();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar la forma de pago.';
       pushToast('error', msg);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -268,7 +277,7 @@ export function AdminPaymentMethodsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleDelete(m)}
+                    onClick={() => handleDelete(m)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
                     title="Eliminar forma de pago"
                   >
@@ -391,6 +400,21 @@ export function AdminPaymentMethodsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={methodToDelete !== null}
+        variant="danger"
+        title="Eliminar Forma de Pago"
+        description={
+          methodToDelete
+            ? `¿Eliminar permanentemente la forma de pago "${methodToDelete.name}"? Ya no aparecerá disponible en el checkout.`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        isLoading={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setMethodToDelete(null)}
+      />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import type {
   MySubscriptionSummary,
   OAuthProvidersStatus,
   PaymentMethodDto,
+  PlatformAdminConfig,
   PlatformPublicConfig,
   PublicGame,
   PublicUser,
@@ -37,6 +38,7 @@ import type {
   SubscriptionPlanDto,
   SyncGiftsInput,
   SyncGiftsResponse,
+  TestPlatformEmailInput,
   TikTokConnectionStatus,
   UpdateEventMappingInput,
   UpdateGameActionInput,
@@ -448,17 +450,29 @@ export const api = {
     await request<void>(`/api/admin/games/${gameId}/actions/${actionId}`, { method: 'DELETE' });
   },
 
-  async adminGetPlatformConfig(): Promise<PlatformPublicConfig> {
-    return request<PlatformPublicConfig>('/api/admin/platform');
+  async adminGetPlatformConfig(): Promise<PlatformAdminConfig> {
+    return request<PlatformAdminConfig>('/api/admin/platform');
   },
 
   async adminUpdatePlatformConfig(
     input: UpdatePlatformSettingsInput,
-  ): Promise<PlatformPublicConfig> {
-    return request<PlatformPublicConfig>('/api/admin/platform', {
+  ): Promise<PlatformAdminConfig> {
+    return request<PlatformAdminConfig>('/api/admin/platform', {
       method: 'PUT',
       body: JSON.stringify(input),
     });
+  },
+
+  async adminSendTestEmail(
+    input?: TestPlatformEmailInput,
+  ): Promise<{ ok: boolean; to: string; source: 'database' | 'env'; message: string }> {
+    return request<{ ok: boolean; to: string; source: 'database' | 'env'; message: string }>(
+      '/api/admin/platform/test-email',
+      {
+        method: 'POST',
+        body: JSON.stringify(input ?? {}),
+      },
+    );
   },
 
   // --- Panel Administrativo: Planes, Formas de Pago y Suscripciones ---
@@ -538,12 +552,17 @@ export const api = {
     return res.subscription;
   },
 
-  async adminRejectSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
-    const res = await request<{ subscription: UserSubscriptionDto }>(
-      `/api/admin/subscriptions/${subscriptionId}/reject`,
-      { method: 'POST' },
-    );
-    return res.subscription;
+  async adminRejectSubscription(
+    subscriptionId: string,
+    reason: string,
+  ): Promise<{ subscription: UserSubscriptionDto; emailDelivery: { deliveredVia: 'smtp' | 'console' } }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      emailDelivery: { deliveredVia: 'smtp' | 'console' };
+    }>(`/api/admin/subscriptions/${subscriptionId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
   },
 
   async adminAssignSubscription(

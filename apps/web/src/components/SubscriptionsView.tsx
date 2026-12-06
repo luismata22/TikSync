@@ -25,20 +25,12 @@ import { api } from '../lib/api';
 import { renderPaymentIcon } from '../pages/AdminPaymentMethodsPage';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
-interface SubscriptionsViewProps {
-  preselectedPlanId?: string | null;
-  onClearPreselectedPlan?: () => void;
-}
-
 /**
  * Vista "Suscripción y Plan" (sección `subscriptions` del menú granular).
  * Muestra suscripción activa, aviso de pago en revisión, catálogo real de planes
  * con descuentos y días gratis promocionales, y modal de checkout con formas de pago.
  */
-export function SubscriptionsView({
-  preselectedPlanId,
-  onClearPreselectedPlan,
-}: SubscriptionsViewProps) {
+export function SubscriptionsView() {
   const user = useTikSyncStore((s) => s.user);
   const setUser = useTikSyncStore((s) => s.setUser);
   const refreshGames = useTikSyncStore((s) => s.refreshGames);
@@ -83,37 +75,6 @@ export function SubscriptionsView({
     void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Si llega un plan preseleccionado desde "Juegos Disponibles" (botón Suscribirme), abrir checkout
-  useEffect(() => {
-    if (!preselectedPlanId || isLoading || plans.length === 0) return;
-
-    const target = plans.find((p) => p.id === preselectedPlanId);
-    if (target) {
-      if (summary?.hasPendingRequest) {
-        pushToast(
-          'warning',
-          'Tienes un pago en revisión. Espera la confirmación antes de solicitar otro plan.',
-        );
-      } else {
-        setCheckoutPlan(target);
-        setPaymentReference('');
-        if (paymentMethods.length > 0 && !selectedMethodId) {
-          setSelectedMethodId(paymentMethods[0]!.id);
-        }
-      }
-    }
-    onClearPreselectedPlan?.();
-  }, [
-    preselectedPlanId,
-    isLoading,
-    plans,
-    summary?.hasPendingRequest,
-    paymentMethods,
-    selectedMethodId,
-    onClearPreselectedPlan,
-    pushToast,
-  ]);
 
   const openCheckout = (plan: StreamerPlanOffer): void => {
     if (summary?.hasPendingRequest) {

@@ -16,6 +16,7 @@ import {
 import { api, type EventMappingWithAction } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
+import { ConfirmModal } from './ConfirmModal';
 import { ParamEditor } from './ParamEditor';
 
 const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -89,6 +90,10 @@ export function MappingsView() {
   const [customGiftName, setCustomGiftName] = useState('');
   const [customGiftDiamonds, setCustomGiftDiamonds] = useState('1');
   const [customGiftUrl, setCustomGiftUrl] = useState('');
+
+  // Modal de confirmación para eliminar regla
+  const [mappingToDelete, setMappingToDelete] = useState<EventMappingWithAction | null>(null);
+  const [isDeletingMapping, setIsDeletingMapping] = useState(false);
 
   useEffect(() => {
     if (selectedGameDetail?.config) {
@@ -264,16 +269,24 @@ export function MappingsView() {
     }
   };
 
-  const handleDeleteMapping = async (mapping: EventMappingWithAction): Promise<void> => {
+  const handleDeleteMapping = (mapping: EventMappingWithAction): void => {
     if (!selectedGameId) return;
-    if (!window.confirm('¿Eliminar esta regla de tu configuración?')) return;
+    setMappingToDelete(mapping);
+  };
+
+  const confirmDeleteMapping = async (): Promise<void> => {
+    if (!selectedGameId || !mappingToDelete) return;
+    setIsDeletingMapping(true);
     try {
-      await api.deleteMapping(selectedGameId, mapping.id);
+      await api.deleteMapping(selectedGameId, mappingToDelete.id);
       await refreshSelectedGame(selectedGameId);
+      setMappingToDelete(null);
       pushToast('info', 'Regla eliminada.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar la regla.';
       pushToast('error', msg);
+    } finally {
+      setIsDeletingMapping(false);
     }
   };
 
@@ -917,6 +930,22 @@ export function MappingsView() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Eliminar Regla */}
+      <ConfirmModal
+        open={mappingToDelete !== null}
+        variant="danger"
+        title="Eliminar Regla"
+        description={
+          mappingToDelete
+            ? `¿Eliminar la regla asociada a "${mappingToDelete.gameAction.displayName}"${mappingToDelete.tiktokGiftName ? ` (${mappingToDelete.tiktokGiftName})` : ''}? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Eliminar Regla"
+        isLoading={isDeletingMapping}
+        onConfirm={confirmDeleteMapping}
+        onCancel={() => setMappingToDelete(null)}
+      />
     </div>
   );
 }

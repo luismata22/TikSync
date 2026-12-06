@@ -63,7 +63,6 @@ export function StreamerDashboardPage() {
   }, [user?.allowedMenus]);
 
   const [activeTab, setActiveTab] = useState<MenuKey>('dashboard');
-  const [preselectedPlanId, setPreselectedPlanId] = useState<string | null>(null);
 
   // Si la pestaña activa ya no está permitida para este usuario, cambiar automáticamente a la primera permitida
   useEffect(() => {
@@ -115,12 +114,7 @@ export function StreamerDashboardPage() {
             canAccess('configurator') ? () => setActiveTab('configurator') : undefined
           }
           onSubscribe={
-            canAccess('subscriptions')
-              ? (planId) => {
-                  setPreselectedPlanId(planId);
-                  setActiveTab('subscriptions');
-                }
-              : undefined
+            canAccess('subscriptions') ? () => setActiveTab('subscriptions') : undefined
           }
         />
       ) : activeTab === 'configurator' && canAccess('configurator') ? (
@@ -128,10 +122,7 @@ export function StreamerDashboardPage() {
       ) : activeTab === 'profile' && canAccess('profile') ? (
         <ProfileView />
       ) : activeTab === 'subscriptions' && canAccess('subscriptions') ? (
-        <SubscriptionsView
-          preselectedPlanId={preselectedPlanId}
-          onClearPreselectedPlan={() => setPreselectedPlanId(null)}
-        />
+        <SubscriptionsView />
       ) : null}
     </AppShell>
   );

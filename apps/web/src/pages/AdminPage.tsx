@@ -44,7 +44,7 @@ const ADMIN_NAV: ShellNavItem[] = [
   {
     id: 'platform',
     label: 'Configuración de Plataforma',
-    description: 'Términos legales y redes',
+    description: 'SMTP, OAuth, pagos y legal',
     icon: Globe2,
   },
 ];

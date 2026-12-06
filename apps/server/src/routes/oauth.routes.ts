@@ -16,19 +16,19 @@ function parseProvider(raw: string): OAuthProvider {
 
 /**
  * GET /api/auth/oauth/providers
- * Informa al frontend qué proveedores OAuth (Google / Discord) tienen credenciales en .env.
+ * Informa al frontend qué proveedores OAuth (Google / Discord) tienen credenciales activas.
  */
 oauthRouter.get(
   '/providers',
   asyncHandler(async (_req, res) => {
-    res.json({ providers: oauthService.getProvidersStatus() });
+    const providers = await oauthService.getProvidersStatus();
+    res.json({ providers });
   }),
 );
 
 /**
  * GET /api/auth/oauth/:provider
- * Inicia el flujo OAuth 2.0 redirigiendo a Google o Discord.
- * Si el proveedor no está configurado en .env, devuelve un error claro 503 o redirige al login con aviso.
+ * Inicia el flujo OAuth 2.0 redirigiendo a Google o Discord leyendo las credenciales dinámicamente.
  */
 oauthRouter.get(
   '/:provider',
@@ -36,13 +36,10 @@ oauthRouter.get(
     const provider = parseProvider(requireRouteParam(req.params['provider'], 'provider'));
     const mode = typeof req.query['mode'] === 'string' ? req.query['mode'] : 'redirect';
 
-    if (!oauthService.isProviderConfigured(provider)) {
+    const configured = await oauthService.isProviderConfigured(provider);
+    if (!configured) {
       const providerName = provider === 'google' ? 'Google' : 'Discord';
-      const envHint =
-        provider === 'google'
-          ? 'GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET'
-          : 'DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET';
-      const msg = `El acceso con ${providerName} requiere configurar ${envHint} en el archivo .env del servidor.`;
+      const msg = `El acceso con ${providerName} aún no está habilitado. Configura sus credenciales en Configuración de Plataforma (Panel Admin) o en .env.`;
 
       if (mode === 'json') {
         throw new AppError(503, msg, 'OAUTH_NOT_CONFIGURED');
@@ -53,7 +50,7 @@ oauthRouter.get(
       return;
     }
 
-    const authUrl = oauthService.createAuthorizationUrl(provider);
+    const authUrl = await oauthService.createAuthorizationUrl(provider);
     if (mode === 'json') {
       res.json({ url: authUrl });
       return;

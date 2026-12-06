@@ -14,7 +14,7 @@ import { useTikSyncStore } from '../store/useTikSyncStore';
 interface GamesCatalogViewProps {
   onOpenLive?: () => void;
   onOpenConfigurator?: () => void;
-  onSubscribe?: (planId: string | null) => void;
+  onSubscribe?: () => void;
 }
 
 /**
@@ -65,7 +65,6 @@ export function GamesCatalogView({
           {games.map((game) => {
             const isSelected = game.id === selectedGameId && game.hasAccess;
             const showCoverImage = Boolean(game.imageUrl) && !brokenImages[game.id];
-            const preferredPlanId = game.includedInPlans[0]?.id ?? null;
 
             return (
               <div
@@ -197,7 +196,7 @@ export function GamesCatalogView({
                         type="button"
                         onClick={() => {
                           if (onSubscribe) {
-                            onSubscribe(preferredPlanId);
+                            onSubscribe();
                           } else {
                             pushToast(
                               'warning',
