@@ -83,6 +83,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 9. **`SubscriptionPlan`** (Planes de Suscripción configurables por `ADMIN`):
    - `id` (UUID), `name` (único), `description`, `price` (Float USD), `discountPercent` (Int `0..100`), `durationDays` (Int).
    - **Días Gratuitos Promocionales**: `freeDays` (Int), `freeDaysCondition` (`NONE` | `FIRST_PURCHASE` | `DATE_RANGE` | `ALWAYS`), `freeDaysStartDate` (DateTime nullable), `freeDaysEndDate` (DateTime nullable).
+   - **Días de Prueba Gratuita ($0 USD)**: `trialDays` (Int, default `0`), `trialCondition` (`NONE` | `FIRST_TIME_USER` | `DATE_RANGE` | `ALWAYS`), `trialStartDate` (DateTime nullable), `trialEndDate` (DateTime nullable).
    - `isActive` (boolean), `externalPayPalPlanId` (nullable, enlace futuro con PayPal).
    - Relación muchos-a-muchos `planGames` con `Game`: define qué juegos exactos desbloquea el plan.
 
@@ -91,9 +92,9 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 11. **`UserSubscription`** (Suscripciones y pagos de usuarios):
     - `id` (UUID), `userId` (FK), `planId` (FK), `paymentMethodId` (FK nullable).
-    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `paymentReference` (comprobante manual), `rejectionReason` (motivo del rechazo guardado y enviado por correo al usuario).
-    - Campos de pasarelas automáticas: `externalTransactionId`, `externalSubscriptionId`, `gatewayMetadataJson`.
-    - `amountPaid` (Float final con descuento), `bonusDaysGranted` (Int días promocionales otorgados), `startsAt`, `expiresAt`, `createdAt`.
+    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `isTrial` (boolean, default `false`), `paymentReference` (comprobante manual), `rejectionReason` (motivo del rechazo guardado y enviado por correo al usuario).
+    - Campos de pasarelas automáticas: `externalTransactionId`, `externalSubscriptionId`, `gatewayMetadataJson` (incluye desglose de prorrateo y respuestas de pasarela).
+    - `amountPaid` (Float final con descuento y prorrateo), `bonusDaysGranted` (Int días promocionales otorgados), `startsAt`, `expiresAt`, `createdAt`.
 
 ## 4. Flujo de Comunicación y Reglas Técnicas Críticas
 
@@ -111,7 +112,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - `GET /api/platform/public`: entrega únicamente Términos y Condiciones vigentes y redes sociales activas al Registro y al Sidebar.
   - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, OAuth, pasarelas de pago, Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
   - `POST /api/admin/platform/test-email` (`requireAdmin`): valida y envía un correo real de prueba con la configuración SMTP activa.
-  - `emailService.ts` lee la configuración SMTP desde `PlatformSetting` (respaldo `.env`) para enviar códigos de verificación al registrarse, avisos al `adminNotificationEmail` cuando hay pagos en revisión y correos con el motivo de rechazo al streamer.
+  - `emailService.ts` + plantillas modulares `src/services/email/templates.ts` leen SMTP dinámicamente desde `PlatformSetting` (respaldo `.env`) para enviar: (0) códigos de verificación y prueba SMTP, (1) **Pago Manual en Revisión** al `adminNotificationEmail`, (2) **Rechazo de Pago** al usuario con el motivo, (3) **Asignación Manual de Plan** al usuario con juegos y vencimiento, y (4) **Factura / Recibo de Compra** al usuario tras aprobación manual o pago directo PayPal/Binance Pay.
 - **Admin (`/api/admin/...` — `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`)**:
   - Gestión completa de usuarios (crear, editar, alias único, rol `STREAMER` ↔ `ADMIN`, suscripción, verificación de correo, **permisos granulares `allowedMenus`**, habilitar/inhabilitar desconectando lives activos) y gestión de juegos/acciones/API keys.
 - **Sesiones Independientes**: `TikTokManager`, `SessionStateService` y las salas de Socket.IO (`user:<userId>`) están aislados por `userId` para permitir múltiples streamers simultáneos.
@@ -119,19 +120,30 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - Al invocar `POST /api/tiktok/sync-gifts`, primero verifica si `@username` está en vivo resolviendo su `roomId` mediante `fetchRoomInfo()` (evitando el error `[fetchRoomGiftsRoute] Missing roomId`).
   - Si la cuenta no está en vivo, nunca devuelve error: intenta aprovechar una sala activa de la misma región o sincroniza desde la caché regional (`GiftCatalog`) / catálogo de respaldo LATAM/VE en `packages/shared`, devolviendo un mensaje amigable.
 
-### B. Suscripciones, Días Gratuitos Promocionales, Formas de Pago y Control de Acceso (`apps/server`)
+### B. Suscripciones, Días de Prueba, Plan Único con Prorrateo, Pasarelas Directas y Control de Acceso (`apps/server`)
+- **Días de Prueba (`trialDays`) y Expiración Automática en Tiempo Real (`Lazy Expiration`) (`src/services/subscriptionService.ts`)**:
+  - Los planes admiten días de prueba a costo `$0` (`trialDays`, `trialCondition`: `NONE` | `FIRST_TIME_USER` | `DATE_RANGE` | `ALWAYS`, independientes de los `freeDays` promocionales). Al activarse vía `POST /api/subscriptions/trial`, se crea una `UserSubscription` con `status: 'ACTIVE'`, `isTrial: true`, `amountPaid: 0` y `expiresAt = now + trialDays`.
+  - **Lazy Expiration**: Tanto `requireGameAccess`, `GET /api/auth/me`, `GET /api/subscriptions/me` como `GET /api/subscriptions/plans` ejecutan `syncExpiredSubscriptions(userId)` en tiempo real: si `status === 'ACTIVE'` y `expiresAt <= new Date()`, se actualiza al instante a `EXPIRED`, sincroniza `User.subscriptionStatus` a `FREE` y bloquea el acceso a juegos.
+- **Regla de Plan Único y Cálculo de Prorrateo (`src/services/prorationService.ts`)**:
+  - Un usuario nunca puede poseer dos suscripciones `ACTIVE` simultáneamente. En el panel Admin (`POST /api/admin/subscriptions/assign`), asignar un plan a un usuario que ya tiene uno activo devuelve `409 USER_ALREADY_HAS_ACTIVE_PLAN`; primero debe ejecutarse `POST /api/admin/subscriptions/:id/cancel` (**"Quitar / Cancelar Plan Actual"**).
+  - En upgrades de streamers (cuando tienen un plan pago `ACTIVE` con `isTrial: false` y eligen un **plan superior** de mayor precio o mayor duración):
+    - `valorDiarioActual = amountPaid / diasTotalesPlanActual`
+    - `diasRestantes = Math.max(0, Math.ceil((expiresAt - now) / (1000 * 60 * 60 * 24)))`
+    - `saldoFavor = Math.min(amountPaid, valorDiarioActual * diasRestantes)`
+    - `montoFinal = Math.max(0, precioNuevoPlanConDescuento - saldoFavor)`
+  - Al completarse/aprobarse el upgrade (o la conversión desde prueba gratuita), una transacción atómica marca la suscripción anterior como `EXPIRED` y activa la nueva con renovación reiniciada a `now + durationDays + bonusDaysGranted`. Los planes inferiores o iguales mientras hay un plan pago vigente quedan bloqueados con aviso claro.
 - **Evaluación Automática de Días Gratuitos (`src/services/subscriptionService.ts`)**:
-  - Calcula automáticamente `bonusDaysGranted` según `freeDaysCondition`: `ALWAYS`, `FIRST_PURCHASE` (sin suscripciones previas `ACTIVE` o `EXPIRED`) o `DATE_RANGE` (fecha actual dentro de `[freeDaysStartDate, freeDaysEndDate]`).
-  - Al activar una suscripción (`activateSubscription`), calcula `expiresAt = startsAt + durationDays + bonusDaysGranted`, sincroniza vencimientos (`syncExpiredSubscriptions`) y actualiza `User.subscriptionStatus`.
+  - Calcula automáticamente `bonusDaysGranted` según `freeDaysCondition`: `ALWAYS`, `FIRST_PURCHASE` (sin compras previas `isTrial: false` en estado `ACTIVE`/`EXPIRED`) o `DATE_RANGE`.
 - **Middleware `requireGameAccess` (`src/middlewares/gameAccess.middleware.ts`)**:
-  - Protege las rutas de configuración de reglas (`/api/games/:gameId`, `/api/games/:gameId/config`, `/api/games/:gameId/mappings*`), conexión/selección en vivo (`/api/live/active-game`, `/api/live/connect`) y simulación (`/api/simulate`).
-  - Verifica que el usuario posea una `UserSubscription` en estado `ACTIVE` (no expirada) cuyo plan incluya el `gameId` solicitado; los usuarios `ADMIN` siempre tienen acceso total.
+  - Ejecuta `syncExpiredSubscriptions(user.id)` (Lazy Expiration) y protege `/api/games/:gameId*`, `/api/live/active-game`, `/api/live/connect` y `/api/simulate`. Los usuarios `ADMIN` siempre tienen acceso total.
 - **Rutas de Suscripciones (`src/routes/subscriptions.routes.ts`)**:
-  - Streamer (`/api/subscriptions`): `GET /plans` (con elegibilidad de días gratis), `GET /payment-methods`, `GET /me`, `POST /request` (bloquea solicitudes duplicadas con `409 PENDING_SUBSCRIPTION_EXISTS` si ya existe una en estado `PENDING`; activa de inmediato si el monto final es `$0`).
-  - Admin (`/api/admin/plans`, `/api/admin/payment-methods`, `/api/admin/subscriptions`): CRUD de planes y formas de pago, listado/filtro de pagos, `POST /:id/approve`, `POST /:id/reject` y `POST /assign` (asignación manual).
-- **Servicio Desacoplado de Pasarelas y Webhooks (`src/services/payment/`, `src/routes/webhooks.routes.ts`)**:
-  - Interfaz común `PaymentGatewayProvider` (`createCheckout`, `verifyWebhook`) implementada para `MANUAL`, `BINANCE_PAY` y `PAYPAL`.
-  - Endpoints base `POST /api/webhooks/binance-pay` (firma HMAC-SHA512 con `rawBody`) y `POST /api/webhooks/paypal` (verificación OAuth/Webhook ID) listos para activar automáticamente `UserSubscription` por `externalTransactionId` / `externalSubscriptionId`. Variables documentadas en `.env.example`: `BINANCE_PAY_API_KEY`, `BINANCE_PAY_SECRET_KEY`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`.
+  - Streamer (`/api/subscriptions`): `GET /plans` (con elegibilidad de días gratis, días de prueba y desglose de prorrateo), `GET /payment-methods`, `GET /me`, `POST /trial`, `POST /request` (bloquea duplicados `PENDING` y aplica prorrateo), `POST /paypal/capture` (captura idempotente al regresar de PayPal), `POST /binance/verify` (verificación idempotente de orden Binance Pay) y `POST /:id/cancel-pending` (descarta checkouts abandonados de pasarela directa).
+  - Admin (`/api/admin/plans`, `/api/admin/payment-methods`, `/api/admin/subscriptions`): CRUD de planes (incluyendo `trialDays`/`trialCondition`) y formas de pago, `POST /:id/approve` (activa y envía factura), `POST /:id/reject` (envía correo con motivo), `POST /:id/cancel` (quita plan activo) y `POST /assign` (bloquea solapamiento y envía correo de activación).
+- **Pasarelas Directas PayPal & Binance Pay Idempotentes (`src/services/payment/paypal.service.ts`, `binance.service.ts`, `src/routes/webhooks.routes.ts`)**:
+  - **PayPal REST API v2 Orders (`paypal.service.ts`)**: Lee dinámicamente `paypalClientId`, `paypalClientSecret` y `paypalMode` (`SANDBOX` | `LIVE`) desde `PlatformSetting`, crea la orden con `approveUrl`, captura mediante `POST /api/subscriptions/paypal/capture` o webhook `POST /api/webhooks/paypal`.
+  - **Binance Pay API v3/v2 (`binance.service.ts`)**: Firma con HMAC-SHA512 usando `binancePayApiKey`/`binancePaySecretKey` de `PlatformSetting`, devuelve `checkoutUrl` + `qrcodeLink`, y confirma vía webhook `POST /api/webhooks/binance-pay` o `POST /api/subscriptions/binance/verify`.
+  - **Idempotencia Anti-Duplicados**: Tanto los webhooks como los endpoints de captura/verificación y la transición atómica `PENDING -> ACTIVE` en `activateSubscription` verifican si la suscripción ya está `ACTIVE`: en ese caso responden `200 OK` inmediatamente sin modificar fechas ni reenviar la factura por correo.
+  - **Métodos `MANUAL`**: Mantienen el flujo de referencia manual + estado `PENDING` + notificación al `adminNotificationEmail` para aprobación administrativa.
 
 ### C. Puente Multi-Streamer Backend ↔ Roblox (`HttpService` 500 req/min)
 - Cada evento en cola incluye `targetRobloxUsername` (el usuario de Roblox del streamer dueño de la regla).
@@ -149,18 +161,18 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - **Topbar Fija (`sticky`, `h-20`)**: Tarjeta interactiva del usuario en la esquina superior derecha que despliega un **Popup / Dropdown moderno** con los datos del usuario (nombre, `@username`, correo, rol, plan), el estado en vivo (**Tiempo real** y **TikTok Live**) y el botón **Cerrar Sesión**.
   - **Modales de Confirmación (`ConfirmModal.tsx`)**: Reemplazan por completo `window.confirm` / `alert` en toda la aplicación con estética oscura/neon.
 - **`/admin` (Solo `ADMIN`)**:
-  - **Usuarios y Permisos**: CRUD completo (sin selector manual de suscripción en el modal de usuario) + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + asignación manual de plan mediante el botón **"Plan"**.
+  - **Usuarios y Permisos**: CRUD completo (sin selector manual de suscripción en el modal de usuario) + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + control de Plan Único (botón **"Quitar / Cancelar Plan"** con `ConfirmModal` cuando tiene plan activo; botón **"Asignar Plan"** solo cuando no tiene plan activo).
   - **Juegos y Acciones**: Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), acciones, `apiKey` y snippet `Config.luau`.
-  - **Planes de Suscripción** (`AdminPlansPage.tsx`): CRUD completo con precio base, descuento `%`, días gratis promocionales (`NONE` / `FIRST_PURCHASE` / `DATE_RANGE` / `ALWAYS`), checkboxes de juegos desbloqueados y `externalPayPalPlanId`.
+  - **Planes de Suscripción** (`AdminPlansPage.tsx`): CRUD completo con precio base, descuento `%`, días gratis promocionales (`NONE` / `FIRST_PURCHASE` / `DATE_RANGE` / `ALWAYS`), **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)**, checkboxes de juegos desbloqueados y `externalPayPalPlanId`.
   - **Formas de Pago** (`AdminPaymentMethodsPage.tsx`): CRUD de métodos (`MANUAL`, `BINANCE_PAY`, `PAYPAL`) con datos/instrucciones detalladas.
-  - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo al usuario) y asignación manual.
+  - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** (envía factura) / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo), **"Quitar / Cancelar Plan"** en activas y asignación manual bloqueada si ya hay plan activo.
   - **Configuración de Plataforma** (`AdminPlatformPanel.tsx`): Organizada en 5 tarjetas independientes: (1) Correo Electrónico SMTP y Notificaciones + botón *"Probar envío de correo"*, (2) Autenticación Social Google & Discord OAuth, (3) Pasarelas de Pago PayPal y Binance Pay, (4) Editor Markdown con vista previa de Términos y Condiciones, y (5) Redes Sociales Oficiales.
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus` (sin duplicar menús; `games` y `subscriptions` habilitados por defecto para `STREAMER`):
   - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real y Simulador (restringido a juegos desbloqueados).
   - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando con botón **"+ Nueva Regla"** directamente debajo de cada título, catálogo visual y editor de parámetros.
   - **`profile` (Mi Perfil)**: Alias único, campo `"Usuario de TikTok Live"` con el botón **"Sincronizar regalos de mi cuenta TikTok"** justo al lado, `robloxUsername` con verificación y avatar oficial, y país.
-  - **`subscriptions` (Suscripción)**: Estado actual (plan activo, vencimiento, días gratis recibidos, juegos desbloqueados), aviso bloqueante *"Tienes un pago en revisión"* si hay solicitud `PENDING`, tarjetas de planes activos con descuentos y badges promocionales de días gratis, y modal de checkout con formas de pago y referencia.
+  - **`subscriptions` (Suscripción)**: Estado actual (plan activo o `PRUEBA GRATUITA`, vencimiento, días gratis recibidos, juegos desbloqueados), opción **"Iniciar Prueba Gratuita de X días"** con `ConfirmModal`, upgrades con **desglose transparente de Prorrateo**, aviso bloqueante en pagos `PENDING`, checkout directo con **PayPal** (redirección + captura automática al volver), **Binance Pay** (modal QR + enlace + verificación) y **Manual** (referencia).
 
 ## 6. Reglas de Desarrollo y Calidad
 - TypeScript estricto (`strict: true`), sin `any` injustificados.

@@ -14,6 +14,7 @@ import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { emailService } from '../services/emailService.js';
 import { normalizeCountryCode } from '../services/giftCatalogService.js';
+import { subscriptionService } from '../services/subscriptionService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
 import { generateVerificationCode, signJwtToken, toPublicUser } from '../utils/auth.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
@@ -301,7 +302,9 @@ authRouter.get(
   requireAuth,
   asyncHandler(async (_req, res) => {
     const user = getAuthUser(res);
-    res.json({ user: toPublicUser(user) });
+    await subscriptionService.syncExpiredSubscriptions(user.id);
+    const freshUser = await prisma.user.findUnique({ where: { id: user.id } });
+    res.json({ user: toPublicUser(freshUser ?? user) });
   }),
 );
 

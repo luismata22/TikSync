@@ -73,6 +73,7 @@ adminUsersRouter.get(
                 planName: activeSub.plan.name,
                 expiresAt: activeSub.expiresAt ? activeSub.expiresAt.toISOString() : null,
                 bonusDaysGranted: activeSub.bonusDaysGranted,
+                isTrial: activeSub.isTrial,
               }
             : null,
         };

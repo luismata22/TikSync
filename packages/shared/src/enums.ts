@@ -120,6 +120,29 @@ export const FreeDaysConditionSchema = z.enum([
 export type FreeDaysCondition = z.infer<typeof FreeDaysConditionSchema>;
 
 /**
+ * Condición para habilitar días de prueba gratuitos ($0) en un plan de suscripción.
+ */
+export const TrialConditionSchema = z.enum([
+  'NONE',
+  'FIRST_TIME_USER',
+  'DATE_RANGE',
+  'ALWAYS',
+]);
+export type TrialCondition = z.infer<typeof TrialConditionSchema>;
+
+/**
+ * Acción disponible en una tarjeta de plan para el streamer según su suscripción actual.
+ */
+export const PlanUpgradeActionSchema = z.enum([
+  'NEW',
+  'TRIAL_CONVERT',
+  'UPGRADE',
+  'CURRENT',
+  'LOWER_OR_EQUAL_BLOCKED',
+]);
+export type PlanUpgradeAction = z.infer<typeof PlanUpgradeActionSchema>;
+
+/**
  * Tipo de proveedor / pasarela para cada forma de pago.
  */
 export const PaymentProviderTypeSchema = z.enum([

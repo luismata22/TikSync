@@ -62,7 +62,27 @@ export function StreamerDashboardPage() {
     return ALL_STREAMER_NAV.filter((item) => allowedSet.has(item.id));
   }, [user?.allowedMenus]);
 
-  const [activeTab, setActiveTab] = useState<MenuKey>('dashboard');
+  const [activeTab, setActiveTab] = useState<MenuKey>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      const paymentParam = params.get('payment');
+      if (tabParam === 'subscriptions' || paymentParam) {
+        return 'subscriptions';
+      }
+      if (
+        tabParam === 'dashboard' ||
+        tabParam === 'games' ||
+        tabParam === 'configurator' ||
+        tabParam === 'profile'
+      ) {
+        return tabParam;
+      }
+    } catch {
+      // Ignorar si no hay window.location
+    }
+    return 'dashboard';
+  });
 
   // Si la pestaña activa ya no está permitida para este usuario, cambiar automáticamente a la primera permitida
   useEffect(() => {

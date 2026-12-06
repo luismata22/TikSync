@@ -56,6 +56,13 @@ enum FreeDaysCondition {
   ALWAYS
 }
 
+enum TrialCondition {
+  NONE
+  FIRST_TIME_USER
+  DATE_RANGE
+  ALWAYS
+}
+
 enum PaymentProviderType {
   MANUAL
   BINANCE_PAY
@@ -275,6 +282,10 @@ model SubscriptionPlan {
   freeDaysCondition    FreeDaysCondition @default(NONE)
   freeDaysStartDate    DateTime?
   freeDaysEndDate      DateTime?
+  trialDays            Int               @default(0)
+  trialCondition       TrialCondition    @default(NONE)
+  trialStartDate       DateTime?
+  trialEndDate         DateTime?
   isActive             Boolean           @default(true)
   externalPayPalPlanId String?
   createdAt            DateTime          @default(now())
@@ -317,6 +328,7 @@ model UserSubscription {
   gatewayMetadataJson    String?
   amountPaid             Float
   bonusDaysGranted       Int                    @default(0)
+  isTrial                Boolean                @default(false)
   startsAt               DateTime?
   expiresAt              DateTime?
   createdAt              DateTime               @default(now())

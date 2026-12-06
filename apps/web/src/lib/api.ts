@@ -3,6 +3,7 @@ import type {
   AdminCreateUserInput,
   AdminUpdateUserInput,
   AuthResponse,
+  CapturePayPalOrderInput,
   CreateEventMappingInput,
   CreateGameActionInput,
   CreateGameInput,
@@ -120,6 +121,7 @@ export interface AdminUserRow extends PublicUser {
     planName: string;
     expiresAt: string | null;
     bonusDaysGranted: number;
+    isTrial: boolean;
   } | null;
   _count: {
     mappings: number;
@@ -141,6 +143,8 @@ export interface SubscriptionCheckoutResponse {
     externalTransactionId: string | null;
     externalSubscriptionId: string | null;
     checkoutUrl: string | null;
+    qrCodeUrl?: string | null;
+    universalUrl?: string | null;
     instructions: string;
     gatewayMetadataJson: string | null;
   };
@@ -544,12 +548,16 @@ export const api = {
     );
   },
 
-  async adminApproveSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
-    const res = await request<{ subscription: UserSubscriptionDto }>(
-      `/api/admin/subscriptions/${subscriptionId}/approve`,
-      { method: 'POST' },
-    );
-    return res.subscription;
+  async adminApproveSubscription(subscriptionId: string): Promise<{
+    subscription: UserSubscriptionDto;
+    alreadyActive?: boolean;
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      alreadyActive?: boolean;
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+    }>(`/api/admin/subscriptions/${subscriptionId}/approve`, { method: 'POST' });
   },
 
   async adminRejectSubscription(
@@ -565,17 +573,25 @@ export const api = {
     });
   },
 
-  async adminAssignSubscription(
-    input: AdminAssignSubscriptionInput,
-  ): Promise<UserSubscriptionDto> {
+  async adminCancelSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
     const res = await request<{ subscription: UserSubscriptionDto }>(
-      '/api/admin/subscriptions/assign',
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      },
+      `/api/admin/subscriptions/${subscriptionId}/cancel`,
+      { method: 'POST' },
     );
     return res.subscription;
+  },
+
+  async adminAssignSubscription(input: AdminAssignSubscriptionInput): Promise<{
+    subscription: UserSubscriptionDto;
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+    }>('/api/admin/subscriptions/assign', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 
   // --- Suscripciones del Streamer (/api/subscriptions) ---
@@ -595,6 +611,14 @@ export const api = {
     return request<MySubscriptionSummary>('/api/subscriptions/me');
   },
 
+  async startFreeTrial(planId: string): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>('/api/subscriptions/trial', {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    });
+    return res.subscription;
+  },
+
   async requestSubscription(
     input: CreateSubscriptionRequestInput,
   ): Promise<SubscriptionCheckoutResponse> {
@@ -602,6 +626,42 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  async capturePayPalOrder(
+    input: CapturePayPalOrderInput,
+  ): Promise<{ subscription: UserSubscriptionDto; alreadyActive: boolean }> {
+    return request<{ subscription: UserSubscriptionDto; alreadyActive: boolean }>(
+      '/api/subscriptions/paypal/capture',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+
+  async verifyBinanceOrder(subscriptionId: string): Promise<{
+    subscription: UserSubscriptionDto;
+    alreadyActive: boolean;
+    paid: boolean;
+    gatewayStatus: string;
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      alreadyActive: boolean;
+      paid: boolean;
+      gatewayStatus: string;
+    }>('/api/subscriptions/binance/verify', {
+      method: 'POST',
+      body: JSON.stringify({ subscriptionId }),
+    });
+  },
+
+  async cancelPendingGatewayCheckout(subscriptionId: string): Promise<{ cancelled: boolean }> {
+    return request<{ cancelled: boolean }>(
+      `/api/subscriptions/${subscriptionId}/cancel-pending`,
+      { method: 'POST' },
+    );
   },
 
   // --- Juegos, Configuración y Reglas del Streamer ---

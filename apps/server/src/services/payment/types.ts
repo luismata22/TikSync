@@ -21,6 +21,8 @@ export interface CreateCheckoutResult {
   externalTransactionId: string | null;
   externalSubscriptionId: string | null;
   checkoutUrl: string | null;
+  qrCodeUrl?: string | null;
+  universalUrl?: string | null;
   instructions: string;
   gatewayMetadataJson: string | null;
 }
@@ -37,7 +39,10 @@ export interface WebhookVerificationResult {
   eventType: string;
   externalTransactionId: string | null;
   externalSubscriptionId: string | null;
+  /** Opcional: ID interno de UserSubscription embebido en custom_id / reference_id. */
+  internalSubscriptionId?: string | null;
   shouldActivate: boolean;
+  needsCapture?: boolean;
   gatewayMetadataJson: string | null;
 }
 

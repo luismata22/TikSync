@@ -6,6 +6,7 @@ import {
   type UserRole,
 } from '@tiksync/shared';
 import {
+  Ban,
   CheckCircle2,
   Crown,
   Edit3,
@@ -74,13 +75,15 @@ export function AdminUsersPanel() {
   const [userToDelete, setUserToDelete] = useState<AdminUserRow | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState(false);
 
-  // Asignación manual de plan a un usuario
+  // Asignación manual de plan a un usuario y cancelación de plan actual (Regla de Plan Único)
   const [plans, setPlans] = useState<AdminSubscriptionPlanRow[]>([]);
   const [assignUser, setAssignUser] = useState<AdminUserRow | null>(null);
   const [assignPlanId, setAssignPlanId] = useState('');
   const [assignGrantBonus, setAssignGrantBonus] = useState(true);
   const [assignReference, setAssignReference] = useState('');
   const [isAssigningPlan, setIsAssigningPlan] = useState(false);
+  const [cancelPlanUser, setCancelPlanUser] = useState<AdminUserRow | null>(null);
+  const [isCancellingPlan, setIsCancellingPlan] = useState(false);
 
   const loadUsers = async (): Promise<void> => {
     setIsLoading(true);
@@ -97,10 +100,35 @@ export function AdminUsersPanel() {
   };
 
   const openAssignPlanModal = (u: AdminUserRow): void => {
+    if (u.activeSubscription) {
+      setCancelPlanUser(u);
+      return;
+    }
     setAssignUser(u);
     setAssignPlanId(plans.find((p) => p.isActive)?.id ?? plans[0]?.id ?? '');
     setAssignGrantBonus(true);
     setAssignReference('');
+  };
+
+  const confirmCancelActivePlan = async (): Promise<void> => {
+    if (!cancelPlanUser?.activeSubscription) return;
+    setIsCancellingPlan(true);
+    setBusyId(cancelPlanUser.id);
+    try {
+      await api.adminCancelSubscription(cancelPlanUser.activeSubscription.id);
+      pushToast(
+        'warning',
+        `Plan "${cancelPlanUser.activeSubscription.planName}" cancelado para @${cancelPlanUser.username}. Ahora puedes asignarle un nuevo plan.`,
+      );
+      setCancelPlanUser(null);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cancelar el plan actual.';
+      pushToast('error', msg);
+    } finally {
+      setIsCancellingPlan(false);
+      setBusyId(null);
+    }
   };
 
   const handleAssignPlan = async (e: FormEvent): Promise<void> => {
@@ -108,13 +136,18 @@ export function AdminUsersPanel() {
     if (!assignUser || !assignPlanId) return;
     setIsAssigningPlan(true);
     try {
-      await api.adminAssignSubscription({
+      const res = await api.adminAssignSubscription({
         userId: assignUser.id,
         planId: assignPlanId,
         grantBonusDays: assignGrantBonus,
         paymentReference: assignReference.trim() || null,
       });
-      pushToast('success', `Plan asignado y activado correctamente para @${assignUser.username}.`);
+      pushToast(
+        'success',
+        res.emailDelivery?.deliveredVia === 'smtp'
+          ? `Plan asignado a @${assignUser.username} y notificación enviada a ${assignUser.email}.`
+          : `Plan asignado y activado correctamente para @${assignUser.username}.`,
+      );
       setAssignUser(null);
       await loadUsers();
     } catch (err: unknown) {
@@ -425,11 +458,18 @@ export function AdminUsersPanel() {
                           <Shield className="h-3 w-3" />
                           {u.role}
                         </span>
-                        <span className="w-fit rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
-                          {u.activeSubscription
-                            ? u.activeSubscription.planName
-                            : `Plan ${u.subscriptionStatus}`}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="w-fit rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                            {u.activeSubscription
+                              ? u.activeSubscription.planName
+                              : `Plan ${u.subscriptionStatus}`}
+                          </span>
+                          {u.activeSubscription?.isTrial && (
+                            <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-300 uppercase">
+                              PRUEBA
+                            </span>
+                          )}
+                        </div>
                         {u.activeSubscription?.expiresAt && (
                           <span className="text-[10px] text-emerald-400">
                             Vence:{' '}
@@ -474,16 +514,29 @@ export function AdminUsersPanel() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          disabled={isBusy || plans.length === 0}
-                          onClick={() => openAssignPlanModal(u)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-40"
-                          title="Asignar plan de suscripción manualmente"
-                        >
-                          <Crown className="h-3 w-3" />
-                          Plan
-                        </button>
+                        {u.activeSubscription ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setCancelPlanUser(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-40"
+                            title="El usuario ya tiene un plan activo. Quítalo o cancélalo antes de asignar otro."
+                          >
+                            <Ban className="h-3 w-3" />
+                            Quitar / Cancelar Plan
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy || plans.length === 0}
+                            onClick={() => openAssignPlanModal(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-40"
+                            title="Asignar plan de suscripción manualmente"
+                          >
+                            <Crown className="h-3 w-3" />
+                            Asignar Plan
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -814,6 +867,22 @@ export function AdminUsersPanel() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Quitar / Cancelar Plan Actual (Regla de Plan Único) */}
+      <ConfirmModal
+        open={cancelPlanUser !== null}
+        variant="warning"
+        title="Quitar / Cancelar Plan Actual"
+        description={
+          cancelPlanUser?.activeSubscription
+            ? `El usuario @${cancelPlanUser.username} posee actualmente "${cancelPlanUser.activeSubscription.planName}"${cancelPlanUser.activeSubscription.isTrial ? ' (Prueba Gratuita)' : ''}${cancelPlanUser.activeSubscription.expiresAt ? ` vigente hasta el ${new Date(cancelPlanUser.activeSubscription.expiresAt).toLocaleDateString('es-ES')}` : ''}. Un usuario no puede tener múltiples planes activos al mismo tiempo. ¿Deseas cancelar su plan actual ahora para bloquear sus juegos y habilitar la asignación de otro plan?`
+            : ''
+        }
+        confirmLabel="Quitar / Cancelar Plan Actual"
+        isLoading={isCancellingPlan}
+        onConfirm={confirmCancelActivePlan}
+        onCancel={() => setCancelPlanUser(null)}
+      />
 
       {/* Modal de Confirmación para Eliminar Usuario */}
       <ConfirmModal

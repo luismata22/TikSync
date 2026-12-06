@@ -45,6 +45,9 @@ export const requireGameAccess = asyncHandler(
       return;
     }
 
+    // Expiración automática en tiempo real (Lazy Expiration) antes de autorizar el acceso
+    await subscriptionService.syncExpiredSubscriptions(user.id);
+
     const gameId = extractGameIdFromRequest(req);
     if (!gameId) {
       next();
@@ -55,7 +58,7 @@ export const requireGameAccess = asyncHandler(
     if (!hasAccess) {
       throw new AppError(
         403,
-        'No tienes una suscripción activa que incluya este juego. Elige un plan en la sección Suscripción para desbloquearlo.',
+        'No tienes una suscripción activa que incluya este juego (o tu suscripción/prueba expiró). Elige un plan en la sección Suscripción para desbloquearlo.',
         'SUBSCRIPTION_GAME_ACCESS_REQUIRED',
       );
     }

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { UserSubscriptionDto, UserSubscriptionStatus } from '@tiksync/shared';
 import {
+  AlertTriangle,
+  Ban,
   CheckCircle2,
   Clock,
   Crown,
@@ -53,7 +55,7 @@ export function AdminSubscriptionsPage() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [isRejecting, setIsRejecting] = useState(false);
 
-  // Modal de asignación manual
+  // Modal de asignación manual y cancelación de plan activo
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [plans, setPlans] = useState<AdminSubscriptionPlanRow[]>([]);
@@ -62,6 +64,13 @@ export function AdminSubscriptionsPage() {
   const [grantBonusDays, setGrantBonusDays] = useState(true);
   const [assignReference, setAssignReference] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<{
+    subscriptionId: string;
+    username: string;
+    planName: string;
+    isTrial?: boolean;
+  } | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const loadSubscriptions = async (
     nextFilter: 'ALL' | UserSubscriptionStatus = statusFilter,
@@ -107,16 +116,44 @@ export function AdminSubscriptionsPage() {
   const handleApprove = async (sub: UserSubscriptionDto): Promise<void> => {
     setBusyId(sub.id);
     try {
-      const activated = await api.adminApproveSubscription(sub.id);
+      const res = await api.adminApproveSubscription(sub.id);
+      const activated = res.subscription;
       pushToast(
         'success',
-        `Suscripción aprobada para @${sub.user?.username ?? 'usuario'} (${activated.plan.durationDays + activated.bonusDaysGranted} días totales).`,
+        res.emailDelivery?.deliveredVia === 'smtp'
+          ? `Suscripción aprobada para @${sub.user?.username ?? 'usuario'} (${activated.plan.durationDays + activated.bonusDaysGranted} días) y factura enviada por correo.`
+          : `Suscripción aprobada para @${sub.user?.username ?? 'usuario'} (${activated.plan.durationDays + activated.bonusDaysGranted} días totales).`,
       );
       await loadSubscriptions();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo aprobar la suscripción.';
       pushToast('error', msg);
     } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmCancelActive = async (): Promise<void> => {
+    if (!cancelTarget) return;
+    setIsCancelling(true);
+    setBusyId(cancelTarget.subscriptionId);
+    try {
+      await api.adminCancelSubscription(cancelTarget.subscriptionId);
+      pushToast(
+        'warning',
+        `Plan "${cancelTarget.planName}" cancelado para @${cancelTarget.username}.`,
+      );
+      setCancelTarget(null);
+      await loadSubscriptions();
+      if (assignModalOpen) {
+        const refreshedUsers = await api.adminGetUsers();
+        setUsers(refreshedUsers);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cancelar el plan actual.';
+      pushToast('error', msg);
+    } finally {
+      setIsCancelling(false);
       setBusyId(null);
     }
   };
@@ -156,18 +193,25 @@ export function AdminSubscriptionsPage() {
     }
   };
 
+  const selectedAssignUser = users.find((u) => u.id === selectedUserId) ?? null;
+
   const handleAssignSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
-    if (!selectedUserId || !selectedPlanId) return;
+    if (!selectedUserId || !selectedPlanId || selectedAssignUser?.activeSubscription) return;
     setIsAssigning(true);
     try {
-      await api.adminAssignSubscription({
+      const res = await api.adminAssignSubscription({
         userId: selectedUserId,
         planId: selectedPlanId,
         grantBonusDays,
         paymentReference: assignReference.trim() || null,
       });
-      pushToast('success', 'Plan asignado y activado manualmente.');
+      pushToast(
+        'success',
+        res.emailDelivery?.deliveredVia === 'smtp'
+          ? 'Plan asignado manualmente y notificación enviada por correo al usuario.'
+          : 'Plan asignado y activado manualmente.',
+      );
       setAssignModalOpen(false);
       await loadSubscriptions();
     } catch (err: unknown) {
@@ -289,10 +333,23 @@ export function AdminSubscriptionsPage() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <p className="font-bold text-white">{sub.plan.name}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-bold text-white">{sub.plan.name}</p>
+                        {sub.isTrial && (
+                          <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[9px] font-bold text-cyan-300 uppercase">
+                            PRUEBA GRATUITA
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-zinc-300">
-                        Base: {sub.plan.durationDays} días · Total:{' '}
-                        <span className="font-semibold text-cyan-300">{totalDays} días</span>
+                        {sub.isTrial ? (
+                          <span>Período de prueba ($0 USD)</span>
+                        ) : (
+                          <>
+                            Base: {sub.plan.durationDays} días · Total:{' '}
+                            <span className="font-semibold text-cyan-300">{totalDays} días</span>
+                          </>
+                        )}
                       </p>
                       {sub.bonusDaysGranted > 0 && (
                         <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">
@@ -368,6 +425,23 @@ export function AdminSubscriptionsPage() {
                             Rechazar
                           </button>
                         </div>
+                      ) : sub.status === 'ACTIVE' ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            setCancelTarget({
+                              subscriptionId: sub.id,
+                              username: sub.user?.username ?? 'usuario',
+                              planName: sub.plan.name,
+                              isTrial: sub.isTrial,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Quitar / Cancelar Plan
+                        </button>
                       ) : (
                         <span className="text-[11px] text-zinc-500">Procesada</span>
                       )}
@@ -409,50 +483,85 @@ export function AdminSubscriptionsPage() {
                 >
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
-                      @{u.username} — {u.email} ({u.role})
+                      @{u.username} — {u.email} ({u.activeSubscription ? `ACTIVO: ${u.activeSubscription.planName}` : u.role})
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-300">Plan de Suscripción</label>
-                <select
-                  required
-                  value={selectedPlanId}
-                  onChange={(e) => setSelectedPlanId(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                >
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays} días)
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {selectedAssignUser?.activeSubscription ? (
+                <div className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                    <div>
+                      <p className="font-bold text-white">
+                        Este usuario ya tiene un plan activo vigente
+                      </p>
+                      <p className="mt-0.5 text-rose-200/90">
+                        Plan actual: <strong>{selectedAssignUser.activeSubscription.planName}</strong>
+                        {selectedAssignUser.activeSubscription.isTrial ? ' (Prueba Gratuita)' : ''}.
+                        No se permiten planes simultáneos. Quita o cancela el plan actual primero.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCancelTarget({
+                        subscriptionId: selectedAssignUser.activeSubscription!.id,
+                        username: selectedAssignUser.username,
+                        planName: selectedAssignUser.activeSubscription!.planName,
+                        isTrial: selectedAssignUser.activeSubscription!.isTrial,
+                      })
+                    }
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-500"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    Quitar / Cancelar Plan Actual
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-zinc-300">Plan de Suscripción</label>
+                    <select
+                      required
+                      value={selectedPlanId}
+                      onChange={(e) => setSelectedPlanId(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                    >
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays} días)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-300">
-                  Nota / Referencia (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={assignReference}
-                  onChange={(e) => setAssignReference(e.target.value)}
-                  placeholder="Ej: Activación manual por soporte"
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                />
-              </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-zinc-300">
+                      Nota / Referencia (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={assignReference}
+                      onChange={(e) => setAssignReference(e.target.value)}
+                      placeholder="Ej: Activación manual por soporte"
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                    />
+                  </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={grantBonusDays}
-                  onChange={(e) => setGrantBonusDays(e.target.checked)}
-                  className="h-4 w-4 rounded accent-amber-400"
-                />
-                Otorgar días gratuitos promocionales si el usuario califica
-              </label>
+                  <label className="flex items-center gap-2 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={grantBonusDays}
+                      onChange={(e) => setGrantBonusDays(e.target.checked)}
+                      className="h-4 w-4 rounded accent-amber-400"
+                    />
+                    Otorgar días gratuitos promocionales si el usuario califica
+                  </label>
+                </>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -464,7 +573,12 @@ export function AdminSubscriptionsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isAssigning || !selectedUserId || !selectedPlanId}
+                  disabled={
+                    isAssigning ||
+                    !selectedUserId ||
+                    !selectedPlanId ||
+                    Boolean(selectedAssignUser?.activeSubscription)
+                  }
                   className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
                 >
                   {isAssigning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -475,6 +589,22 @@ export function AdminSubscriptionsPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Quitar / Cancelar Plan Actual */}
+      <ConfirmModal
+        open={cancelTarget !== null}
+        variant="warning"
+        title="Quitar / Cancelar Plan Actual"
+        description={
+          cancelTarget
+            ? `¿Seguro que deseas cancelar el plan "${cancelTarget.planName}"${cancelTarget.isTrial ? ' (Prueba Gratuita)' : ''} de @${cancelTarget.username}? Sus juegos se bloquearán inmediatamente hasta que adquiera o se le asigne un nuevo plan.`
+            : ''
+        }
+        confirmLabel="Quitar / Cancelar Plan"
+        isLoading={isCancelling}
+        onConfirm={confirmCancelActive}
+        onCancel={() => setCancelTarget(null)}
+      />
 
       {/* Modal de Confirmación para Rechazar Suscripción + Motivo del Rechazo */}
       <ConfirmModal

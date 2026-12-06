@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   FreeDaysConditionSchema,
   PaymentProviderTypeSchema,
+  PlanUpgradeActionSchema,
+  TrialConditionSchema,
   UserSubscriptionStatusSchema,
 } from './enums.js';
 
@@ -80,6 +82,15 @@ const SubscriptionPlanBaseSchema = z.object({
   freeDaysCondition: FreeDaysConditionSchema.default('NONE'),
   freeDaysStartDate: OptionalIsoDateSchema,
   freeDaysEndDate: OptionalIsoDateSchema,
+  trialDays: z.coerce
+    .number()
+    .int('Los días de prueba deben ser un número entero')
+    .min(0, 'Los días de prueba no pueden ser negativos')
+    .max(365, 'Máximo 365 días de prueba')
+    .default(0),
+  trialCondition: TrialConditionSchema.default('NONE'),
+  trialStartDate: OptionalIsoDateSchema,
+  trialEndDate: OptionalIsoDateSchema,
   isActive: z.boolean().default(true),
   externalPayPalPlanId: z
     .string()
@@ -107,6 +118,22 @@ export const CreateSubscriptionPlanSchema = SubscriptionPlanBaseSchema.superRefi
       });
     }
   }
+
+  if (data.trialDays > 0 && data.trialCondition === 'DATE_RANGE') {
+    if (!data.trialStartDate || !data.trialEndDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debes indicar fecha de inicio y fin para el período de prueba por rango de fechas.',
+        path: ['trialStartDate'],
+      });
+    } else if (Date.parse(data.trialEndDate) <= Date.parse(data.trialStartDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La fecha de fin de prueba debe ser posterior a la fecha de inicio.',
+        path: ['trialEndDate'],
+      });
+    }
+  }
 });
 export type CreateSubscriptionPlanInput = z.infer<typeof CreateSubscriptionPlanSchema>;
 
@@ -122,6 +149,19 @@ export const UpdateSubscriptionPlanSchema = SubscriptionPlanBaseSchema.partial()
         code: z.ZodIssueCode.custom,
         message: 'La fecha de fin debe ser posterior a la fecha de inicio.',
         path: ['freeDaysEndDate'],
+      });
+    }
+
+    if (
+      data.trialCondition === 'DATE_RANGE' &&
+      data.trialStartDate &&
+      data.trialEndDate &&
+      Date.parse(data.trialEndDate) <= Date.parse(data.trialStartDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La fecha de fin de prueba debe ser posterior a la fecha de inicio.',
+        path: ['trialEndDate'],
       });
     }
   },
@@ -140,6 +180,10 @@ export const SubscriptionPlanDtoSchema = z.object({
   freeDaysCondition: FreeDaysConditionSchema,
   freeDaysStartDate: z.string().datetime().nullable(),
   freeDaysEndDate: z.string().datetime().nullable(),
+  trialDays: z.number().int(),
+  trialCondition: TrialConditionSchema,
+  trialStartDate: z.string().datetime().nullable(),
+  trialEndDate: z.string().datetime().nullable(),
   isActive: z.boolean(),
   externalPayPalPlanId: z.string().nullable(),
   planGames: z.array(PlanGameSummarySchema),
@@ -148,10 +192,32 @@ export const SubscriptionPlanDtoSchema = z.object({
 });
 export type SubscriptionPlanDto = z.infer<typeof SubscriptionPlanDtoSchema>;
 
+export const ProrationBreakdownSchema = z.object({
+  replacedSubscriptionId: z.string().uuid(),
+  currentPlanName: z.string(),
+  currentAmountPaid: z.number(),
+  currentTotalDays: z.number().int().positive(),
+  dailyRate: z.number().nonnegative(),
+  remainingDays: z.number().int().nonnegative(),
+  creditAmount: z.number().nonnegative(),
+  newPlanBasePrice: z.number().nonnegative(),
+  newPlanDiscountPercent: z.number().int().min(0).max(100),
+  newPlanDiscountedPrice: z.number().nonnegative(),
+  finalAmountToPay: z.number().nonnegative(),
+});
+export type ProrationBreakdown = z.infer<typeof ProrationBreakdownSchema>;
+
 export const StreamerPlanOfferSchema = SubscriptionPlanDtoSchema.extend({
   eligibleBonusDays: z.number().int().nonnegative(),
   bonusLabel: z.string().nullable(),
   totalDaysWithBonus: z.number().int().positive(),
+  eligibleTrialDays: z.number().int().nonnegative(),
+  trialLabel: z.string().nullable(),
+  canStartTrial: z.boolean(),
+  upgradeAction: PlanUpgradeActionSchema,
+  blockedReason: z.string().nullable(),
+  proration: ProrationBreakdownSchema.nullable(),
+  effectivePriceToPay: z.number().nonnegative(),
 });
 export type StreamerPlanOffer = z.infer<typeof StreamerPlanOfferSchema>;
 
@@ -207,6 +273,22 @@ export const CreateSubscriptionRequestSchema = z.object({
 });
 export type CreateSubscriptionRequestInput = z.infer<typeof CreateSubscriptionRequestSchema>;
 
+export const StartTrialRequestSchema = z.object({
+  planId: z.string().uuid('Debes seleccionar un plan válido para iniciar la prueba gratuita'),
+});
+export type StartTrialRequestInput = z.infer<typeof StartTrialRequestSchema>;
+
+export const CapturePayPalOrderSchema = z.object({
+  orderId: z.string().trim().min(3, 'Order ID de PayPal inválido'),
+  subscriptionId: z.string().uuid().optional(),
+});
+export type CapturePayPalOrderInput = z.infer<typeof CapturePayPalOrderSchema>;
+
+export const VerifyBinanceOrderSchema = z.object({
+  subscriptionId: z.string().uuid('ID de suscripción inválido'),
+});
+export type VerifyBinanceOrderInput = z.infer<typeof VerifyBinanceOrderSchema>;
+
 export const AdminAssignSubscriptionSchema = z.object({
   userId: z.string().uuid('Usuario inválido'),
   planId: z.string().uuid('Plan inválido'),
@@ -237,6 +319,7 @@ export const UserSubscriptionDtoSchema = z.object({
   gatewayMetadataJson: z.string().nullable(),
   amountPaid: z.number(),
   bonusDaysGranted: z.number().int(),
+  isTrial: z.boolean(),
   startsAt: z.string().datetime().nullable(),
   expiresAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),

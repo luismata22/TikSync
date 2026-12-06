@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   calculateDiscountedPrice,
   type FreeDaysCondition,
+  type TrialCondition,
 } from '@tiksync/shared';
 import {
   Calendar,
   Check,
+  Clock,
   Crown,
   Edit3,
   FlaskConical,
@@ -37,6 +39,10 @@ interface PlanFormState {
   freeDaysCondition: FreeDaysCondition;
   freeDaysStartDate: string;
   freeDaysEndDate: string;
+  trialDays: string;
+  trialCondition: TrialCondition;
+  trialStartDate: string;
+  trialEndDate: string;
   isActive: boolean;
   externalPayPalPlanId: string;
   gameIds: string[];
@@ -53,6 +59,10 @@ const EMPTY_PLAN_FORM: PlanFormState = {
   freeDaysCondition: 'NONE',
   freeDaysStartDate: '',
   freeDaysEndDate: '',
+  trialDays: '0',
+  trialCondition: 'NONE',
+  trialStartDate: '',
+  trialEndDate: '',
   isActive: true,
   externalPayPalPlanId: '',
   gameIds: [],
@@ -63,6 +73,13 @@ const FREE_DAYS_CONDITION_LABELS: Record<FreeDaysCondition, string> = {
   FIRST_PURCHASE: 'Solo en la primera compra del usuario',
   DATE_RANGE: 'Por rango de fechas promocional',
   ALWAYS: 'Siempre activo en este plan',
+};
+
+const TRIAL_CONDITION_LABELS: Record<TrialCondition, string> = {
+  NONE: 'Sin período de prueba',
+  FIRST_TIME_USER: 'Solo usuarios nuevos (primera vez)',
+  DATE_RANGE: 'Por rango de fechas promocional',
+  ALWAYS: 'Disponible siempre (1 vez por plan)',
 };
 
 function toDateTimeLocalValue(iso: string | null): string {
@@ -125,6 +142,10 @@ export function AdminPlansPage() {
       freeDaysCondition: plan.freeDaysCondition,
       freeDaysStartDate: toDateTimeLocalValue(plan.freeDaysStartDate),
       freeDaysEndDate: toDateTimeLocalValue(plan.freeDaysEndDate),
+      trialDays: String(plan.trialDays),
+      trialCondition: plan.trialCondition,
+      trialStartDate: toDateTimeLocalValue(plan.trialStartDate),
+      trialEndDate: toDateTimeLocalValue(plan.trialEndDate),
       isActive: plan.isActive,
       externalPayPalPlanId: plan.externalPayPalPlanId ?? '',
       gameIds: plan.planGames.map((g) => g.id),
@@ -145,12 +166,14 @@ export function AdminPlansPage() {
   const parsedDiscount = Math.min(100, Math.max(0, Number.parseInt(form.discountPercent, 10) || 0));
   const previewFinalPrice = calculateDiscountedPrice(parsedPrice, parsedDiscount);
   const parsedFreeDays = Math.max(0, Number.parseInt(form.freeDays, 10) || 0);
+  const parsedTrialDays = Math.max(0, Number.parseInt(form.trialDays, 10) || 0);
 
   const handleSave = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setIsSaving(true);
     try {
       const isDateRange = parsedFreeDays > 0 && form.freeDaysCondition === 'DATE_RANGE';
+      const isTrialDateRange = parsedTrialDays > 0 && form.trialCondition === 'DATE_RANGE';
       const payload = {
         name: form.name.trim(),
         description: form.description.trim() || null,
@@ -166,6 +189,16 @@ export function AdminPlansPage() {
         freeDaysEndDate:
           isDateRange && form.freeDaysEndDate
             ? new Date(form.freeDaysEndDate).toISOString()
+            : null,
+        trialDays: form.trialCondition === 'NONE' ? 0 : parsedTrialDays,
+        trialCondition: parsedTrialDays === 0 ? ('NONE' as const) : form.trialCondition,
+        trialStartDate:
+          isTrialDateRange && form.trialStartDate
+            ? new Date(form.trialStartDate).toISOString()
+            : null,
+        trialEndDate:
+          isTrialDateRange && form.trialEndDate
+            ? new Date(form.trialEndDate).toISOString()
             : null,
         isActive: form.isActive,
         externalPayPalPlanId: form.externalPayPalPlanId.trim() || null,
@@ -336,6 +369,26 @@ export function AdminPlansPage() {
                             <p className="mt-0.5 text-[10px] text-fuchsia-300/90">
                               {new Date(plan.freeDaysStartDate).toLocaleDateString('es-ES')} →{' '}
                               {new Date(plan.freeDaysEndDate).toLocaleDateString('es-ES')}
+                            </p>
+                          )}
+                      </div>
+                    </div>
+                  )}
+
+                  {plan.trialDays > 0 && plan.trialCondition !== 'NONE' && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] text-cyan-200">
+                      <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                      <div>
+                        <span className="font-bold">
+                          Prueba gratuita: {plan.trialDays} día{plan.trialDays === 1 ? '' : 's'} ($0)
+                        </span>{' '}
+                        · {TRIAL_CONDITION_LABELS[plan.trialCondition]}
+                        {plan.trialCondition === 'DATE_RANGE' &&
+                          plan.trialStartDate &&
+                          plan.trialEndDate && (
+                            <p className="mt-0.5 text-[10px] text-cyan-300/90">
+                              {new Date(plan.trialStartDate).toLocaleDateString('es-ES')} →{' '}
+                              {new Date(plan.trialEndDate).toLocaleDateString('es-ES')}
                             </p>
                           )}
                       </div>
@@ -589,6 +642,108 @@ export function AdminPlansPage() {
                         value={form.freeDaysEndDate}
                         onChange={(e) =>
                           setForm((p) => ({ ...p, freeDaysEndDate: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Sección de Días de Prueba Gratuita ($0 USD) */}
+              <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-cyan-950/15 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-cyan-400" />
+                    <h4 className="text-xs font-bold tracking-wide text-cyan-200 uppercase">
+                      Días de Prueba Gratuita ($0 USD)
+                    </h4>
+                  </div>
+                  <span className="text-[10px] text-cyan-300/80">
+                    Independiente de los días gratis al pagar
+                  </span>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-zinc-300">
+                      Días de prueba (`trialDays`)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="365"
+                      value={form.trialDays}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const num = Number.parseInt(val, 10) || 0;
+                        setForm((p) => ({
+                          ...p,
+                          trialDays: val,
+                          trialCondition:
+                            num > 0 && p.trialCondition === 'NONE'
+                              ? 'FIRST_TIME_USER'
+                              : num === 0
+                                ? 'NONE'
+                                : p.trialCondition,
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-zinc-300">
+                      Condición de prueba
+                    </label>
+                    <select
+                      value={form.trialCondition}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          trialCondition: e.target.value as TrialCondition,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                    >
+                      <option value="NONE">Sin período de prueba</option>
+                      <option value="FIRST_TIME_USER">
+                        Solo usuarios nuevos (primera vez)
+                      </option>
+                      <option value="DATE_RANGE">Por rango de fechas promocional</option>
+                      <option value="ALWAYS">Siempre disponible (1 vez por plan)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {form.trialCondition === 'DATE_RANGE' && (
+                  <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="flex items-center gap-1 text-xs font-medium text-zinc-300">
+                        <Calendar className="h-3.5 w-3.5 text-cyan-400" />
+                        Inicio de prueba (`trialStartDate`)
+                      </label>
+                      <input
+                        type="datetime-local"
+                        required
+                        value={form.trialStartDate}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, trialStartDate: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="flex items-center gap-1 text-xs font-medium text-zinc-300">
+                        <Calendar className="h-3.5 w-3.5 text-cyan-400" />
+                        Fin de prueba (`trialEndDate`)
+                      </label>
+                      <input
+                        type="datetime-local"
+                        required
+                        value={form.trialEndDate}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, trialEndDate: e.target.value }))
                         }
                         className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
                       />
