@@ -42,6 +42,13 @@ const EnvSchema = z.object({
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default('TikSync <no-reply@tiksync.local>'),
+
+  // Pasarelas de Pago (Binance Pay y PayPal — preparadas para webhooks automáticos)
+  BINANCE_PAY_API_KEY: z.string().optional().default(''),
+  BINANCE_PAY_SECRET_KEY: z.string().optional().default(''),
+  PAYPAL_CLIENT_ID: z.string().optional().default(''),
+  PAYPAL_CLIENT_SECRET: z.string().optional().default(''),
+  PAYPAL_WEBHOOK_ID: z.string().optional().default(''),
 });
 
 const parsedEnv = EnvSchema.safeParse(process.env);
@@ -75,4 +82,10 @@ export const env = {
     parsedEnv.data.SMTP_HOST.trim().length > 0 &&
     parsedEnv.data.SMTP_USER.trim().length > 0 &&
     parsedEnv.data.SMTP_PASS.trim().length > 0,
+  isBinancePayConfigured:
+    parsedEnv.data.BINANCE_PAY_API_KEY.trim().length > 0 &&
+    parsedEnv.data.BINANCE_PAY_SECRET_KEY.trim().length > 0,
+  isPayPalConfigured:
+    parsedEnv.data.PAYPAL_CLIENT_ID.trim().length > 0 &&
+    parsedEnv.data.PAYPAL_CLIENT_SECRET.trim().length > 0,
 };

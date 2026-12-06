@@ -49,6 +49,26 @@ enum EventLogStatus {
   IGNORED
 }
 
+enum FreeDaysCondition {
+  NONE
+  FIRST_PURCHASE
+  DATE_RANGE
+  ALWAYS
+}
+
+enum PaymentProviderType {
+  MANUAL
+  BINANCE_PAY
+  PAYPAL
+}
+
+enum UserSubscriptionStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REJECTED
+}
+
 // ============================================================================
 // Modelos de Datos
 // ============================================================================
@@ -78,9 +98,10 @@ model User {
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
 
-  gameConfigs StreamerGameConfig[]
-  mappings    EventMapping[]
-  eventLogs   EventLog[]
+  gameConfigs   StreamerGameConfig[]
+  mappings      EventMapping[]
+  eventLogs     EventLog[]
+  subscriptions UserSubscription[]
 
   @@unique([oauthProvider, oauthId])
   @@index([role, isActive])
@@ -105,6 +126,8 @@ model Game {
   slug             String       @unique
   description      String?
   thumbnailUrl     String?
+  imageUrl         String?
+  isBeta           Boolean      @default(false)
   robloxUniverseId String?
   robloxPlaceId    String?
   apiKey           String       @unique
@@ -113,10 +136,11 @@ model Game {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  actions         GameAction[]
-  streamerConfigs StreamerGameConfig[]
-  mappings        EventMapping[]
-  eventLogs       EventLog[]
+  actions           GameAction[]
+  streamerConfigs   StreamerGameConfig[]
+  mappings          EventMapping[]
+  eventLogs         EventLog[]
+  subscriptionPlans SubscriptionPlan[]   @relation("SubscriptionPlanGames")
 }
 
 /// Catálogo de acciones disponibles por cada juego (gestionado por ADMIN).
@@ -220,4 +244,73 @@ model EventLog {
   @@index([gameId, createdAt])
   @@index([userId, gameId, createdAt])
   @@index([gameId, status])
+}
+
+/// Planes de suscripción configurables por el Administrador, con soporte de
+/// descuento, días gratuitos promocionales y juegos incluidos.
+model SubscriptionPlan {
+  id                   String            @id @default(uuid())
+  name                 String            @unique
+  description          String?
+  price                Float
+  discountPercent      Int               @default(0)
+  durationDays         Int               @default(30)
+  freeDays             Int               @default(0)
+  freeDaysCondition    FreeDaysCondition @default(NONE)
+  freeDaysStartDate    DateTime?
+  freeDaysEndDate      DateTime?
+  isActive             Boolean           @default(true)
+  externalPayPalPlanId String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  planGames     Game[]             @relation("SubscriptionPlanGames")
+  subscriptions UserSubscription[]
+
+  @@index([isActive, price])
+}
+
+/// Formas de pago configurables por el Administrador (Manuales o Pasarelas automáticas).
+model PaymentMethod {
+  id           String              @id @default(uuid())
+  name         String              @unique
+  providerType PaymentProviderType @default(MANUAL)
+  details      String
+  iconType     String              @default("wallet")
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  subscriptions UserSubscription[]
+
+  @@index([isActive, providerType])
+}
+
+/// Suscripciones de usuarios (solicitudes pendientes, activas, expiradas o rechazadas),
+/// preparadas para conciliación manual y webhooks automáticos de Binance Pay / PayPal.
+model UserSubscription {
+  id                     String                 @id @default(uuid())
+  userId                 String
+  planId                 String
+  paymentMethodId        String?
+  status                 UserSubscriptionStatus @default(PENDING)
+  paymentReference       String?
+  externalTransactionId  String?
+  externalSubscriptionId String?
+  gatewayMetadataJson    String?
+  amountPaid             Float
+  bonusDaysGranted       Int                    @default(0)
+  startsAt               DateTime?
+  expiresAt              DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan          SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  paymentMethod PaymentMethod?   @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@index([externalTransactionId])
+  @@index([externalSubscriptionId])
 }

@@ -11,7 +11,9 @@ import { logsRouter } from './routes/logs.js';
 import { platformRouter } from './routes/platform.routes.js';
 import { robloxRouter } from './routes/roblox.js';
 import { simulateRouter } from './routes/simulate.js';
+import { subscriptionsRouter } from './routes/subscriptions.routes.js';
 import { tiktokRouter } from './routes/tiktok.routes.js';
+import { webhooksRouter } from './routes/webhooks.routes.js';
 import { asyncHandler, errorHandler } from './utils/errors.js';
 
 /**
@@ -26,7 +28,14 @@ export function createApp(): Express {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
 
   // Endpoint público de salud y verificación de conexión a base de datos
   app.get(
@@ -57,6 +66,10 @@ export function createApp(): Express {
   app.use('/api/logs', logsRouter);
   app.use('/api/live', liveRouter);
   app.use('/api/simulate', simulateRouter);
+  app.use('/api/subscriptions', subscriptionsRouter);
+
+  // Webhooks automáticos de pasarelas de pago (Binance Pay / PayPal)
+  app.use('/api/webhooks', webhooksRouter);
 
   // Puente Multi-Streamer para servidores de Roblox (autenticado por x-game-api-key)
   app.use('/api/roblox', robloxRouter);

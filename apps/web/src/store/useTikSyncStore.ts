@@ -258,16 +258,20 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         api.getLiveState(),
       ]);
 
+      const accessibleGames = games.filter((g) => g.hasAccess);
       const currentSelected = get().selectedGameId;
       const validCurrent =
-        currentSelected && games.some((g) => g.id === currentSelected) ? currentSelected : null;
+        currentSelected && accessibleGames.some((g) => g.id === currentSelected)
+          ? currentSelected
+          : null;
 
       const initialGameId =
         validCurrent ??
-        (sessionState.activeGameId && games.some((g) => g.id === sessionState.activeGameId)
+        (sessionState.activeGameId &&
+        accessibleGames.some((g) => g.id === sessionState.activeGameId)
           ? sessionState.activeGameId
           : null) ??
-        games[0]?.id ??
+        accessibleGames[0]?.id ??
         null;
 
       set({
@@ -359,9 +363,11 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
 
   refreshGames: async () => {
     const games = await api.getGames();
+    const accessibleGames = games.filter((g) => g.hasAccess);
     const currentSelected = get().selectedGameId;
-    const stillExists = currentSelected && games.some((g) => g.id === currentSelected);
-    const nextSelectedId = stillExists ? currentSelected : (games[0]?.id ?? null);
+    const stillExists =
+      currentSelected && accessibleGames.some((g) => g.id === currentSelected);
+    const nextSelectedId = stillExists ? currentSelected : (accessibleGames[0]?.id ?? null);
 
     set({ games, selectedGameId: nextSelectedId });
     if (nextSelectedId) {
@@ -377,8 +383,12 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       set({ selectedGameDetail: null });
       return;
     }
-    const detail = await api.getGame(targetId);
-    set({ selectedGameDetail: detail });
+    try {
+      const detail = await api.getGame(targetId);
+      set({ selectedGameDetail: detail });
+    } catch {
+      set({ selectedGameDetail: null });
+    }
   },
 
   refreshGifts: async (countryCode) => {

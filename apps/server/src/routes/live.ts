@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { InteractionStateUpdateSchema, TikTokConnectSchema } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { sessionStateService } from '../services/sessionState.js';
 import { tiktokManager } from '../services/tiktokManager.js';
@@ -37,6 +38,7 @@ liveRouter.get(
 
 liveRouter.patch(
   '/active-game',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const { gameId } = SetActiveGameSchema.parse(req.body);
@@ -75,6 +77,7 @@ liveRouter.patch(
  */
 liveRouter.post(
   '/connect',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const { username, gameId } = TikTokConnectSchema.parse(req.body);

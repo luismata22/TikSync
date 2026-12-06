@@ -1,9 +1,14 @@
 import { useState } from 'react';
-import { Gamepad2, Globe2, Users } from 'lucide-react';
+import { CreditCard, Crown, Gamepad2, Globe2, Receipt, Users } from 'lucide-react';
 import { AdminGamesPanel } from '../components/AdminGamesPanel';
 import { AdminPlatformPanel } from '../components/AdminPlatformPanel';
 import { AdminUsersPanel } from '../components/AdminUsersPanel';
 import { AppShell, type ShellNavItem } from '../components/AppShell';
+import { AdminPaymentMethodsPage } from './AdminPaymentMethodsPage';
+import { AdminPlansPage } from './AdminPlansPage';
+import { AdminSubscriptionsPage } from './AdminSubscriptionsPage';
+
+type AdminTab = 'users' | 'games' | 'plans' | 'payment-methods' | 'subscriptions' | 'platform';
 
 const ADMIN_NAV: ShellNavItem[] = [
   {
@@ -15,8 +20,26 @@ const ADMIN_NAV: ShellNavItem[] = [
   {
     id: 'games',
     label: 'Juegos y Acciones',
-    description: 'Catálogo global y API Keys',
+    description: 'Catálogo global, Beta y Keys',
     icon: Gamepad2,
+  },
+  {
+    id: 'plans',
+    label: 'Planes de Suscripción',
+    description: 'Precios, promos y juegos',
+    icon: Crown,
+  },
+  {
+    id: 'payment-methods',
+    label: 'Formas de Pago',
+    description: 'Binance, PayPal y manuales',
+    icon: CreditCard,
+  },
+  {
+    id: 'subscriptions',
+    label: 'Suscripciones y Pagos',
+    description: 'Aprobar comprobantes',
+    icon: Receipt,
   },
   {
     id: 'platform',
@@ -27,19 +50,25 @@ const ADMIN_NAV: ShellNavItem[] = [
 ];
 
 export function AdminPage() {
-  const [activeTab, setActiveTab] = useState<'users' | 'games' | 'platform'>('users');
+  const [activeTab, setActiveTab] = useState<AdminTab>('users');
 
   return (
     <AppShell
       sectionTitle="Panel Administrador"
       navItems={ADMIN_NAV}
       activeNavId={activeTab}
-      onSelectNav={(id) => setActiveTab(id as 'users' | 'games' | 'platform')}
+      onSelectNav={(id) => setActiveTab(id as AdminTab)}
     >
       {activeTab === 'users' ? (
         <AdminUsersPanel />
       ) : activeTab === 'games' ? (
         <AdminGamesPanel />
+      ) : activeTab === 'plans' ? (
+        <AdminPlansPage />
+      ) : activeTab === 'payment-methods' ? (
+        <AdminPaymentMethodsPage />
+      ) : activeTab === 'subscriptions' ? (
+        <AdminSubscriptionsPage />
       ) : (
         <AdminPlatformPanel />
       )}

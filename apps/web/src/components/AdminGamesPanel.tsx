@@ -6,7 +6,9 @@ import {
   Copy,
   Edit3,
   Flame,
+  FlaskConical,
   Gamepad2,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Plus,
@@ -24,6 +26,8 @@ interface GameFormState {
   name: string;
   slug: string;
   description: string;
+  imageUrl: string;
+  isBeta: boolean;
   robloxPlaceId: string;
   robloxUniverseId: string;
   deliveryMode: DeliveryMode;
@@ -44,6 +48,8 @@ const EMPTY_GAME_FORM: GameFormState = {
   name: '',
   slug: '',
   description: '',
+  imageUrl: '',
+  isBeta: false,
   robloxPlaceId: '',
   robloxUniverseId: '',
   deliveryMode: 'POLLING',
@@ -191,6 +197,8 @@ export function AdminGamesPanel() {
         name: gameForm.name.trim(),
         slug: gameForm.slug.trim(),
         description: gameForm.description.trim() || null,
+        imageUrl: gameForm.imageUrl.trim() || null,
+        isBeta: gameForm.isBeta,
         robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
         robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
         deliveryMode: gameForm.deliveryMode,
@@ -340,7 +348,14 @@ export function AdminGamesPanel() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-white">{g.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-bold text-white">{g.name}</p>
+                        {g.isBeta && (
+                          <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 uppercase">
+                            BETA
+                          </span>
+                        )}
+                      </div>
                       <p className="font-mono text-[11px] text-zinc-400">{g.slug}</p>
                     </div>
                     <button
@@ -380,9 +395,24 @@ export function AdminGamesPanel() {
                       <div className="flex items-center gap-2">
                         <Gamepad2 className="h-5 w-5 text-fuchsia-400" />
                         <h3 className="text-lg font-bold text-white">{selectedDetail.name}</h3>
+                        {selectedDetail.isBeta && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 uppercase">
+                            <FlaskConical className="h-3 w-3" />
+                            BETA
+                          </span>
+                        )}
                       </div>
                       {selectedDetail.description && (
                         <p className="mt-1 text-xs text-zinc-400">{selectedDetail.description}</p>
+                      )}
+                      {selectedDetail.imageUrl && (
+                        <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                          <img
+                            src={selectedDetail.imageUrl}
+                            alt={`Portada de ${selectedDetail.name}`}
+                            className="h-28 w-full object-cover"
+                          />
+                        </div>
                       )}
                     </div>
 
@@ -395,6 +425,8 @@ export function AdminGamesPanel() {
                             name: selectedDetail.name,
                             slug: selectedDetail.slug,
                             description: selectedDetail.description ?? '',
+                            imageUrl: selectedDetail.imageUrl ?? '',
+                            isBeta: selectedDetail.isBeta,
                             robloxPlaceId: selectedDetail.robloxPlaceId ?? '',
                             robloxUniverseId: selectedDetail.robloxUniverseId ?? '',
                             deliveryMode: selectedDetail.deliveryMode,
@@ -611,6 +643,32 @@ export function AdminGamesPanel() {
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-cyan-400" />
+                  Imagen / Portada (`imageUrl`, opcional)
+                </label>
+                <input
+                  type="url"
+                  value={gameForm.imageUrl}
+                  onChange={(e) => setGameForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                  placeholder="https://cdn.ejemplo.com/portada-juego.jpg"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                />
+                {gameForm.imageUrl.trim() && (
+                  <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                    <img
+                      src={gameForm.imageUrl.trim()}
+                      alt="Vista previa de portada"
+                      className="h-24 w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-300">Modo de Entrega</label>
@@ -647,15 +705,30 @@ export function AdminGamesPanel() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={gameForm.isActive}
-                  onChange={(e) => setGameForm((p) => ({ ...p, isActive: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-fuchsia-500"
-                />
-                Disponible globalmente para los streamers
-              </label>
+              <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={gameForm.isActive}
+                    onChange={(e) => setGameForm((p) => ({ ...p, isActive: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-fuchsia-500"
+                  />
+                  Disponible globalmente para los streamers
+                </label>
+
+                <label className="flex items-center gap-2 text-xs text-amber-200">
+                  <input
+                    type="checkbox"
+                    checked={gameForm.isBeta}
+                    onChange={(e) => setGameForm((p) => ({ ...p, isBeta: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-amber-400"
+                  />
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+                    Juego en Fase Beta (`isBeta`)
+                  </span>
+                </label>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

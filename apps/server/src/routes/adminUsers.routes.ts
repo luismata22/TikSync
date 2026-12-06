@@ -12,6 +12,7 @@ import { realtimeHub } from '../realtime/socket.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { normalizeCountryCode } from '../services/giftCatalogService.js';
 import { sessionStateService } from '../services/sessionState.js';
+import { subscriptionService } from '../services/subscriptionService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
 import { toPublicUser } from '../utils/auth.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
@@ -27,6 +28,9 @@ async function isUsernameTaken(username: string, excludeUserId?: string): Promis
 adminUsersRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
+    await subscriptionService.syncExpiredSubscriptions();
+    const now = new Date();
+
     const users = await prisma.user.findMany({
       orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
       include: {
@@ -36,15 +40,43 @@ adminUsersRouter.get(
             eventLogs: true,
           },
         },
+        subscriptions: {
+          where: {
+            status: 'ACTIVE',
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          include: {
+            plan: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { expiresAt: 'desc' },
+          take: 1,
+        },
       },
     });
 
     res.json({
-      users: users.map((u) => ({
-        ...toPublicUser(u),
-        _count: u._count,
-        liveStatus: sessionStateService.getState(u.id).connectionStatus,
-      })),
+      users: users.map((u) => {
+        const activeSub = u.subscriptions[0] ?? null;
+        return {
+          ...toPublicUser(u),
+          _count: u._count,
+          liveStatus: sessionStateService.getState(u.id).connectionStatus,
+          activeSubscription: activeSub
+            ? {
+                id: activeSub.id,
+                planId: activeSub.plan.id,
+                planName: activeSub.plan.name,
+                expiresAt: activeSub.expiresAt ? activeSub.expiresAt.toISOString() : null,
+                bonusDaysGranted: activeSub.bonusDaysGranted,
+              }
+            : null,
+        };
+      }),
     });
   }),
 );

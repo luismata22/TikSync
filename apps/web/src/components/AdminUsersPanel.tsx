@@ -8,6 +8,7 @@ import {
 } from '@tiksync/shared';
 import {
   CheckCircle2,
+  Crown,
   Edit3,
   KeyRound,
   Loader2,
@@ -24,7 +25,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, type AdminUserRow } from '../lib/api';
+import { api, type AdminSubscriptionPlanRow, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { UserMenuPermissionsModal } from './UserMenuPermissionsModal';
 
@@ -73,16 +74,54 @@ export function AdminUsersPanel() {
   const [isSaving, setIsSaving] = useState(false);
   const [permissionsUser, setPermissionsUser] = useState<AdminUserRow | null>(null);
 
+  // Asignación manual de plan a un usuario
+  const [plans, setPlans] = useState<AdminSubscriptionPlanRow[]>([]);
+  const [assignUser, setAssignUser] = useState<AdminUserRow | null>(null);
+  const [assignPlanId, setAssignPlanId] = useState('');
+  const [assignGrantBonus, setAssignGrantBonus] = useState(true);
+  const [assignReference, setAssignReference] = useState('');
+  const [isAssigningPlan, setIsAssigningPlan] = useState(false);
+
   const loadUsers = async (): Promise<void> => {
     setIsLoading(true);
     try {
-      const list = await api.adminGetUsers();
+      const [list, planList] = await Promise.all([api.adminGetUsers(), api.adminGetPlans()]);
       setUsers(list);
+      setPlans(planList);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudieron cargar los usuarios.';
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openAssignPlanModal = (u: AdminUserRow): void => {
+    setAssignUser(u);
+    setAssignPlanId(plans.find((p) => p.isActive)?.id ?? plans[0]?.id ?? '');
+    setAssignGrantBonus(true);
+    setAssignReference('');
+  };
+
+  const handleAssignPlan = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!assignUser || !assignPlanId) return;
+    setIsAssigningPlan(true);
+    try {
+      await api.adminAssignSubscription({
+        userId: assignUser.id,
+        planId: assignPlanId,
+        grantBonusDays: assignGrantBonus,
+        paymentReference: assignReference.trim() || null,
+      });
+      pushToast('success', `Plan asignado y activado correctamente para @${assignUser.username}.`);
+      setAssignUser(null);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo asignar el plan.';
+      pushToast('error', msg);
+    } finally {
+      setIsAssigningPlan(false);
     }
   };
 
@@ -384,8 +423,16 @@ export function AdminUsersPanel() {
                           {u.role}
                         </span>
                         <span className="w-fit rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
-                          Plan {u.subscriptionStatus}
+                          {u.activeSubscription
+                            ? u.activeSubscription.planName
+                            : `Plan ${u.subscriptionStatus}`}
                         </span>
+                        {u.activeSubscription?.expiresAt && (
+                          <span className="text-[10px] text-emerald-400">
+                            Vence:{' '}
+                            {new Date(u.activeSubscription.expiresAt).toLocaleDateString('es-ES')}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -424,6 +471,17 @@ export function AdminUsersPanel() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy || plans.length === 0}
+                          onClick={() => openAssignPlanModal(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-40"
+                          title="Asignar plan de suscripción manualmente"
+                        >
+                          <Crown className="h-3 w-3" />
+                          Plan
+                        </button>
+
                         <button
                           type="button"
                           disabled={isBusy}
@@ -684,6 +742,92 @@ export function AdminUsersPanel() {
           onClose={() => setPermissionsUser(null)}
           onSaved={loadUsers}
         />
+      )}
+
+      {/* Modal Asignación Manual de Plan */}
+      {assignUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Crown className="h-4 w-4 text-amber-400" />
+                  Asignar Plan Manualmente
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Usuario: <span className="font-mono text-cyan-300">@{assignUser.username}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignUser(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleAssignPlan(e)} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-zinc-300">Plan de Suscripción</label>
+                <select
+                  required
+                  value={assignPlanId}
+                  onChange={(e) => setAssignPlanId(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays} días
+                      {p.freeDays > 0 ? ` + hasta ${p.freeDays} gratis` : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-zinc-300">
+                  Referencia / Motivo (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={assignReference}
+                  onChange={(e) => setAssignReference(e.target.value)}
+                  placeholder="Ej: Cortesía Partner / Pago validado por Discord"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={assignGrantBonus}
+                  onChange={(e) => setAssignGrantBonus(e.target.checked)}
+                  className="h-4 w-4 rounded accent-amber-400"
+                />
+                Aplicar días gratuitos promocionales si el usuario califica
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignUser(null)}
+                  className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAssigningPlan || !assignPlanId}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {isAssigningPlan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Activar Plan Ahora
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

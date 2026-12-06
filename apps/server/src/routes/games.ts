@@ -3,10 +3,13 @@ import {
   CreateEventMappingSchema,
   UpdateEventMappingSchema,
   UpdateStreamerGameConfigSchema,
+  calculateDiscountedPrice,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
 import { eventQueueService } from '../services/eventQueue.js';
+import { subscriptionService } from '../services/subscriptionService.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const gamesRouter = Router();
@@ -32,6 +35,8 @@ gamesRouter.get(
         slug: true,
         description: true,
         thumbnailUrl: true,
+        imageUrl: true,
+        isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         isActive: true,
@@ -43,22 +48,45 @@ gamesRouter.get(
             actions: true,
           },
         },
+        subscriptionPlans: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            discountPercent: true,
+          },
+          orderBy: { price: 'asc' },
+        },
       },
     });
 
-    const userMappingCounts = await prisma.eventMapping.groupBy({
-      by: ['gameId'],
-      where: { userId: user.id },
-      _count: { _all: true },
-    });
+    const [userMappingCounts, unlockedGameIds] = await Promise.all([
+      prisma.eventMapping.groupBy({
+        by: ['gameId'],
+        where: { userId: user.id },
+        _count: { _all: true },
+      }),
+      user.role === 'ADMIN'
+        ? Promise.resolve(new Set<string>(games.map((g) => g.id)))
+        : subscriptionService.getUserUnlockedGameIds(user.id),
+    ]);
     const mappingCountByGame = new Map<string, number>(
       userMappingCounts.map((row) => [row.gameId, row._count._all]),
     );
 
     res.json({
-      games: games.map((game) => ({
+      games: games.map(({ subscriptionPlans, ...game }) => ({
         ...game,
         queueSize: eventQueueService.getSizeForUser(user.id, game.id),
+        hasAccess: user.role === 'ADMIN' || unlockedGameIds.has(game.id),
+        includedInPlans: subscriptionPlans.map((plan) => ({
+          id: plan.id,
+          name: plan.name,
+          price: plan.price,
+          discountPercent: plan.discountPercent,
+          finalPrice: calculateDiscountedPrice(plan.price, plan.discountPercent),
+        })),
         _count: {
           actions: game._count.actions,
           mappings: mappingCountByGame.get(game.id) ?? 0,
@@ -75,6 +103,7 @@ gamesRouter.get(
  */
 gamesRouter.get(
   '/:gameId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -87,6 +116,8 @@ gamesRouter.get(
         slug: true,
         description: true,
         thumbnailUrl: true,
+        imageUrl: true,
+        isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         isActive: true,
@@ -145,6 +176,7 @@ gamesRouter.get(
  */
 gamesRouter.patch(
   '/:gameId/config',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -187,6 +219,7 @@ gamesRouter.patch(
 
 gamesRouter.get(
   '/:gameId/mappings',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -211,6 +244,7 @@ gamesRouter.get(
 
 gamesRouter.post(
   '/:gameId/mappings',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -262,6 +296,7 @@ gamesRouter.post(
 
 gamesRouter.patch(
   '/:gameId/mappings/:mappingId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -316,6 +351,7 @@ gamesRouter.patch(
 
 gamesRouter.delete(
   '/:gameId/mappings/:mappingId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');

@@ -321,11 +321,15 @@ export function MappingsView() {
             onChange={(e) => void selectGame(e.target.value || null, true)}
             className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
           >
-            {games.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
+            {games.filter((g) => g.hasAccess).length === 0 ? (
+              <option value="">Sin juegos desbloqueados (revisa Suscripción)</option>
+            ) : (
+              games.map((g) => (
+                <option key={g.id} value={g.id} disabled={!g.hasAccess}>
+                  {g.hasAccess ? g.name : `${g.name} (Requiere suscripción)`}
+                </option>
+              ))
+            )}
           </select>
         </div>
       </div>

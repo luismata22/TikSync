@@ -6,8 +6,11 @@ import {
   DEFAULT_ALLOWED_MENUS,
   DEFAULT_SOCIAL_LINKS,
   DEFAULT_TIKTOK_GIFTS,
+  calculateDiscountedPrice,
+  sanitizeAllowedMenus,
   type CreateGameActionInput,
   type EventType,
+  type MenuKey,
   type StreakMode,
 } from '@tiksync/shared';
 
@@ -404,6 +407,8 @@ async function main(): Promise<void> {
       description:
         'Carrera de obstáculos interactiva donde el chat y los regalos de TikTok Live eligen entre sabotear o ayudar al streamer en tiempo real.',
       thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: true,
       robloxUniverseId: null,
       robloxPlaceId: null,
       apiKey: generateGameApiKey(),
@@ -500,6 +505,169 @@ async function main(): Promise<void> {
     console.log(
       `El streamer de prueba ya cuenta con ${existingMappingsCount} reglas configuradas; se omite duplicación.`,
     );
+  }
+
+  // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
+  const existingStreamers = await prisma.user.findMany({
+    where: { role: 'STREAMER' },
+    select: { id: true, allowedMenus: true },
+  });
+  for (const s of existingStreamers) {
+    let parsed: MenuKey[] = [...DEFAULT_ALLOWED_MENUS];
+    try {
+      parsed = sanitizeAllowedMenus(JSON.parse(s.allowedMenus));
+    } catch {
+      parsed = [...DEFAULT_ALLOWED_MENUS];
+    }
+    const menuSet = new Set<MenuKey>(parsed);
+    let changed = false;
+    if (!menuSet.has('games')) {
+      menuSet.add('games');
+      changed = true;
+    }
+    if (!menuSet.has('subscriptions')) {
+      menuSet.add('subscriptions');
+      changed = true;
+    }
+    if (changed) {
+      await prisma.user.update({
+        where: { id: s.id },
+        data: { allowedMenus: JSON.stringify(Array.from(menuSet)) },
+      });
+    }
+  }
+
+  // 9. Sembrar Planes de Suscripción de ejemplo (idempotente con upsert)
+  const basicPlan = await prisma.subscriptionPlan.upsert({
+    where: { name: 'Plan Básico' },
+    update: {
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+    create: {
+      name: 'Plan Básico',
+      description:
+        'Acceso mensual al catálogo esencial de juegos interactivos de TikSync para iniciar tus streams.',
+      price: 9.99,
+      discountPercent: 0,
+      durationDays: 30,
+      freeDays: 0,
+      freeDaysCondition: 'NONE',
+      isActive: true,
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+  });
+
+  const proPlan = await prisma.subscriptionPlan.upsert({
+    where: { name: 'Plan Pro Caos' },
+    update: {
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+    create: {
+      name: 'Plan Pro Caos',
+      description:
+        'El favorito de los streamers: incluye 20% de descuento promocional, +5 días gratis en tu primera compra y acceso a todos los juegos del catálogo.',
+      price: 19.99,
+      discountPercent: 20,
+      durationDays: 30,
+      freeDays: 5,
+      freeDaysCondition: 'FIRST_PURCHASE',
+      isActive: true,
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+  });
+  console.log(`Planes de suscripción asegurados: "${basicPlan.name}" y "${proPlan.name}".`);
+
+  // 10. Sembrar 3 Formas de Pago por defecto (Binance Pay, PayPal, Pago Móvil en modo MANUAL)
+  const binanceMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'Binance Pay' },
+    update: {},
+    create: {
+      name: 'Binance Pay',
+      providerType: 'MANUAL',
+      iconType: 'binance',
+      details:
+        'Binance Pay ID: 123456789\nCorreo Binance: pagos@tiksync.app\nMoneda: USDT (red sin comisión vía Binance Pay)\nIndica tu @alias de TikSync en la nota y pega el Order ID aquí.',
+      isActive: true,
+    },
+  });
+
+  const paypalMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'PayPal' },
+    update: {},
+    create: {
+      name: 'PayPal',
+      providerType: 'MANUAL',
+      iconType: 'paypal',
+      details:
+        'Cuenta PayPal: pagos@tiksync.app\nEnvía el monto exacto en USD e incluye tu @alias de TikSync en el mensaje.\nIngresa el ID de transacción de PayPal como referencia.',
+      isActive: true,
+    },
+  });
+
+  const pagoMovilMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'Pago Móvil' },
+    update: {},
+    create: {
+      name: 'Pago Móvil',
+      providerType: 'MANUAL',
+      iconType: 'bank',
+      details:
+        'Banco: Banesco (0134)\nTeléfono: 0412-0000000\nCédula / RIF: V-20000000\nCalcula el monto en Bs a tasa BCV del día e ingresa los últimos 6-8 dígitos de la referencia.',
+      isActive: true,
+    },
+  });
+  console.log(
+    `Formas de pago aseguradas: ${binanceMethod.name}, ${paypalMethod.name}, ${pagoMovilMethod.name}.`,
+  );
+
+  // 11. Asegurar suscripción ACTIVE para el usuario Streamer de prueba (idempotente, sin duplicar)
+  const existingStreamerActiveSub = await prisma.userSubscription.findFirst({
+    where: {
+      userId: streamerUser.id,
+      status: 'ACTIVE',
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+  });
+
+  if (!existingStreamerActiveSub) {
+    const startsAt = new Date();
+    const bonusDaysGranted = proPlan.freeDays;
+    const totalDays = proPlan.durationDays + bonusDaysGranted;
+    const expiresAt = new Date(startsAt.getTime() + totalDays * 24 * 60 * 60 * 1000);
+    const amountPaid = calculateDiscountedPrice(proPlan.price, proPlan.discountPercent);
+
+    await prisma.userSubscription.create({
+      data: {
+        userId: streamerUser.id,
+        planId: proPlan.id,
+        paymentMethodId: binanceMethod.id,
+        status: 'ACTIVE',
+        paymentReference: 'SEED-DEMO-ACTIVO',
+        amountPaid,
+        bonusDaysGranted,
+        startsAt,
+        expiresAt,
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: streamerUser.id },
+      data: { subscriptionStatus: 'PRO' },
+    });
+
+    console.log(
+      `Suscripción activa "${proPlan.name}" (+${bonusDaysGranted} días gratis) asignada al streamer de prueba.`,
+    );
+  } else {
+    console.log('El streamer de prueba ya posee una suscripción activa; se omite duplicación.');
   }
 
   console.log('\n==============================================================');

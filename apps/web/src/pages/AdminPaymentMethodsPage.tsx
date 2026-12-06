@@ -1,0 +1,396 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import type { PaymentMethodDto, PaymentProviderType } from '@tiksync/shared';
+import {
+  Building2,
+  Coins,
+  CreditCard,
+  Edit3,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { useTikSyncStore } from '../store/useTikSyncStore';
+
+interface PaymentMethodFormState {
+  id: string | null;
+  name: string;
+  providerType: PaymentProviderType;
+  iconType: string;
+  details: string;
+  isActive: boolean;
+}
+
+const EMPTY_FORM: PaymentMethodFormState = {
+  id: null,
+  name: '',
+  providerType: 'MANUAL',
+  iconType: 'wallet',
+  details: '',
+  isActive: true,
+};
+
+const PROVIDER_LABELS: Record<PaymentProviderType, { label: string; badgeClass: string }> = {
+  MANUAL: {
+    label: 'MANUAL (Aprobación Admin)',
+    badgeClass: 'border-zinc-700 bg-zinc-800 text-zinc-200',
+  },
+  BINANCE_PAY: {
+    label: 'BINANCE PAY (API / Webhook)',
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+  PAYPAL: {
+    label: 'PAYPAL (API / Webhook)',
+    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+  },
+};
+
+export function renderPaymentIcon(iconType: string) {
+  switch (iconType.toLowerCase()) {
+    case 'binance':
+      return <Coins className="h-5 w-5 text-amber-400" />;
+    case 'paypal':
+      return <CreditCard className="h-5 w-5 text-sky-400" />;
+    case 'bank':
+      return <Building2 className="h-5 w-5 text-emerald-400" />;
+    case 'card':
+      return <CreditCard className="h-5 w-5 text-fuchsia-400" />;
+    default:
+      return <Wallet className="h-5 w-5 text-cyan-400" />;
+  }
+}
+
+export function AdminPaymentMethodsPage() {
+  const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const [methods, setMethods] = useState<PaymentMethodDto[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [form, setForm] = useState<PaymentMethodFormState>(EMPTY_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const loadMethods = async (): Promise<void> => {
+    setIsLoading(true);
+    try {
+      const list = await api.adminGetPaymentMethods();
+      setMethods(list);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudieron cargar las formas de pago.';
+      pushToast('error', msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadMethods();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openCreateModal = (): void => {
+    setForm(EMPTY_FORM);
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (m: PaymentMethodDto): void => {
+    setForm({
+      id: m.id,
+      name: m.name,
+      providerType: m.providerType,
+      iconType: m.iconType,
+      details: m.details,
+      isActive: m.isActive,
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleSave = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    setIsSaving(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        providerType: form.providerType,
+        iconType: form.iconType,
+        details: form.details.trim(),
+        isActive: form.isActive,
+      };
+
+      if (form.id) {
+        await api.adminUpdatePaymentMethod(form.id, payload);
+        pushToast('success', `Forma de pago "${payload.name}" actualizada.`);
+      } else {
+        await api.adminCreatePaymentMethod(payload);
+        pushToast('success', `Forma de pago "${payload.name}" creada.`);
+      }
+
+      setIsModalOpen(false);
+      await loadMethods();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar la forma de pago.';
+      pushToast('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (m: PaymentMethodDto): Promise<void> => {
+    try {
+      await api.adminUpdatePaymentMethod(m.id, { isActive: !m.isActive });
+      pushToast(
+        !m.isActive ? 'success' : 'warning',
+        !m.isActive
+          ? `"${m.name}" activada para el checkout.`
+          : `"${m.name}" desactivada del checkout.`,
+      );
+      await loadMethods();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el estado.';
+      pushToast('error', msg);
+    }
+  };
+
+  const handleDelete = async (m: PaymentMethodDto): Promise<void> => {
+    if (!window.confirm(`¿Eliminar la forma de pago "${m.name}"?`)) {
+      return;
+    }
+    try {
+      await api.adminDeletePaymentMethod(m.id);
+      pushToast('info', `Forma de pago "${m.name}" eliminada.`);
+      await loadMethods();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la forma de pago.';
+      pushToast('error', msg);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Formas de Pago</h2>
+          <p className="mt-0.5 text-sm text-zinc-400">
+            Administra los medios de pago disponibles para tus streamers (manuales o preparados para
+            webhooks automáticos de Binance Pay y PayPal).
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadMethods()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Actualizar
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva Forma de Pago
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="flex h-48 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-fuchsia-400" />
+        </div>
+      ) : methods.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
+          <Wallet className="mx-auto h-9 w-9 text-zinc-600" />
+          <p className="mt-3 text-sm text-zinc-400">No hay formas de pago configuradas todavía.</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {methods.map((m) => {
+            const providerInfo = PROVIDER_LABELS[m.providerType];
+            return (
+              <div
+                key={m.id}
+                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                  m.isActive
+                    ? 'border-zinc-800 bg-zinc-900/70 hover:border-cyan-500/40'
+                    : 'border-zinc-800/60 bg-zinc-950/60 opacity-75'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-950">
+                        {renderPaymentIcon(m.iconType)}
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{m.name}</h3>
+                        <span
+                          className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${providerInfo.badgeClass}`}
+                        >
+                          {providerInfo.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(m)}
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        m.isActive
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : 'border-zinc-700 bg-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      {m.isActive ? 'ACTIVO' : 'INACTIVO'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-950 p-3">
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-300">
+                      {m.details}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex justify-end gap-1.5 border-t border-zinc-800/80 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(m)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(m)}
+                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                    title="Eliminar forma de pago"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal Crear / Editar Forma de Pago */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">
+                {form.id ? 'Editar Forma de Pago' : 'Nueva Forma de Pago'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Ej: Binance Pay, PayPal, Pago Móvil, Zelle"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Tipo de Proveedor</label>
+                  <select
+                    value={form.providerType}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        providerType: e.target.value as PaymentProviderType,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                  >
+                    <option value="MANUAL">MANUAL (Comprobante + Aprobación)</option>
+                    <option value="BINANCE_PAY">BINANCE_PAY (Pasarela / Webhook)</option>
+                    <option value="PAYPAL">PAYPAL (Pasarela / Webhook)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Ícono</label>
+                  <select
+                    value={form.iconType}
+                    onChange={(e) => setForm((p) => ({ ...p, iconType: e.target.value }))}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                  >
+                    <option value="binance">Binance / Cripto</option>
+                    <option value="paypal">PayPal / Tarjeta</option>
+                    <option value="bank">Banco / Pago Móvil</option>
+                    <option value="wallet">Billetera / Zelle</option>
+                    <option value="card">Tarjeta Internacional</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-zinc-300">
+                  Datos de cuenta e instrucciones para el streamer
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={form.details}
+                  onChange={(e) => setForm((p) => ({ ...p, details: e.target.value }))}
+                  placeholder="Correo, Binance ID, teléfono, banco, cédula e indicaciones para enviar el comprobante..."
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-fuchsia-500"
+                />
+                Visible y activa en el checkout de suscripciones
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
+                >
+                  {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Guardar Forma de Pago
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

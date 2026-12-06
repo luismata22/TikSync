@@ -1,4 +1,5 @@
 import type {
+  AdminAssignSubscriptionInput,
   AdminCreateUserInput,
   AdminUpdateUserInput,
   AuthResponse,
@@ -6,16 +7,22 @@ import type {
   CreateGameActionInput,
   CreateGameInput,
   CreateGiftCatalogItemInput,
+  CreatePaymentMethodInput,
+  CreateSubscriptionPlanInput,
+  CreateSubscriptionRequestInput,
   EventLog,
   EventMapping,
   Game,
   GameAction,
   GameExportPayload,
+  GamePlanBadge,
   GiftCatalogItem,
   InteractionState,
   LiveSessionState,
   LoginInput,
+  MySubscriptionSummary,
   OAuthProvidersStatus,
+  PaymentMethodDto,
   PlatformPublicConfig,
   PublicGame,
   PublicUser,
@@ -26,15 +33,21 @@ import type {
   RobloxUserLookup,
   SimulateEventInput,
   StreamerGameConfig,
+  StreamerPlanOffer,
+  SubscriptionPlanDto,
   SyncGiftsInput,
   SyncGiftsResponse,
   TikTokConnectionStatus,
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
+  UpdatePaymentMethodInput,
   UpdatePlatformSettingsInput,
   UpdateProfileInput,
   UpdateStreamerGameConfigInput,
+  UpdateSubscriptionPlanInput,
+  UserSubscriptionDto,
+  UserSubscriptionStatus,
   VerifyEmailInput,
 } from '@tiksync/shared';
 
@@ -70,6 +83,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 export interface StreamerGameSummary extends PublicGame {
   queueSize: number;
+  hasAccess: boolean;
+  includedInPlans: GamePlanBadge[];
   _count: {
     actions: number;
     mappings: number;
@@ -97,9 +112,35 @@ export interface AdminGameDetail extends Game {
 
 export interface AdminUserRow extends PublicUser {
   liveStatus: TikTokConnectionStatus;
+  activeSubscription?: {
+    id: string;
+    planId: string;
+    planName: string;
+    expiresAt: string | null;
+    bonusDaysGranted: number;
+  } | null;
   _count: {
     mappings: number;
     eventLogs: number;
+  };
+}
+
+export interface AdminSubscriptionPlanRow extends SubscriptionPlanDto {
+  _count: {
+    subscriptions: number;
+  };
+}
+
+export interface SubscriptionCheckoutResponse {
+  subscription: UserSubscriptionDto;
+  checkout: {
+    providerType: string;
+    autoActivate: boolean;
+    externalTransactionId: string | null;
+    externalSubscriptionId: string | null;
+    checkoutUrl: string | null;
+    instructions: string;
+    gatewayMetadataJson: string | null;
   };
 }
 
@@ -416,6 +457,130 @@ export const api = {
   ): Promise<PlatformPublicConfig> {
     return request<PlatformPublicConfig>('/api/admin/platform', {
       method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
+  // --- Panel Administrativo: Planes, Formas de Pago y Suscripciones ---
+  async adminGetPlans(): Promise<AdminSubscriptionPlanRow[]> {
+    const res = await request<{ plans: AdminSubscriptionPlanRow[] }>('/api/admin/plans');
+    return res.plans;
+  },
+
+  async adminCreatePlan(input: CreateSubscriptionPlanInput): Promise<SubscriptionPlanDto> {
+    const res = await request<{ plan: SubscriptionPlanDto }>('/api/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.plan;
+  },
+
+  async adminUpdatePlan(
+    planId: string,
+    input: UpdateSubscriptionPlanInput,
+  ): Promise<SubscriptionPlanDto> {
+    const res = await request<{ plan: SubscriptionPlanDto }>(`/api/admin/plans/${planId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.plan;
+  },
+
+  async adminDeletePlan(planId: string): Promise<void> {
+    await request<void>(`/api/admin/plans/${planId}`, { method: 'DELETE' });
+  },
+
+  async adminGetPaymentMethods(): Promise<PaymentMethodDto[]> {
+    const res = await request<{ paymentMethods: PaymentMethodDto[] }>('/api/admin/payment-methods');
+    return res.paymentMethods;
+  },
+
+  async adminCreatePaymentMethod(input: CreatePaymentMethodInput): Promise<PaymentMethodDto> {
+    const res = await request<{ paymentMethod: PaymentMethodDto }>('/api/admin/payment-methods', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.paymentMethod;
+  },
+
+  async adminUpdatePaymentMethod(
+    methodId: string,
+    input: UpdatePaymentMethodInput,
+  ): Promise<PaymentMethodDto> {
+    const res = await request<{ paymentMethod: PaymentMethodDto }>(
+      `/api/admin/payment-methods/${methodId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.paymentMethod;
+  },
+
+  async adminDeletePaymentMethod(methodId: string): Promise<void> {
+    await request<void>(`/api/admin/payment-methods/${methodId}`, { method: 'DELETE' });
+  },
+
+  async adminGetSubscriptions(
+    status?: UserSubscriptionStatus,
+  ): Promise<{ pendingCount: number; subscriptions: UserSubscriptionDto[] }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ pendingCount: number; subscriptions: UserSubscriptionDto[] }>(
+      `/api/admin/subscriptions${qs}`,
+    );
+  },
+
+  async adminApproveSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>(
+      `/api/admin/subscriptions/${subscriptionId}/approve`,
+      { method: 'POST' },
+    );
+    return res.subscription;
+  },
+
+  async adminRejectSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>(
+      `/api/admin/subscriptions/${subscriptionId}/reject`,
+      { method: 'POST' },
+    );
+    return res.subscription;
+  },
+
+  async adminAssignSubscription(
+    input: AdminAssignSubscriptionInput,
+  ): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>(
+      '/api/admin/subscriptions/assign',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.subscription;
+  },
+
+  // --- Suscripciones del Streamer (/api/subscriptions) ---
+  async getSubscriptionPlans(): Promise<StreamerPlanOffer[]> {
+    const res = await request<{ plans: StreamerPlanOffer[] }>('/api/subscriptions/plans');
+    return res.plans;
+  },
+
+  async getPaymentMethods(): Promise<PaymentMethodDto[]> {
+    const res = await request<{ paymentMethods: PaymentMethodDto[] }>(
+      '/api/subscriptions/payment-methods',
+    );
+    return res.paymentMethods;
+  },
+
+  async getMySubscriptions(): Promise<MySubscriptionSummary> {
+    return request<MySubscriptionSummary>('/api/subscriptions/me');
+  },
+
+  async requestSubscription(
+    input: CreateSubscriptionRequestInput,
+  ): Promise<SubscriptionCheckoutResponse> {
+    return request<SubscriptionCheckoutResponse>('/api/subscriptions/request', {
+      method: 'POST',
       body: JSON.stringify(input),
     });
   },

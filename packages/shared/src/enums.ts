@@ -107,3 +107,35 @@ export const SocialPlatformKeySchema = z.enum([
   'x',
 ]);
 export type SocialPlatformKey = z.infer<typeof SocialPlatformKeySchema>;
+
+/**
+ * Condición para otorgar días gratuitos promocionales en un plan de suscripción.
+ */
+export const FreeDaysConditionSchema = z.enum([
+  'NONE',
+  'FIRST_PURCHASE',
+  'DATE_RANGE',
+  'ALWAYS',
+]);
+export type FreeDaysCondition = z.infer<typeof FreeDaysConditionSchema>;
+
+/**
+ * Tipo de proveedor / pasarela para cada forma de pago.
+ */
+export const PaymentProviderTypeSchema = z.enum([
+  'MANUAL',
+  'BINANCE_PAY',
+  'PAYPAL',
+]);
+export type PaymentProviderType = z.infer<typeof PaymentProviderTypeSchema>;
+
+/**
+ * Estados del ciclo de vida de una suscripción de usuario.
+ */
+export const UserSubscriptionStatusSchema = z.enum([
+  'PENDING',
+  'ACTIVE',
+  'EXPIRED',
+  'REJECTED',
+]);
+export type UserSubscriptionStatus = z.infer<typeof UserSubscriptionStatusSchema>;
