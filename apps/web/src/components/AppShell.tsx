@@ -169,11 +169,10 @@ export function AppShell({
               key={item.id}
               type="button"
               onClick={() => handleNavClick(item.id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
-                isActive
-                  ? 'border border-fuchsia-500/40 bg-gradient-to-r from-fuchsia-500/15 via-violet-500/10 to-transparent text-white shadow-sm'
-                  : 'border border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
-              }`}
+              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${isActive
+                ? 'border border-fuchsia-500/40 bg-gradient-to-r from-fuchsia-500/15 via-violet-500/10 to-transparent text-white shadow-sm'
+                : 'border border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                }`}
             >
               <Icon
                 className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-zinc-500'}`}
@@ -241,11 +240,10 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => navigate('/admin')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    isInAdminRoute
-                      ? 'bg-amber-500/20 text-amber-200'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${isInAdminRoute
+                    ? 'bg-amber-500/20 text-amber-200'
+                    : 'text-zinc-400 hover:text-white'
+                    }`}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Admin
@@ -253,11 +251,10 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => navigate('/dashboard')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    !isInAdminRoute
-                      ? 'bg-fuchsia-500/20 text-fuchsia-200'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${!isInAdminRoute
+                    ? 'bg-fuchsia-500/20 text-fuchsia-200'
+                    : 'text-zinc-400 hover:text-white'
+                    }`}
                 >
                   <Radio className="h-3.5 w-3.5" />
                   Streamer
@@ -302,11 +299,10 @@ export function AppShell({
                     ? `Novedades (${recentAnnouncementsCount} publicadas en los últimos 7 días)`
                     : 'Ver Novedades y Actualizaciones de TikSync'
                 }
-                className={`relative inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${
-                  isInAnnouncementsRoute
-                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-md shadow-cyan-950/30'
-                    : 'border-zinc-800/90 bg-zinc-900/75 text-zinc-300 hover:border-fuchsia-500/40 hover:bg-zinc-900 hover:text-white'
-                }`}
+                className={`relative inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${isInAnnouncementsRoute
+                  ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-md shadow-cyan-950/30'
+                  : 'border-zinc-800/90 bg-zinc-900/75 text-zinc-300 hover:border-fuchsia-500/40 hover:bg-zinc-900 hover:text-white'
+                  }`}
               >
                 <span className="relative flex items-center justify-center">
                   <Megaphone
@@ -328,11 +324,10 @@ export function AppShell({
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
-                  className={`flex items-center gap-2.5 rounded-2xl border px-3 py-1.5 text-left transition ${
-                    userMenuOpen
-                      ? 'border-fuchsia-500/60 bg-zinc-900 shadow-lg shadow-fuchsia-950/30'
-                      : 'border-zinc-800/90 bg-zinc-900/75 hover:border-zinc-700 hover:bg-zinc-900'
-                  }`}
+                  className={`flex items-center gap-2.5 rounded-2xl border px-3 py-1.5 text-left transition ${userMenuOpen
+                    ? 'border-fuchsia-500/60 bg-zinc-900 shadow-lg shadow-fuchsia-950/30'
+                    : 'border-zinc-800/90 bg-zinc-900/75 hover:border-zinc-700 hover:bg-zinc-900'
+                    }`}
                 >
                   {/* Avatar con iniciales + punto de estado en vivo */}
                   <div className="relative shrink-0">
@@ -341,9 +336,8 @@ export function AppShell({
                     </div>
                     <span
                       title={socketConnected ? 'Tiempo real conectado' : 'Tiempo real desconectado'}
-                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-900 ${
-                        socketConnected ? 'bg-emerald-400' : 'bg-zinc-500'
-                      }`}
+                      className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-900 ${socketConnected ? 'bg-emerald-400' : 'bg-zinc-500'
+                        }`}
                     />
                   </div>
 
@@ -352,29 +346,13 @@ export function AppShell({
                       <span className="max-w-[140px] truncate text-xs font-bold text-white">
                         @{user.username}
                       </span>
-                      <span
-                        className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase ${
-                          user.role === 'ADMIN'
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
-                        }`}
-                      >
-                        {user.role}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase ${subBadge.className}`}
-                      >
-                        {user.subscriptionStatus !== 'FREE' && <Crown className="h-2.5 w-2.5" />}
-                        {subBadge.label}
-                      </span>
                     </div>
                     <p className="max-w-[220px] truncate text-[11px] text-zinc-400">{user.name}</p>
                   </div>
 
                   <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
-                      userMenuOpen ? 'rotate-180 text-fuchsia-300' : ''
-                    }`}
+                    className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${userMenuOpen ? 'rotate-180 text-fuchsia-300' : ''
+                      }`}
                   />
                 </button>
 
@@ -405,13 +383,12 @@ export function AppShell({
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
-                            user.role === 'ADMIN'
-                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                              : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
-                          }`}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${user.role === 'ADMIN'
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                            }`}
                         >
-                          Rol: {user.role}
+                          {user.role}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${subBadge.className}`}
@@ -431,9 +408,8 @@ export function AppShell({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-zinc-400">Tiempo real</span>
                           <span
-                            className={`inline-flex items-center gap-1.5 font-semibold ${
-                              socketConnected ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 font-semibold ${socketConnected ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
                           >
                             {socketConnected ? (
                               <>
@@ -449,14 +425,13 @@ export function AppShell({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-zinc-400">TikTok Live</span>
                           <span
-                            className={`truncate font-mono text-[11px] font-semibold ${
-                              sessionState.connectionStatus === 'CONNECTED'
-                                ? 'text-cyan-300'
-                                : 'text-zinc-300'
-                            }`}
+                            className={`truncate font-mono text-[11px] font-semibold ${sessionState.connectionStatus === 'CONNECTED'
+                              ? 'text-cyan-300'
+                              : 'text-zinc-300'
+                              }`}
                           >
                             {sessionState.connectionStatus === 'CONNECTED' &&
-                            sessionState.tiktokUsername
+                              sessionState.tiktokUsername
                               ? `@${sessionState.tiktokUsername}`
                               : sessionState.connectionStatus}
                           </span>
