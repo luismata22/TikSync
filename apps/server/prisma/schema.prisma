@@ -113,6 +113,10 @@ model User {
   emailVerified              Boolean   @default(false)
   emailVerificationCode      String?
   emailVerificationExpiresAt DateTime?
+  resetPasswordCode          String?
+  resetPasswordExpiresAt     DateTime?
+  resetPasswordAttempts      Int       @default(0)
+  resetPasswordVerified      Boolean   @default(false)
   acceptedTermsAt            DateTime?
   oauthProvider              String?
   oauthId                    String?
@@ -149,6 +153,7 @@ model PlatformSetting {
   smtpPass               String?
   smtpFrom               String?
   adminNotificationEmail String?
+  trialWarningDaysBefore Int      @default(2)
   googleClientId         String?
   googleClientSecret     String?
   discordClientId        String?
@@ -351,6 +356,7 @@ model UserSubscription {
   amountPaid             Float
   bonusDaysGranted       Int                    @default(0)
   isTrial                Boolean                @default(false)
+  trialWarningSent       Boolean                @default(false)
   startsAt               DateTime?
   expiresAt              DateTime?
   createdAt              DateTime               @default(now())
@@ -403,4 +409,19 @@ model PlatformAnnouncement {
 
   @@index([isPublished, createdAt])
   @@index([gameId])
+}
+
+/// Plantillas editables y activables para los 7 correos automáticos del sistema.
+model EmailTemplate {
+  id                 String   @id @default(uuid())
+  key                String   @unique
+  name               String
+  description        String
+  isActive           Boolean  @default(true)
+  subject            String
+  bodyHtml           String
+  defaultSubject     String
+  defaultBodyHtml    String
+  availableVariables String   @default("[]")
+  updatedAt          DateTime @updatedAt
 }

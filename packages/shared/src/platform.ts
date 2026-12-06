@@ -85,6 +85,7 @@ export const PlatformAdminConfigSchema = PlatformPublicConfigSchema.extend({
   hasSmtpPass: z.boolean(),
   smtpFrom: z.string().nullable(),
   adminNotificationEmail: z.string().nullable(),
+  trialWarningDaysBefore: z.number().int().min(1).max(30),
   googleClientId: z.string().nullable(),
   hasGoogleClientSecret: z.boolean(),
   discordClientId: z.string().nullable(),
@@ -113,6 +114,12 @@ export const UpdatePlatformSettingsSchema = z.object({
   smtpPass: z.string().max(500).nullable().optional(),
   smtpFrom: OptionalTrimmedStringSchema,
   adminNotificationEmail: OptionalEmailStringSchema,
+  trialWarningDaysBefore: z
+    .coerce.number()
+    .int('Los días de anticipación deben ser un número entero')
+    .min(1, 'Los días de anticipación deben ser al menos 1')
+    .max(30, 'Los días de anticipación no pueden superar 30')
+    .optional(),
 
   // OAuth 2.0 (Google y Discord)
   googleClientId: OptionalTrimmedStringSchema,

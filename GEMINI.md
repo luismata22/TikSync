@@ -30,7 +30,7 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
 - **Backend (`apps/server`)**: Node.js (v20+), TypeScript estricto, Express (rutas modulares por dominio: `auth.routes.ts`, `oauth.routes.ts`, `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`, `adminPlatform.routes.ts`, `platform.routes.ts`, `tiktok.routes.ts`, `subscriptions.routes.ts`, `webhooks.routes.ts`, `feedback.routes.ts`, `announcements.routes.ts`), middleware reutilizable `requireGameAccess` (`middlewares/gameAccess.middleware.ts`), servicio desacoplado de pasarelas `PaymentGatewayService` (`services/payment/`), Socket.IO (salas aisladas por `userId` con autenticación JWT), `bcryptjs`, `jsonwebtoken`, `nodemailer` (SMTP con respaldo de consola en desarrollo), `tiktok-live-connector`, Prisma ORM + SQLite con `PRAGMA journal_mode = WAL;` (listo para migrar a PostgreSQL cambiando solo `provider` y `DATABASE_URL`).
 - **Frontend (`apps/web`)**: React + Vite + TypeScript, React Router DOM, Tailwind CSS, Lucide Icons, Socket.IO Client, Zustand. Interfaz en modo oscuro con identidad neon/cibernética oficial (`Logo.tsx`), Sidebar lateral fijo y Topbar fija.
 - **Roblox (`sdks/roblox-luau` y `games/roblox/*`)**: Luau modular compatible con Rojo (`default.project.json`).
-- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `platform.ts`, `entities.ts`, `subscriptions.ts`, `feedback.ts`, `announcements.ts`, `events.ts`, `gifts.ts`).
+- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `platform.ts`, `emailTemplates.ts`, `entities.ts`, `subscriptions.ts`, `feedback.ts`, `announcements.ts`, `events.ts`, `gifts.ts`).
 
 ## 3. Modelo de Datos Prisma (Multi-Streamer + Plataforma + Permisos + WAL)
 Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode = WAL;` y `PRAGMA busy_timeout = 5000;` para evitar bloqueos `SQLITE_BUSY` con múltiples streamers concurrentes.
@@ -39,6 +39,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
    - `id` (UUID), `username` (alias único `@username`), `name`, `email` (único), `passwordHash` (`bcryptjs`).
    - `role` (`ADMIN` | `STREAMER`), `isActive` (boolean — si es `false`, bloquea login/API y desconecta inmediatamente su sesión de TikTok Live).
    - Verificación y cumplimiento legal: `emailVerified` (boolean), `emailVerificationCode` (código de 6 dígitos), `emailVerificationExpiresAt` (DateTime), `acceptedTermsAt` (DateTime).
+   - Recuperación de contraseña: `resetPasswordCode` (hash SHA-256 del código de 6 dígitos, nullable), `resetPasswordExpiresAt` (DateTime nullable, vigencia 15 min), `resetPasswordAttempts` (Int default `0`, límite 5 intentos fallidos), `resetPasswordVerified` (boolean default `false`).
    - OAuth 2.0: `oauthProvider` (`google` | `discord`), `oauthId` (índice único compuesto `(oauthProvider, oauthId)`).
    - Suscripción y permisos granulares: `subscriptionStatus` (`FREE` | `PRO` | `VIP`), `allowedMenus` (JSON string array de claves permitidas: `["dashboard", "games", "configurator", "profile", "subscriptions"]`).
    - Vinculación de stream: `tiktokUsername` (nullable), `robloxUsername` (nullable), `countryCode` (nullable, ej. `VE`, `MX`, `CO`, `ES`).
@@ -46,7 +47,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 2. **`PlatformSetting`** (Configuración global de la plataforma gestionada por `ADMIN`, fila singleton `id = "default"`):
    - Legal y Redes: `id` (`"default"`), `termsAndConditions` (texto/Markdown legal vigente), `termsUpdatedAt` (DateTime), `socialLinksJson` (JSON con enlaces, estado activo/inactivo y bandera `showComingSoon` para TikTok, Discord, YouTube, Instagram y X).
-   - Correo SMTP y Notificaciones: `smtpHost`, `smtpPort`, `smtpSecure`, `smtpUser`, `smtpPass` (secreto blindado, nunca expuesto al frontend), `smtpFrom`, `adminNotificationEmail` (correo del administrador para avisos de pagos en revisión).
+   - Correo SMTP y Notificaciones: `smtpHost`, `smtpPort`, `smtpSecure`, `smtpUser`, `smtpPass` (secreto blindado, nunca expuesto al frontend), `smtpFrom`, `adminNotificationEmail` (correo del administrador para avisos de pagos en revisión), `trialWarningDaysBefore` (Int default `2`, días de anticipación para enviar el aviso de vencimiento de prueba gratuita).
    - Autenticación Social OAuth 2.0 (dinámica): `googleClientId`, `googleClientSecret` (secreto), `discordClientId`, `discordClientSecret` (secreto).
    - Pasarelas de Pago: `paypalClientId`, `paypalClientSecret` (secreto), `paypalMode` (`SANDBOX` | `LIVE`), `binancePayApiKey`, `binancePaySecretKey` (secreto).
    - `createdAt`, `updatedAt`.
@@ -92,7 +93,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 11. **`UserSubscription`** (Suscripciones y pagos de usuarios):
     - `id` (UUID), `userId` (FK), `planId` (FK), `paymentMethodId` (FK nullable).
-    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `isTrial` (boolean, default `false`), `paymentReference` (comprobante manual), `rejectionReason` (motivo del rechazo guardado y enviado por correo al usuario).
+    - `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REJECTED`), `isTrial` (boolean, default `false`), `trialWarningSent` (boolean, default `false` — garantiza un único aviso automático de vencimiento de prueba por suscripción), `paymentReference` (comprobante manual), `rejectionReason` (motivo del rechazo guardado y enviado por correo al usuario).
     - Campos de pasarelas automáticas: `externalTransactionId`, `externalSubscriptionId`, `gatewayMetadataJson` (incluye desglose de prorrateo y respuestas de pasarela).
     - `amountPaid` (Float final con descuento y prorrateo), `bonusDaysGranted` (Int días promocionales otorgados), `startsAt`, `expiresAt`, `createdAt`.
 
@@ -109,6 +110,12 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
     - `gameId` (FK nullable hacia `Game`), `version` (String nullable, ej. `v1.2.0`).
     - `isPublished` (Boolean, por defecto `true`), `createdAt`, `updatedAt`.
 
+14. **`EmailTemplate`** (Plantillas Editables y Activables para los 7 Correos Automáticos):
+    - `id` (UUID), `key` (String único: `VERIFICATION` | `PASSWORD_RESET` | `ADMIN_PAYMENT_REVIEW` | `PAYMENT_REJECTED` | `MANUAL_PLAN_ASSIGNED` | `INVOICE` | `TRIAL_EXPIRING`).
+    - `name`, `description`, `isActive` (Boolean default `true` — permite encender/apagar el envío del correo al instante).
+    - `subject`, `bodyHtml` (HTML editable con diseño oscuro/neon), `defaultSubject`, `defaultBodyHtml` (respaldo original para restauración).
+    - `availableVariables` (JSON con la lista de variables `{{...}}` soportadas), `updatedAt`.
+
 ## 4. Flujo de Comunicación y Reglas Técnicas Críticas
 
 ### A. Autenticación, OAuth 2.0, Verificación de Correo y Plataforma (`apps/server`)
@@ -116,6 +123,10 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - `GET /api/auth/check-username?username=...`: verifica disponibilidad del alias único en tiempo real.
   - `POST /api/auth/register`: crea cuenta `STREAMER` validando alias único y `acceptTerms: true` (registra `acceptedTermsAt`), genera código numérico de 6 dígitos (`emailService.ts` vía `nodemailer` SMTP o consola en desarrollo).
   - `POST /api/auth/verify-email` y `POST /api/auth/resend-verification`: valida/reenvía el código de 6 dígitos y entrega JWT al confirmar.
+  - **Recuperación de Contraseña (`Forgot Password`)**:
+    - `POST /api/auth/forgot-password`: recibe `email`, genera un código de 6 dígitos (almacenado hasheado en `resetPasswordCode` con expiración de 15 minutos y `resetPasswordAttempts = 0`) y envía el correo vía plantilla `PASSWORD_RESET` (devolviendo siempre respuesta genérica exitosa).
+    - `POST /api/auth/verify-reset-code`: valida límite máximo de 5 intentos fallidos (invalidando el código si se supera), vigencia y coincidencia del código, marcando `resetPasswordVerified = true`.
+    - `POST /api/auth/reset-password`: verifica que el código esté confirmado y vigente, actualiza `passwordHash` con `bcryptjs` y limpia todos los campos de recuperación.
   - `POST /api/auth/login` (valida credenciales, `isActive === true` y `emailVerified === true`), `GET /api/auth/me`, `PATCH /api/auth/profile`, `GET /api/auth/roblox-lookup/:username`.
 - **OAuth 2.0 Google & Discord (`src/routes/oauth.routes.ts`, `src/services/oauthService.ts`)**:
   - Lee dinámicamente `googleClientId`/`googleClientSecret` y `discordClientId`/`discordClientSecret` desde `PlatformSetting` en cada petición (con respaldo en `.env`) sin requerir reiniciar el servidor.
@@ -123,9 +134,12 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - `GET /api/auth/oauth/:provider` y `GET /api/auth/oauth/:provider/callback`: flujo OAuth 2.0 completo con estado anti-CSRF y creación/vinculación de cuenta con alias único.
 - **Plataforma Pública, Admin y Correos Dinámicos (`src/routes/platform.routes.ts`, `src/routes/adminPlatform.routes.ts`, `src/services/emailService.ts`)**:
   - `GET /api/platform/public`: entrega únicamente Términos y Condiciones vigentes y redes sociales activas al Registro y al Sidebar.
-  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, OAuth, pasarelas de pago, Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
+  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, `trialWarningDaysBefore`, OAuth, pasarelas de pago, Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
   - `POST /api/admin/platform/test-email` (`requireAdmin`): valida y envía un correo real de prueba con la configuración SMTP activa.
-  - `emailService.ts` + plantillas modulares `src/services/email/templates.ts` leen SMTP dinámicamente desde `PlatformSetting` (respaldo `.env`) para enviar: (0) códigos de verificación y prueba SMTP, (1) **Pago Manual en Revisión** al `adminNotificationEmail`, (2) **Rechazo de Pago** al usuario con el motivo, (3) **Asignación Manual de Plan** al usuario con juegos y vencimiento, y (4) **Factura / Recibo de Compra** al usuario tras aprobación manual o pago directo PayPal/Binance Pay.
+  - **Plantillas de Correo Editables y Motor Unificado (`src/services/email/`)**:
+    - Endpoints Admin: `GET /api/admin/platform/email-templates`, `PATCH /api/admin/platform/email-templates/:key` (toggle `isActive` y edición de `subject`/`bodyHtml`), `POST /api/admin/platform/email-templates/:key/restore` (restaurar original) y `POST /api/admin/platform/email-templates/:key/test` (envío de prueba real con datos ficticios).
+    - Motor modular (`templateEngine.ts`, `defaultTemplates.ts`, `emailTemplateService.ts`, `mailer.ts`, `trialExpiryJob.ts`): todos los envíos del backend pasan exclusivamente por `sendTemplatedEmail(templateKey, to, variables)`, respetando `isActive === false` (omite envío con log informativo sin fallar), sustituyendo variables `{{...}}` y usando la configuración SMTP de `PlatformSetting` (con respaldo en consola en desarrollo).
+    - **Tarea Periódica de Vencimiento de Prueba (`trialExpiryJob.ts`)**: se ejecuta 10 segundos tras arrancar el servidor y luego cada 1 hora, enviando `TRIAL_EXPIRING` a suscripciones de prueba (`isTrial: true`, `status: 'ACTIVE'`, `trialWarningSent: false`) próximas a vencer según `trialWarningDaysBefore` y marcando `trialWarningSent = true`.
 - **Admin (`/api/admin/...` — `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`)**:
   - Gestión completa de usuarios (crear, editar, alias único, rol `STREAMER` ↔ `ADMIN`, suscripción, verificación de correo, **permisos granulares `allowedMenus`**, habilitar/inhabilitar desconectando lives activos) y gestión de juegos/acciones/API keys.
 - **Sesiones Independientes**: `TikTokManager`, `SessionStateService` y las salas de Socket.IO (`user:<userId>`) están aislados por `userId` para permitir múltiples streamers simultáneos.
@@ -160,7 +174,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 ### C. Feedback por Juego y Tablón de Novedades (`apps/server`)
 - **Feedback de Juegos (`src/routes/feedback.routes.ts`)**:
-  - Streamer/Usuario (`/api/feedback`, `requireAuth`): `POST /` (crea reporte `BUG` o `IMPROVEMENT` vinculado al juego) y `GET /me` (historial de reportes del usuario autenticado, opcionalmente filtrado por `?gameId=...`).
+  - Streamer/Usuario (`/api/feedback`, `requireAuth`): `POST /` (crea reporte `BUG` o `IMPROVEMENT` vinculado al juego; exige suscripción `ACTIVE` vigente con acceso al `gameId` o rol `ADMIN`, devolviendo `403 Forbidden` en caso contrario) y `GET /me` (historial de reportes del usuario autenticado, opcionalmente filtrado por `?gameId=...`).
   - Admin (`/api/admin/feedback`, `requireAuth` + `requireAdmin`): `GET /open-count` (contador ligero de reportes `OPEN` para el badge del menú lateral), `GET /` (listado con filtros `gameId`, `type`, `status`, `q` y contadores por estado), `PATCH /:id` (actualiza `status` y `adminNotes`) y `DELETE /:id`.
 - **Novedades / Changelog (`src/routes/announcements.routes.ts`)**:
   - Usuarios (`/api/announcements`, `requireAuth` — accesible por defecto para todos los usuarios sin restricción de `allowedMenus`): `GET /` (publicaciones con `isPublished: true` ordenadas de más reciente a más antigua, con filtros `category`/`gameId`, más `recentCount` y `hasRecent` para los últimos 7 días).
@@ -175,7 +189,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 ## 5. Frontend Web por Roles, Identidad y Layout Fijo (`apps/web`)
 - **Identidad Oficial**: Logo SVG vectorial neon (`components/Logo.tsx`) + Favicon (`public/favicon.svg`) en tonos cian, violeta y magenta.
 - **Rutas públicas (`/login`, `/register`, `/verify-email`)**:
-  - Fondo cibernético/neon animado (`AuthBackground.tsx`), logo protagonista, botones de Google y Discord (`OAuthButtons.tsx`) con aviso claro si no hay credenciales en `.env`.
+  - Fondo cibernético/neon animado (`AuthBackground.tsx`), logo protagonista, botones de Google y Discord (`OAuthButtons.tsx`) con aviso claro si no hay credenciales en `.env`, y enlace **"¿Olvidaste tu contraseña?"** en `/login` con modal de recuperación en 3 pasos (`ForgotPasswordModal.tsx`).
   - Registro sin campos de TikTok/Roblox, con validación de alias único en vivo, casilla obligatoria con modal dinámico de Términos y Condiciones (`TermsModal.tsx`) y pantalla de confirmación de correo por código de 6 dígitos (`VerifyEmailPage.tsx`).
 - **Layout Fijo (`AppShell.tsx`) y Modales Propios (`ConfirmModal.tsx`)**:
   - **Sidebar Lateral Fijo (`fixed`)**: Bloque superior del Logo (`h-20` exactamente alineado con la Topbar), navegación dinámica filtrada por permisos en medio y sección de **Redes Sociales Oficiales de TikSync** (`SocialLinksBar.tsx`) abajo.
@@ -190,10 +204,10 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** (envía factura) / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo), **"Quitar / Cancelar Plan"** en activas y asignación manual bloqueada si ya hay plan activo.
   - **Mejoras y Errores** (`AdminFeedbackPage.tsx`): Opción del menú lateral con **badge numérico en tiempo real** de reportes `OPEN`; tarjetas resumen, filtros por Juego, Tipo, Estado y búsqueda, gestión de estado y respuesta/nota administrativa (`adminNotes`).
   - **Novedades** (`AdminAnnouncementsPage.tsx`): CRUD completo para crear, editar, publicar/ocultar (`isPublished`) o eliminar novedades con categoría, versión y juego opcional asociado.
-  - **Configuración de Plataforma** (`AdminPlatformPanel.tsx`): Organizada en 5 tarjetas independientes: (1) Correo Electrónico SMTP y Notificaciones + botón *"Probar envío de correo"*, (2) Autenticación Social Google & Discord OAuth, (3) Pasarelas de Pago PayPal y Binance Pay, (4) Editor Markdown con vista previa de Términos y Condiciones, y (5) Redes Sociales Oficiales.
+  - **Configuración de Plataforma** (`AdminPlatformPanel.tsx` + `AdminEmailTemplatesSection.tsx`): Organizada en 5 tarjetas independientes: (1) Correo Electrónico SMTP y Notificaciones + botón *"Probar envío de correo"*, campo de anticipación de vencimiento de prueba (`trialWarningDaysBefore`) y módulo acordeón **"Plantillas y Tipos de Correos"** para activar/desactivar, editar asunto/HTML, insertar variables, previsualizar, enviar prueba real y restaurar las 7 plantillas, (2) Autenticación Social Google & Discord OAuth, (3) Pasarelas de Pago PayPal y Binance Pay, (4) Editor Markdown con vista previa de Términos y Condiciones, y (5) Redes Sociales Oficiales.
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus` (sin duplicar menús; `games` y `subscriptions` habilitados por defecto para `STREAMER`):
   - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real y Simulador (restringido a juegos desbloqueados).
-  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos, botón **"Reportar / Sugerir"** (abre `GameFeedbackModal.tsx` con envío de Error/Mejora e historial *"Mis reportes enviados"* con estado y respuesta administrativa) y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
+  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos, botón **"Reportar / Sugerir"** (visible únicamente para usuarios con suscripción `ACTIVE` vigente que incluya acceso al juego o rol `ADMIN`; abre `GameFeedbackModal.tsx` con envío de Error/Mejora e historial *"Mis reportes enviados"* con estado y respuesta administrativa) y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando con botón **"+ Nueva Regla"** directamente debajo de cada título, catálogo visual y editor de parámetros.
   - **`profile` (Mi Perfil)**: Alias único, campo `"Usuario de TikTok Live"` con el botón **"Sincronizar regalos de mi cuenta TikTok"** justo al lado, `robloxUsername` con verificación y avatar oficial, y país.
   - **`subscriptions` (Suscripción)**: Estado actual (plan activo o `PRUEBA GRATUITA`, vencimiento, días gratis recibidos, juegos desbloqueados), opción **"Iniciar Prueba Gratuita de X días"** con `ConfirmModal`, upgrades con **desglose transparente de Prorrateo**, aviso bloqueante en pagos `PENDING`, checkout directo con **PayPal** (redirección + captura automática al volver), **Binance Pay** (modal QR + enlace + verificación) y **Manual** (referencia).

@@ -134,6 +134,33 @@ export const ResendVerificationSchema = z.object({
 });
 export type ResendVerificationInput = z.infer<typeof ResendVerificationSchema>;
 
+export const ForgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+});
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
+
+export const VerifyResetCodeSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de recuperación debe tener 6 dígitos numéricos'),
+});
+export type VerifyResetCodeInput = z.infer<typeof VerifyResetCodeSchema>;
+
+export const ResetPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de recuperación debe tener 6 dígitos numéricos'),
+  newPassword: z
+    .string()
+    .min(6, 'La nueva contraseña debe tener al menos 6 caracteres')
+    .max(128, 'La nueva contraseña es demasiado larga'),
+});
+export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
+
 export const RegisterResponseSchema = z.object({
   requiresEmailVerification: z.boolean(),
   email: z.string().email(),

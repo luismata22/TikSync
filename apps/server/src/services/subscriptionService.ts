@@ -19,7 +19,7 @@ import {
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../utils/errors.js';
-import { emailService } from './emailService.js';
+import { emailService, type EmailDeliveryStatus } from './emailService.js';
 import { evaluatePlanUpgradeAndProration } from './prorationService.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ export interface TrialDaysEvaluation {
 export interface ActivateSubscriptionResult {
   subscription: UserSubscriptionDto;
   alreadyActive: boolean;
-  emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+  emailDelivery?: { deliveredVia: EmailDeliveryStatus };
 }
 
 function formatShortSpanishDate(date: Date): string {
@@ -803,7 +803,7 @@ class SubscriptionService {
     await this.syncUserSubscriptionStatus(refreshed.userId);
 
     // Envío de Factura / Recibo de Compra al correo del usuario (solo la primera vez que pasa a ACTIVE)
-    let emailDelivery: { deliveredVia: 'smtp' | 'console' } | undefined;
+    let emailDelivery: { deliveredVia: EmailDeliveryStatus } | undefined;
     if (options?.sendInvoiceEmail !== false && refreshed.user) {
       const proration = extractProrationFromMetadata(refreshed.gatewayMetadataJson);
       const planDiscountedPrice = calculateDiscountedPrice(
@@ -851,7 +851,7 @@ class SubscriptionService {
     paymentReference?: string | null;
   }): Promise<{
     subscription: UserSubscriptionDto;
-    emailDelivery: { deliveredVia: 'smtp' | 'console' };
+    emailDelivery: { deliveredVia: EmailDeliveryStatus };
   }> {
     await this.syncExpiredSubscriptions(input.userId);
 

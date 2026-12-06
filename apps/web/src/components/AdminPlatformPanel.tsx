@@ -7,6 +7,7 @@ import {
 } from '@tiksync/shared';
 import {
   Bell,
+  CalendarClock,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { AdminEmailTemplatesSection } from './AdminEmailTemplatesSection';
 
 interface SecretFlags {
   hasSmtpPass: boolean;
@@ -77,6 +79,7 @@ export function AdminPlatformPanel() {
   const [smtpPass, setSmtpPass] = useState('');
   const [smtpFrom, setSmtpFrom] = useState('');
   const [adminNotificationEmail, setAdminNotificationEmail] = useState('');
+  const [trialWarningDaysBefore, setTrialWarningDaysBefore] = useState('2');
   const [testEmailRecipient, setTestEmailRecipient] = useState('');
   const [isTestingEmail, setIsTestingEmail] = useState(false);
 
@@ -118,6 +121,7 @@ export function AdminPlatformPanel() {
     setSmtpUser(cfg.smtpUser ?? '');
     setSmtpFrom(cfg.smtpFrom ?? '');
     setAdminNotificationEmail(cfg.adminNotificationEmail ?? '');
+    setTrialWarningDaysBefore(String(cfg.trialWarningDaysBefore ?? 2));
 
     setGoogleClientId(cfg.googleClientId ?? '');
     setDiscordClientId(cfg.discordClientId ?? '');
@@ -179,6 +183,10 @@ export function AdminPlatformPanel() {
     setIsSaving(true);
     try {
       const parsedPort = smtpPort.trim() ? Number.parseInt(smtpPort.trim(), 10) : null;
+      const parsedTrialWarningDays = Math.min(
+        30,
+        Math.max(1, Number.parseInt(trialWarningDaysBefore.trim(), 10) || 2),
+      );
       const updated = await api.adminUpdatePlatformConfig({
         termsAndConditions: terms,
         socialLinks,
@@ -190,6 +198,7 @@ export function AdminPlatformPanel() {
         ...(smtpPass.trim() ? { smtpPass: smtpPass.trim() } : {}),
         smtpFrom: smtpFrom.trim() || null,
         adminNotificationEmail: adminNotificationEmail.trim() || null,
+        trialWarningDaysBefore: parsedTrialWarningDays,
 
         googleClientId: googleClientId.trim() || null,
         ...(googleClientSecret.trim() ? { googleClientSecret: googleClientSecret.trim() } : {}),
@@ -387,6 +396,43 @@ export function AdminPlatformPanel() {
           </div>
         </div>
 
+        {/* Anticipación para aviso automático de vencimiento de días de prueba */}
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-300">
+              <CalendarClock className="h-4 w-4" />
+            </div>
+            <div>
+              <label
+                htmlFor="trial-warning-days"
+                className="text-xs font-bold text-white"
+              >
+                Anticipación del Aviso de Vencimiento de Prueba Gratuita
+              </label>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Enviar aviso de vencimiento de prueba con{' '}
+                <strong className="text-amber-300">
+                  {trialWarningDaysBefore || '2'} día(s)
+                </strong>{' '}
+                de anticipación antes de que expire la prueba gratuita del streamer.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <input
+              id="trial-warning-days"
+              type="number"
+              min={1}
+              max={30}
+              value={trialWarningDaysBefore}
+              onChange={(e) => setTrialWarningDaysBefore(e.target.value)}
+              className="w-20 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-center font-mono text-sm font-bold text-amber-200 focus:border-amber-400 focus:outline-none"
+            />
+            <span className="text-xs font-semibold text-zinc-400">días antes</span>
+          </div>
+        </div>
+
         <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-zinc-300">
           <input
             type="checkbox"
@@ -426,6 +472,9 @@ export function AdminPlatformPanel() {
             Probar envío de correo
           </button>
         </div>
+
+        {/* Módulo "Plantillas y Tipos de Correos" (7 plantillas editables y activables) */}
+        <AdminEmailTemplatesSection />
       </section>
 
       {/* =================================================================== */}

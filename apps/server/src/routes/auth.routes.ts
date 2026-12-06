@@ -1,13 +1,17 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import {
   DEFAULT_ALLOWED_MENUS,
+  ForgotPasswordSchema,
   LoginSchema,
   RegisterSchema,
   ResendVerificationSchema,
+  ResetPasswordSchema,
   UpdateProfileSchema,
   UsernameSchema,
   VerifyEmailSchema,
+  VerifyResetCodeSchema,
   type RobloxUserLookup,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
@@ -23,6 +27,12 @@ import { oauthRouter } from './oauth.routes.js';
 export const authRouter = Router();
 
 const VERIFICATION_EXPIRY_MS = 15 * 60 * 1000; // 15 minutos
+const PASSWORD_RESET_EXPIRY_MS = 15 * 60 * 1000; // 15 minutos
+const MAX_PASSWORD_RESET_ATTEMPTS = 5;
+
+function hashResetCode(code: string): string {
+  return crypto.createHash('sha256').update(code.trim()).digest('hex');
+}
 
 /**
  * Comprueba de forma insensible a mayúsculas/minúsculas si un alias (`username`) ya está en uso.
@@ -119,6 +129,7 @@ authRouter.post(
 
     const delivery = await emailService.sendVerificationEmail({
       to: user.email,
+      userName: user.name,
       username: user.username,
       code: verificationCode,
     });
@@ -234,6 +245,7 @@ authRouter.post(
 
     const delivery = await emailService.sendVerificationEmail({
       to: user.email,
+      userName: user.name,
       username: user.username,
       code: verificationCode,
     });
@@ -289,6 +301,265 @@ authRouter.post(
     res.json({
       token,
       user: toPublicUser(user),
+    });
+  }),
+);
+
+/**
+ * POST /api/auth/forgot-password
+ * Inicia la recuperación de contraseña generando un código de 6 dígitos (15 min de validez)
+ * enviado mediante la plantilla `PASSWORD_RESET`. Por seguridad siempre responde éxito genérico.
+ */
+authRouter.post(
+  '/forgot-password',
+  asyncHandler(async (req, res) => {
+    const input = ForgotPasswordSchema.parse(req.body);
+    const genericMessage =
+      'Si el correo electrónico está registrado y activo en TikSync, recibirás un código de recuperación de 6 dígitos en los próximos minutos.';
+
+    const user = await prisma.user.findUnique({ where: { email: input.email } });
+    if (!user || !user.isActive) {
+      res.json({ ok: true, message: genericMessage });
+      return;
+    }
+
+    const resetCode = generateVerificationCode();
+    const resetCodeHash = hashResetCode(resetCode);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_MS);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordCode: resetCodeHash,
+        resetPasswordExpiresAt: expiresAt,
+        resetPasswordAttempts: 0,
+        resetPasswordVerified: false,
+      },
+    });
+
+    await emailService.sendPasswordResetEmail({
+      to: user.email,
+      userName: user.name,
+      username: user.username,
+      code: resetCode,
+      expiresMinutes: 15,
+    });
+
+    res.json({ ok: true, message: genericMessage });
+  }),
+);
+
+/**
+ * POST /api/auth/verify-reset-code
+ * Valida intentos máximos (5), vigencia (15 min) y coincidencia del código de recuperación.
+ */
+authRouter.post(
+  '/verify-reset-code',
+  asyncHandler(async (req, res) => {
+    const input = VerifyResetCodeSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email: input.email } });
+
+    if (
+      !user ||
+      !user.isActive ||
+      !user.resetPasswordCode ||
+      !user.resetPasswordExpiresAt
+    ) {
+      throw new AppError(
+        400,
+        'El código de recuperación es inválido o ya no está vigente. Solicita uno nuevo.',
+        'INVALID_RESET_CODE',
+      );
+    }
+
+    if (user.resetPasswordExpiresAt.getTime() < Date.now()) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordCode: null,
+          resetPasswordExpiresAt: null,
+          resetPasswordAttempts: 0,
+          resetPasswordVerified: false,
+        },
+      });
+      throw new AppError(
+        400,
+        'El código de recuperación ha expirado (15 minutos). Solicita un código nuevo.',
+        'RESET_CODE_EXPIRED',
+      );
+    }
+
+    if (user.resetPasswordAttempts >= MAX_PASSWORD_RESET_ATTEMPTS) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordCode: null,
+          resetPasswordExpiresAt: null,
+          resetPasswordVerified: false,
+        },
+      });
+      throw new AppError(
+        400,
+        'Has superado el máximo de 5 intentos fallidos. El código fue invalidado; solicita uno nuevo.',
+        'RESET_CODE_MAX_ATTEMPTS',
+      );
+    }
+
+    const incomingHash = hashResetCode(input.code);
+    if (incomingHash !== user.resetPasswordCode) {
+      const nextAttempts = user.resetPasswordAttempts + 1;
+      const exceeded = nextAttempts >= MAX_PASSWORD_RESET_ATTEMPTS;
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: exceeded
+          ? {
+              resetPasswordCode: null,
+              resetPasswordExpiresAt: null,
+              resetPasswordAttempts: nextAttempts,
+              resetPasswordVerified: false,
+            }
+          : {
+              resetPasswordAttempts: nextAttempts,
+            },
+      });
+
+      if (exceeded) {
+        throw new AppError(
+          400,
+          'Superaste los 5 intentos fallidos. El código ha sido invalidado por seguridad; solicita uno nuevo.',
+          'RESET_CODE_MAX_ATTEMPTS',
+        );
+      }
+
+      const remaining = MAX_PASSWORD_RESET_ATTEMPTS - nextAttempts;
+      throw new AppError(
+        400,
+        `El código ingresado es incorrecto. Te quedan ${remaining} intento${remaining === 1 ? '' : 's'}.`,
+        'INVALID_RESET_CODE',
+      );
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordVerified: true,
+      },
+    });
+
+    res.json({
+      ok: true,
+      verified: true,
+      message: 'Código verificado correctamente. Ahora puedes establecer tu nueva contraseña.',
+    });
+  }),
+);
+
+/**
+ * POST /api/auth/reset-password
+ * Verifica que el código esté validado y vigente, actualiza `passwordHash` con bcryptjs
+ * y limpia todos los campos de recuperación.
+ */
+authRouter.post(
+  '/reset-password',
+  asyncHandler(async (req, res) => {
+    const input = ResetPasswordSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email: input.email } });
+
+    if (
+      !user ||
+      !user.isActive ||
+      !user.resetPasswordCode ||
+      !user.resetPasswordExpiresAt
+    ) {
+      throw new AppError(
+        400,
+        'La sesión de recuperación no es válida o ya fue utilizada. Solicita un nuevo código.',
+        'INVALID_RESET_SESSION',
+      );
+    }
+
+    if (user.resetPasswordExpiresAt.getTime() < Date.now()) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordCode: null,
+          resetPasswordExpiresAt: null,
+          resetPasswordAttempts: 0,
+          resetPasswordVerified: false,
+        },
+      });
+      throw new AppError(
+        400,
+        'El código de recuperación ha expirado. Solicita uno nuevo.',
+        'RESET_CODE_EXPIRED',
+      );
+    }
+
+    if (!user.resetPasswordVerified) {
+      throw new AppError(
+        400,
+        'Debes confirmar primero tu código de 6 dígitos antes de cambiar tu contraseña.',
+        'RESET_CODE_NOT_VERIFIED',
+      );
+    }
+
+    if (user.resetPasswordAttempts >= MAX_PASSWORD_RESET_ATTEMPTS) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordCode: null,
+          resetPasswordExpiresAt: null,
+          resetPasswordVerified: false,
+        },
+      });
+      throw new AppError(
+        400,
+        'Superaste el límite de intentos fallidos. Solicita un nuevo código.',
+        'RESET_CODE_MAX_ATTEMPTS',
+      );
+    }
+
+    const incomingHash = hashResetCode(input.code);
+    if (incomingHash !== user.resetPasswordCode) {
+      const nextAttempts = user.resetPasswordAttempts + 1;
+      const exceeded = nextAttempts >= MAX_PASSWORD_RESET_ATTEMPTS;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: exceeded
+          ? {
+              resetPasswordCode: null,
+              resetPasswordExpiresAt: null,
+              resetPasswordAttempts: nextAttempts,
+              resetPasswordVerified: false,
+            }
+          : {
+              resetPasswordAttempts: nextAttempts,
+            },
+      });
+      throw new AppError(
+        400,
+        'El código de recuperación no coincide. Solicita uno nuevo e inténtalo otra vez.',
+        'INVALID_RESET_CODE',
+      );
+    }
+
+    const newPasswordHash = await bcrypt.hash(input.newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: newPasswordHash,
+        resetPasswordCode: null,
+        resetPasswordExpiresAt: null,
+        resetPasswordAttempts: 0,
+        resetPasswordVerified: false,
+      },
+    });
+
+    res.json({
+      ok: true,
+      message: 'Tu contraseña ha sido restablecida exitosamente. Ya puedes iniciar sesión.',
     });
   }),
 );

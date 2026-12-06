@@ -1,88 +1,65 @@
-import nodemailer, { type Transporter } from 'nodemailer';
 import type { ProrationBreakdown } from '@tiksync/shared';
-import { AppError } from '../utils/errors.js';
+import { platformService } from './platformService.js';
 import {
-  buildManualPlanAssignedEmailTemplate,
-  buildPaymentPendingAdminEmailTemplate,
-  buildPurchaseInvoiceEmailTemplate,
-  buildSubscriptionRejectedEmailTemplate,
-  buildTestEmailTemplate,
-  buildVerificationEmailTemplate,
-} from './email/templates.js';
-import { platformService, type RuntimeSmtpConfig } from './platformService.js';
+  sendSmtpDiagnosticEmail,
+  sendTemplatedEmail,
+  sendTemplateTestEmail,
+  type EmailDeliveryStatus,
+} from './email/mailer.js';
+import {
+  formatDateLongEs,
+  formatReceiptNumber,
+  formatUsd,
+} from './email/templateEngine.js';
+
+export type { EmailDeliveryStatus };
 
 /**
- * Servicio dinámico de envío de correos transaccionales de TikSync (Nodemailer).
- * Lee las credenciales SMTP directamente desde `PlatformSetting` en base de datos
- * (con respaldo automático en `.env`), sin requerir reiniciar el servidor.
+ * Servicio unificado de envío de correos transaccionales de TikSync.
+ * Todos los envíos del sistema pasan exclusivamente por `sendTemplatedEmail(...)`
+ * utilizando las 7 plantillas editables almacenadas en `EmailTemplate`.
  */
 class EmailService {
-  private buildTransporter(config: RuntimeSmtpConfig): Transporter | null {
-    if (!config.isConfigured) {
-      return null;
-    }
-
-    return nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      auth: {
-        user: config.user,
-        pass: config.pass,
-      },
-    });
-  }
-
   /**
-   * Envía el código de verificación de 6 dígitos al registrarse o reenviar verificación.
+   * 1. Código de verificación de correo (6 dígitos) al registrarse o reenviar verificación.
    */
   public async sendVerificationEmail(params: {
     to: string;
+    userName?: string;
     username: string;
     code: string;
-  }): Promise<{ deliveredVia: 'smtp' | 'console' }> {
-    const config = await platformService.getRuntimeSmtpConfig();
-    const transporter = this.buildTransporter(config);
-    const tpl = buildVerificationEmailTemplate({
+    expiresMinutes?: number;
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const res = await sendTemplatedEmail('VERIFICATION', params.to, {
+      userName: params.userName?.trim() || params.username,
       username: params.username,
       code: params.code,
+      expiresMinutes: String(params.expiresMinutes ?? 15),
     });
-
-    if (!transporter) {
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] SMTP no configurado — MODO DESARROLLO');
-      console.log(`  Para     : ${params.to} (@${params.username})`);
-      console.log(`  CÓDIGO   : ${params.code}`);
-      console.log('  Expira   : 15 minutos');
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
-
-    try {
-      await transporter.sendMail({
-        from: config.from,
-        to: params.to,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-      return { deliveredVia: 'smtp' };
-    } catch (error: unknown) {
-      console.error(
-        '[EmailService] Error enviando correo de verificación vía SMTP, mostrando respaldo en consola:',
-        error,
-      );
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] RESPALDO DE CÓDIGO DE VERIFICACIÓN');
-      console.log(`  Para     : ${params.to} (@${params.username})`);
-      console.log(`  CÓDIGO   : ${params.code}`);
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
+    return { deliveredVia: res.deliveredVia };
   }
 
   /**
-   * 1. Pago Manual en Revisión (Hacia el Admin configurado en `adminNotificationEmail`).
+   * 2. Código de recuperación de contraseña (6 dígitos, 15 minutos de vigencia).
+   */
+  public async sendPasswordResetEmail(params: {
+    to: string;
+    userName: string;
+    username: string;
+    code: string;
+    expiresMinutes?: number;
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const res = await sendTemplatedEmail('PASSWORD_RESET', params.to, {
+      userName: params.userName,
+      username: params.username,
+      code: params.code,
+      expiresMinutes: String(params.expiresMinutes ?? 15),
+    });
+    return { deliveredVia: res.deliveredVia };
+  }
+
+  /**
+   * 3. Pago Manual en Revisión (hacia `adminNotificationEmail`).
    */
   public async sendPaymentPendingAdminNotification(params: {
     username: string;
@@ -93,83 +70,54 @@ class EmailService {
     paymentMethodName: string;
     paymentReference: string | null;
     proration?: ProrationBreakdown | null;
-  }): Promise<{ deliveredVia: 'smtp' | 'console' | 'skipped' }> {
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
     const config = await platformService.getRuntimeSmtpConfig();
     if (!config.adminNotificationEmail) {
       return { deliveredVia: 'skipped' };
     }
 
-    const transporter = this.buildTransporter(config);
-    const tpl = buildPaymentPendingAdminEmailTemplate(params);
+    const prorationInfo = params.proration
+      ? `Upgrade desde ${params.proration.currentPlanName} (Saldo a favor: -${formatUsd(params.proration.creditAmount)} por ${params.proration.remainingDays} días restantes)`
+      : 'Sin prorrateo aplicable';
 
-    if (!transporter) {
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] AVISO ADMIN DE PAGO EN REVISIÓN');
-      console.log(`  Admin    : ${config.adminNotificationEmail}`);
-      console.log(`  Streamer : @${params.username} (${params.planName} — $${params.amountPaid.toFixed(2)} USD)`);
-      console.log(`  Método   : ${params.paymentMethodName}`);
-      console.log(`  Ref      : ${params.paymentReference || 'Sin referencia'}`);
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
-
-    try {
-      await transporter.sendMail({
-        from: config.from,
-        to: config.adminNotificationEmail,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-      return { deliveredVia: 'smtp' };
-    } catch (error: unknown) {
-      console.error('[EmailService] Error enviando aviso de pago pendiente al administrador:', error);
-      return { deliveredVia: 'console' };
-    }
+    const res = await sendTemplatedEmail('ADMIN_PAYMENT_REVIEW', config.adminNotificationEmail, {
+      userName: params.userName,
+      username: params.username,
+      userEmail: params.userEmail,
+      planName: params.planName,
+      amount: formatUsd(params.amountPaid),
+      paymentMethod: params.paymentMethodName,
+      reference: params.paymentReference || 'Sin referencia',
+      prorationInfo,
+    });
+    return { deliveredVia: res.deliveredVia };
   }
 
   /**
-   * 2. Rechazo de Pago (Hacia el Usuario), incluyendo el motivo del rechazo.
+   * 4. Rechazo de Pago Manual (hacia el Usuario), incluyendo el motivo del rechazo.
    */
   public async sendSubscriptionRejectedEmail(params: {
     to: string;
+    userName?: string;
     username: string;
     planName: string;
     amountPaid: number;
     paymentReference: string | null;
     reason: string;
-  }): Promise<{ deliveredVia: 'smtp' | 'console' }> {
-    const config = await platformService.getRuntimeSmtpConfig();
-    const transporter = this.buildTransporter(config);
-    const tpl = buildSubscriptionRejectedEmailTemplate(params);
-
-    if (!transporter) {
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] AVISO DE RECHAZO (SMTP no configurado)');
-      console.log(`  Para   : ${params.to} (@${params.username})`);
-      console.log(`  Plan   : ${params.planName} ($${params.amountPaid.toFixed(2)} USD)`);
-      console.log(`  Motivo : ${params.reason}`);
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
-
-    try {
-      await transporter.sendMail({
-        from: config.from,
-        to: params.to,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-      return { deliveredVia: 'smtp' };
-    } catch (error: unknown) {
-      console.error('[EmailService] Error enviando correo de rechazo de suscripción:', error);
-      return { deliveredVia: 'console' };
-    }
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const res = await sendTemplatedEmail('PAYMENT_REJECTED', params.to, {
+      userName: params.userName?.trim() || params.username,
+      username: params.username,
+      planName: params.planName,
+      amount: formatUsd(params.amountPaid),
+      reference: params.paymentReference || 'Sin referencia',
+      reason: params.reason,
+    });
+    return { deliveredVia: res.deliveredVia };
   }
 
   /**
-   * 3. Asignación Manual de Plan (Hacia el Usuario).
+   * 5. Asignación Manual de Plan (hacia el Usuario).
    */
   public async sendManualPlanAssignedEmail(params: {
     to: string;
@@ -182,39 +130,26 @@ class EmailService {
     expiresAt: Date;
     includedGames: string[];
     note: string | null;
-  }): Promise<{ deliveredVia: 'smtp' | 'console' }> {
-    const config = await platformService.getRuntimeSmtpConfig();
-    const transporter = this.buildTransporter(config);
-    const tpl = buildManualPlanAssignedEmailTemplate(params);
-
-    if (!transporter) {
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] ASIGNACIÓN MANUAL DE PLAN (Modo consola)');
-      console.log(`  Para   : ${params.to} (@${params.username})`);
-      console.log(`  Plan   : ${params.planName}`);
-      console.log(`  Vence  : ${params.expiresAt.toISOString()}`);
-      console.log(`  Juegos : ${params.includedGames.join(', ') || '-'}`);
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
-
-    try {
-      await transporter.sendMail({
-        from: config.from,
-        to: params.to,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-      return { deliveredVia: 'smtp' };
-    } catch (error: unknown) {
-      console.error('[EmailService] Error enviando correo de asignación manual de plan:', error);
-      return { deliveredVia: 'console' };
-    }
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const res = await sendTemplatedEmail('MANUAL_PLAN_ASSIGNED', params.to, {
+      userName: params.userName,
+      username: params.username,
+      planName: params.planName,
+      durationDays: String(params.durationDays),
+      bonusDays: String(params.bonusDaysGranted),
+      startsAt: formatDateLongEs(params.startsAt),
+      expiresAt: formatDateLongEs(params.expiresAt),
+      gamesList:
+        params.includedGames.length > 0
+          ? params.includedGames.join(', ')
+          : 'Catálogo activo asignado al plan',
+      note: params.note?.trim() || 'Activación administrativa',
+    });
+    return { deliveredVia: res.deliveredVia };
   }
 
   /**
-   * 4. Factura / Recibo de Compra (Hacia el Usuario) tras aprobación manual o pago directo PayPal/Binance.
+   * 6. Factura / Recibo de Compra (hacia el Usuario) tras aprobación manual o pago directo.
    */
   public async sendPurchaseInvoiceEmail(params: {
     to: string;
@@ -234,85 +169,65 @@ class EmailService {
     expiresAt: Date;
     includedGames: string[];
     proration?: ProrationBreakdown | null;
-  }): Promise<{ deliveredVia: 'smtp' | 'console' }> {
-    const config = await platformService.getRuntimeSmtpConfig();
-    const transporter = this.buildTransporter(config);
-    const tpl = buildPurchaseInvoiceEmailTemplate({
-      ...params,
+  }): Promise<{ deliveredVia: EmailDeliveryStatus }> {
+    const receiptNumber = formatReceiptNumber(params.subscriptionId, params.startsAt);
+    const discountSaved = Math.max(
+      0,
+      Math.round((params.planBasePrice - params.planDiscountedPrice) * 100) / 100,
+    );
+
+    const discountInfo =
+      discountSaved > 0
+        ? `Descuento del plan (-${params.planDiscountPercent}%): -${formatUsd(discountSaved)}`
+        : 'Sin descuento aplicado';
+
+    const prorationInfo =
+      params.proration && params.proration.creditAmount > 0
+        ? `Saldo a favor (${params.proration.remainingDays} días de ${params.proration.currentPlanName}): -${formatUsd(params.proration.creditAmount)}`
+        : 'Sin saldo a favor por prorrateo';
+
+    const res = await sendTemplatedEmail('INVOICE', params.to, {
+      receiptNumber,
+      userName: params.userName,
+      username: params.username,
       userEmail: params.to,
+      planName: params.planName,
+      basePrice: formatUsd(params.planBasePrice),
+      discountInfo,
+      prorationInfo,
+      amount: formatUsd(params.amountPaid),
+      durationDays: String(params.durationDays),
+      bonusDays: String(params.bonusDaysGranted),
+      paymentMethod: params.paymentMethodName,
+      reference: params.transactionReference || 'N/A',
+      startsAt: formatDateLongEs(params.startsAt),
+      expiresAt: formatDateLongEs(params.expiresAt),
+      gamesList:
+        params.includedGames.length > 0
+          ? params.includedGames.join(', ')
+          : 'Juegos activos de tu suscripción',
     });
 
-    if (!transporter) {
-      console.log('\n==============================================================');
-      console.log('  [TikSync EmailService] FACTURA / RECIBO DE COMPRA (Modo consola)');
-      console.log(`  Para    : ${params.to} (@${params.username})`);
-      console.log(`  Asunto  : ${tpl.subject}`);
-      console.log(`  Plan    : ${params.planName} — Pagado: $${params.amountPaid.toFixed(2)} USD`);
-      console.log(`  Método  : ${params.paymentMethodName}`);
-      console.log(`  Vigencia: ${params.startsAt.toISOString()} -> ${params.expiresAt.toISOString()}`);
-      console.log('==============================================================\n');
-      return { deliveredVia: 'console' };
-    }
-
-    try {
-      await transporter.sendMail({
-        from: config.from,
-        to: params.to,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-      return { deliveredVia: 'smtp' };
-    } catch (error: unknown) {
-      console.error('[EmailService] Error enviando factura de compra por correo:', error);
-      return { deliveredVia: 'console' };
-    }
+    return { deliveredVia: res.deliveredVia };
   }
 
   /**
-   * Envía un correo real de prueba utilizando la configuración SMTP activa en `PlatformSetting`.
+   * Envía un correo real de prueba para una plantilla específica con datos ficticios.
+   */
+  public async sendTemplateTestEmail(params: {
+    rawKey: string;
+    to: string;
+    subjectOverride?: string;
+    bodyHtmlOverride?: string;
+  }) {
+    return sendTemplateTestEmail(params);
+  }
+
+  /**
+   * Envía un correo real de diagnóstico SMTP desde Configuración de Plataforma.
    */
   public async sendTestEmail(to: string): Promise<{ to: string; source: 'database' | 'env' }> {
-    const config = await platformService.getRuntimeSmtpConfig();
-    const transporter = this.buildTransporter(config);
-
-    if (!transporter || config.source === 'none') {
-      throw new AppError(
-        400,
-        'La configuración SMTP está incompleta. Guarda Host, Usuario y Contraseña SMTP antes de probar el envío.',
-        'SMTP_NOT_CONFIGURED',
-      );
-    }
-
-    const nowLabel = new Date().toLocaleString('es-ES');
-    const tpl = buildTestEmailTemplate({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      from: config.from,
-      source: config.source,
-      nowLabel,
-    });
-
-    try {
-      await transporter.verify();
-      await transporter.sendMail({
-        from: config.from,
-        to,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html,
-      });
-
-      return { to, source: config.source };
-    } catch (error: unknown) {
-      const detail = error instanceof Error ? error.message : 'Error desconocido de conexión SMTP.';
-      throw new AppError(
-        502,
-        `No se pudo enviar el correo de prueba vía SMTP: ${detail}`,
-        'SMTP_DELIVERY_FAILED',
-      );
-    }
+    return sendSmtpDiagnosticEmail(to);
   }
 }
 

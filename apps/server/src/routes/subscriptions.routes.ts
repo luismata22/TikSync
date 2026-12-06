@@ -936,6 +936,7 @@ adminUserSubscriptionsRouter.post(
 
     const emailDelivery = await emailService.sendSubscriptionRejectedEmail({
       to: updated.user.email,
+      userName: updated.user.name,
       username: updated.user.username,
       planName: updated.plan.name,
       amountPaid: updated.amountPaid,

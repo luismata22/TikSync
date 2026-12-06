@@ -15,8 +15,11 @@ import type {
   CreatePaymentMethodInput,
   CreateSubscriptionPlanInput,
   CreateSubscriptionRequestInput,
+  EmailTemplateDto,
+  EmailTemplateKey,
   EventLog,
   EventMapping,
+  ForgotPasswordInput,
   Game,
   GameAction,
   GameExportPayload,
@@ -40,6 +43,7 @@ import type {
   RegisterInput,
   RegisterResponse,
   ResendVerificationInput,
+  ResetPasswordInput,
   RobloxQueuedEvent,
   RobloxUserLookup,
   SimulateEventInput,
@@ -48,10 +52,12 @@ import type {
   SubscriptionPlanDto,
   SyncGiftsInput,
   SyncGiftsResponse,
+  TestEmailTemplateInput,
   TestPlatformEmailInput,
   TikTokConnectionStatus,
   UpdateAdminGameFeedbackInput,
   UpdateAnnouncementInput,
+  UpdateEmailTemplateInput,
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
@@ -63,6 +69,7 @@ import type {
   UserSubscriptionDto,
   UserSubscriptionStatus,
   VerifyEmailInput,
+  VerifyResetCodeInput,
 } from '@tiksync/shared';
 
 const API_BASE_URL =
@@ -339,6 +346,41 @@ export const api = {
     );
   },
 
+  async forgotPassword(input: ForgotPasswordInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async verifyResetCode(
+    input: VerifyResetCodeInput,
+  ): Promise<{ ok: boolean; verified: boolean; message: string }> {
+    return request<{ ok: boolean; verified: boolean; message: string }>(
+      '/api/auth/verify-reset-code',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async resetPassword(input: ResetPasswordInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/api/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
   async getMe(): Promise<PublicUser> {
     const res = await request<{ user: PublicUser }>('/api/auth/me');
     return res.user;
@@ -490,6 +532,60 @@ export const api = {
     );
   },
 
+  async adminGetEmailTemplates(): Promise<EmailTemplateDto[]> {
+    const res = await request<{ templates: EmailTemplateDto[] }>(
+      '/api/admin/platform/email-templates',
+    );
+    return res.templates;
+  },
+
+  async adminUpdateEmailTemplate(
+    key: EmailTemplateKey,
+    input: UpdateEmailTemplateInput,
+  ): Promise<EmailTemplateDto> {
+    const res = await request<{ template: EmailTemplateDto }>(
+      `/api/admin/platform/email-templates/${encodeURIComponent(key)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.template;
+  },
+
+  async adminRestoreEmailTemplate(
+    key: EmailTemplateKey,
+  ): Promise<{ template: EmailTemplateDto; message: string }> {
+    return request<{ template: EmailTemplateDto; message: string }>(
+      `/api/admin/platform/email-templates/${encodeURIComponent(key)}/restore`,
+      {
+        method: 'POST',
+      },
+    );
+  },
+
+  async adminSendTestEmailTemplate(
+    key: EmailTemplateKey,
+    input?: TestEmailTemplateInput,
+  ): Promise<{
+    ok: boolean;
+    to: string;
+    key: EmailTemplateKey;
+    source: 'database' | 'env';
+    message: string;
+  }> {
+    return request<{
+      ok: boolean;
+      to: string;
+      key: EmailTemplateKey;
+      source: 'database' | 'env';
+      message: string;
+    }>(`/api/admin/platform/email-templates/${encodeURIComponent(key)}/test`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  },
+
   // --- Panel Administrativo: Planes, Formas de Pago y Suscripciones ---
   async adminGetPlans(): Promise<AdminSubscriptionPlanRow[]> {
     const res = await request<{ plans: AdminSubscriptionPlanRow[] }>('/api/admin/plans');
@@ -562,22 +658,25 @@ export const api = {
   async adminApproveSubscription(subscriptionId: string): Promise<{
     subscription: UserSubscriptionDto;
     alreadyActive?: boolean;
-    emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
   }> {
     return request<{
       subscription: UserSubscriptionDto;
       alreadyActive?: boolean;
-      emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
     }>(`/api/admin/subscriptions/${subscriptionId}/approve`, { method: 'POST' });
   },
 
   async adminRejectSubscription(
     subscriptionId: string,
     reason: string,
-  ): Promise<{ subscription: UserSubscriptionDto; emailDelivery: { deliveredVia: 'smtp' | 'console' } }> {
+  ): Promise<{
+    subscription: UserSubscriptionDto;
+    emailDelivery: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+  }> {
     return request<{
       subscription: UserSubscriptionDto;
-      emailDelivery: { deliveredVia: 'smtp' | 'console' };
+      emailDelivery: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
     }>(`/api/admin/subscriptions/${subscriptionId}/reject`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
@@ -594,11 +693,11 @@ export const api = {
 
   async adminAssignSubscription(input: AdminAssignSubscriptionInput): Promise<{
     subscription: UserSubscriptionDto;
-    emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
   }> {
     return request<{
       subscription: UserSubscriptionDto;
-      emailDelivery?: { deliveredVia: 'smtp' | 'console' };
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
     }>('/api/admin/subscriptions/assign', {
       method: 'POST',
       body: JSON.stringify(input),

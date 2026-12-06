@@ -1,4 +1,5 @@
 import { useEffect, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Info, Loader2, ShieldAlert, X } from 'lucide-react';
 
 export type ConfirmModalVariant = 'danger' | 'warning' | 'info';
@@ -85,11 +86,12 @@ export function ConfirmModal({
 
   const handleSubmit = (e: FormEvent): void => {
     e.preventDefault();
+    e.stopPropagation();
     if (isLoading || confirmDisabled) return;
     void onConfirm();
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       role="dialog"
@@ -153,6 +155,7 @@ export function ConfirmModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

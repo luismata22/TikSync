@@ -9,6 +9,7 @@ import {
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { subscriptionService } from '../services/subscriptionService.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 const GAME_SELECT = {
@@ -76,6 +77,18 @@ feedbackRouter.post(
 
     if (!game || (!game.isActive && authUser.role !== 'ADMIN')) {
       throw new AppError(404, 'El juego seleccionado no existe o no está disponible.', 'GAME_NOT_FOUND');
+    }
+
+    // Solo usuarios con suscripción ACTIVE vigente que incluya este juego (o ADMIN) pueden enviar reportes
+    if (authUser.role !== 'ADMIN') {
+      const hasAccess = await subscriptionService.userHasGameAccess(authUser, game.id);
+      if (!hasAccess) {
+        throw new AppError(
+          403,
+          'Necesitas una suscripción activa que incluya este juego para enviar reportes o sugerencias.',
+          'SUBSCRIPTION_GAME_ACCESS_REQUIRED',
+        );
+      }
     }
 
     const feedback = await prisma.gameFeedback.create({

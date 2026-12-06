@@ -124,6 +124,7 @@ function serializeAdminConfig(record: PlatformSetting): PlatformAdminConfig {
     hasSmtpPass: Boolean(record.smtpPass && record.smtpPass.trim().length > 0),
     smtpFrom: record.smtpFrom ?? null,
     adminNotificationEmail: record.adminNotificationEmail ?? null,
+    trialWarningDaysBefore: record.trialWarningDaysBefore ?? 2,
     googleClientId: record.googleClientId ?? null,
     hasGoogleClientSecret: Boolean(
       record.googleClientSecret && record.googleClientSecret.trim().length > 0,
@@ -216,6 +217,9 @@ class PlatformService {
         ...(input.adminNotificationEmail !== undefined
           ? { adminNotificationEmail: input.adminNotificationEmail }
           : {}),
+        ...(input.trialWarningDaysBefore !== undefined
+          ? { trialWarningDaysBefore: input.trialWarningDaysBefore }
+          : {}),
 
         // OAuth 2.0 (Google y Discord)
         ...(input.googleClientId !== undefined ? { googleClientId: input.googleClientId } : {}),
@@ -284,6 +288,18 @@ class PlatformService {
       isConfigured,
       source,
     };
+  }
+
+  /**
+   * Devuelve los días de anticipación configurados para el aviso de vencimiento de prueba gratuita.
+   */
+  public async getTrialWarningDaysBefore(): Promise<number> {
+    const record = await this.ensureSettingRecord();
+    const days = record.trialWarningDaysBefore;
+    if (!Number.isInteger(days) || days < 1) {
+      return 2;
+    }
+    return days;
   }
 
   /**

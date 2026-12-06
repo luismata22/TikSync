@@ -1,6 +1,7 @@
 export * from './enums.js';
 export * from './json.js';
 export * from './platform.js';
+export * from './emailTemplates.js';
 export * from './entities.js';
 export * from './subscriptions.js';
 export * from './feedback.js';

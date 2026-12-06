@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2, Lock, LogIn, Mail, MailCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, Lock, LogIn, Mail, MailCheck } from 'lucide-react';
 import { AuthBackground } from '../components/AuthBackground';
+import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { Logo } from '../components/Logo';
 import { OAuthButtons } from '../components/OAuthButtons';
 import { ApiError } from '../lib/api';
@@ -17,8 +18,10 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
 
   // Procesar retorno de OAuth 2.0 (Google / Discord) si viene en la URL
   useEffect(() => {
@@ -52,6 +55,7 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
     setUnverifiedEmail(null);
     setIsSubmitting(true);
 
@@ -90,6 +94,13 @@ export function LoginPage() {
               Accede con tu cuenta de Streamer o Administrador
             </p>
           </div>
+
+          {successMessage && (
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-3.5 py-2.5 text-xs text-emerald-200">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <p>{successMessage}</p>
+            </div>
+          )}
 
           {error && (
             <div className="space-y-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-200">
@@ -157,6 +168,18 @@ export function LoginPage() {
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                 />
               </div>
+              <div className="flex justify-end pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setShowForgotModal(true);
+                  }}
+                  className="text-xs font-medium text-cyan-300 transition hover:text-cyan-200 hover:underline"
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
             </div>
 
             <button
@@ -184,6 +207,20 @@ export function LoginPage() {
           </p>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        open={showForgotModal}
+        initialEmail={email}
+        onClose={() => setShowForgotModal(false)}
+        onSuccess={(recoveredEmail, message) => {
+          setShowForgotModal(false);
+          setEmail(recoveredEmail);
+          setPassword('');
+          setError(null);
+          setSuccessMessage(message);
+          pushToast('success', message);
+        }}
+      />
     </AuthBackground>
   );
 }

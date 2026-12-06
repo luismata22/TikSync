@@ -13,6 +13,7 @@ import {
   type MenuKey,
   type StreakMode,
 } from '@tiksync/shared';
+import { DEFAULT_EMAIL_TEMPLATES } from '../src/services/email/defaultTemplates.js';
 
 const DEFAULT_TERMS_AND_CONDITIONS = `# Términos y Condiciones de Uso de TikSync
 
@@ -312,6 +313,34 @@ async function main(): Promise<void> {
     },
   });
   console.log('Configuración global de plataforma (Términos y Redes Sociales) asegurada.');
+
+  // 0.1 Precargar las 7 plantillas de correo editables (upsert preservando ediciones del Admin)
+  for (const tpl of DEFAULT_EMAIL_TEMPLATES) {
+    await prisma.emailTemplate.upsert({
+      where: { key: tpl.key },
+      update: {
+        name: tpl.name,
+        description: tpl.description,
+        defaultSubject: tpl.defaultSubject,
+        defaultBodyHtml: tpl.defaultBodyHtml,
+        availableVariables: JSON.stringify(tpl.availableVariables),
+      },
+      create: {
+        key: tpl.key,
+        name: tpl.name,
+        description: tpl.description,
+        isActive: true,
+        subject: tpl.defaultSubject,
+        bodyHtml: tpl.defaultBodyHtml,
+        defaultSubject: tpl.defaultSubject,
+        defaultBodyHtml: tpl.defaultBodyHtml,
+        availableVariables: JSON.stringify(tpl.availableVariables),
+      },
+    });
+  }
+  console.log(
+    `Plantillas de correo editables precargadas: ${DEFAULT_EMAIL_TEMPLATES.length} plantillas.`,
+  );
 
   const defaultMenusJson = JSON.stringify(DEFAULT_ALLOWED_MENUS);
   const now = new Date();
