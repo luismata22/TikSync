@@ -5,6 +5,7 @@ import {
   Crown,
   LogOut,
   Mail,
+  Megaphone,
   Menu,
   Radio,
   ShieldCheck,
@@ -22,6 +23,7 @@ export interface ShellNavItem {
   label: string;
   description: string;
   icon: LucideIcon;
+  badgeCount?: number;
 }
 
 interface AppShellProps {
@@ -78,6 +80,10 @@ export function AppShell({
   const sessionState = useTikSyncStore((s) => s.sessionState);
   const platformConfig = useTikSyncStore((s) => s.platformConfig);
   const loadPlatformConfig = useTikSyncStore((s) => s.loadPlatformConfig);
+  const hasRecentAnnouncements = useTikSyncStore((s) => s.hasRecentAnnouncements);
+  const recentAnnouncementsCount = useTikSyncStore((s) => s.recentAnnouncementsCount);
+  const hasLoadedAnnouncementsMeta = useTikSyncStore((s) => s.hasLoadedAnnouncementsMeta);
+  const loadAnnouncementsMeta = useTikSyncStore((s) => s.loadAnnouncementsMeta);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -88,6 +94,12 @@ export function AppShell({
       void loadPlatformConfig();
     }
   }, [platformConfig, loadPlatformConfig]);
+
+  useEffect(() => {
+    if (user && !hasLoadedAnnouncementsMeta) {
+      void loadAnnouncementsMeta();
+    }
+  }, [user, hasLoadedAnnouncementsMeta, loadAnnouncementsMeta]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -113,6 +125,7 @@ export function AppShell({
   }, [userMenuOpen]);
 
   const isInAdminRoute = location.pathname.startsWith('/admin');
+  const isInAnnouncementsRoute = location.pathname.startsWith('/novedades');
 
   const handleLogout = (): void => {
     setUserMenuOpen(false);
@@ -165,10 +178,15 @@ export function AppShell({
               <Icon
                 className={`h-4 w-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-zinc-500'}`}
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium leading-tight">{item.label}</div>
                 <div className="truncate text-[11px] text-zinc-500">{item.description}</div>
               </div>
+              {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                <span className="inline-flex min-w-[22px] shrink-0 items-center justify-center rounded-full border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-200">
+                  {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -270,6 +288,39 @@ export function AppShell({
                   )}
                 </button>
               )}
+
+              {/* Botón de Novedades / Changelog accesible para todos los usuarios */}
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/novedades', {
+                    state: { from: isInAdminRoute ? 'admin' : 'dashboard' },
+                  })
+                }
+                title={
+                  hasRecentAnnouncements
+                    ? `Novedades (${recentAnnouncementsCount} publicadas en los últimos 7 días)`
+                    : 'Ver Novedades y Actualizaciones de TikSync'
+                }
+                className={`relative inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${
+                  isInAnnouncementsRoute
+                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-md shadow-cyan-950/30'
+                    : 'border-zinc-800/90 bg-zinc-900/75 text-zinc-300 hover:border-fuchsia-500/40 hover:bg-zinc-900 hover:text-white'
+                }`}
+              >
+                <span className="relative flex items-center justify-center">
+                  <Megaphone
+                    className={`h-4 w-4 ${isInAnnouncementsRoute ? 'text-cyan-300' : 'text-fuchsia-400'}`}
+                  />
+                  {hasRecentAnnouncements && (
+                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cyan-400 ring-2 ring-zinc-950" />
+                    </span>
+                  )}
+                </span>
+                <span className="hidden sm:inline">Novedades</span>
+              </button>
 
               <div ref={userMenuRef} className="relative">
                 <button

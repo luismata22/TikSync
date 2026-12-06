@@ -46,6 +46,11 @@ interface TikSyncStoreState {
   // Configuración pública de plataforma (Términos y Redes Sociales)
   platformConfig: PlatformPublicConfig | null;
 
+  // Indicador de novedades recientes (últimos 7 días)
+  hasRecentAnnouncements: boolean;
+  recentAnnouncementsCount: number;
+  hasLoadedAnnouncementsMeta: boolean;
+
   // Notificaciones
   toasts: ToastItem[];
 
@@ -56,6 +61,7 @@ interface TikSyncStoreState {
 
   // Acciones de plataforma
   loadPlatformConfig: () => Promise<void>;
+  loadAnnouncementsMeta: () => Promise<void>;
 
   // Acciones de autenticación
   bootstrapAuth: () => Promise<void>;
@@ -104,6 +110,9 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   sessionState: DEFAULT_SESSION_STATE,
   feed: [],
   platformConfig: null,
+  hasRecentAnnouncements: false,
+  recentAnnouncementsCount: 0,
+  hasLoadedAnnouncementsMeta: false,
   toasts: [],
 
   loadPlatformConfig: async () => {
@@ -112,6 +121,20 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       set({ platformConfig: config });
     } catch {
       // Silencioso para no interrumpir la navegación si falla el endpoint público
+    }
+  },
+
+  loadAnnouncementsMeta: async () => {
+    if (!get().token) return;
+    try {
+      const data = await api.getAnnouncements();
+      set({
+        hasRecentAnnouncements: data.hasRecent,
+        recentAnnouncementsCount: data.recentCount,
+        hasLoadedAnnouncementsMeta: true,
+      });
+    } catch {
+      // Silencioso para no interrumpir la navegación
     }
   },
 
@@ -234,6 +257,9 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       gifts: [],
       sessionState: DEFAULT_SESSION_STATE,
       feed: [],
+      hasRecentAnnouncements: false,
+      recentAnnouncementsCount: 0,
+      hasLoadedAnnouncementsMeta: false,
     });
     if (!silent) {
       get().pushToast('info', 'Sesión cerrada correctamente.');

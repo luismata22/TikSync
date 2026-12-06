@@ -168,3 +168,31 @@ export type UserSubscriptionStatus = z.infer<typeof UserSubscriptionStatusSchema
  */
 export const PayPalModeSchema = z.enum(['SANDBOX', 'LIVE']);
 export type PayPalMode = z.infer<typeof PayPalModeSchema>;
+
+/**
+ * Tipo de reporte de feedback enviado por un usuario para un juego.
+ */
+export const GameFeedbackTypeSchema = z.enum(['BUG', 'IMPROVEMENT']);
+export type GameFeedbackType = z.infer<typeof GameFeedbackTypeSchema>;
+
+/**
+ * Estado del ciclo de vida de un reporte de error o sugerencia de mejora.
+ */
+export const GameFeedbackStatusSchema = z.enum([
+  'OPEN',
+  'IN_REVIEW',
+  'RESOLVED',
+  'DISMISSED',
+]);
+export type GameFeedbackStatus = z.infer<typeof GameFeedbackStatusSchema>;
+
+/**
+ * Categoría visual de una novedad o actualización en el tablón de anuncios.
+ */
+export const AnnouncementCategorySchema = z.enum([
+  'NEW_GAME',
+  'GAME_UPDATE',
+  'PLATFORM',
+  'EVENT',
+]);
+export type AnnouncementCategory = z.infer<typeof AnnouncementCategorySchema>;

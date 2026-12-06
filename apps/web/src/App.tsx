@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ToastContainer } from './components/ToastContainer';
 import { AdminPage } from './pages/AdminPage';
+import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StreamerDashboardPage } from './pages/StreamerDashboardPage';
@@ -104,6 +105,14 @@ export function App() {
           element={
             <RequireAuth>
               <StreamerDashboardPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/novedades"
+          element={
+            <RequireAuth>
+              <AnnouncementsPage />
             </RequireAuth>
           }
         />

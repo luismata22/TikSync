@@ -3,6 +3,8 @@ import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { adminGamesRouter } from './adminGames.routes.js';
 import { adminPlatformRouter } from './adminPlatform.routes.js';
 import { adminUsersRouter } from './adminUsers.routes.js';
+import { adminAnnouncementsRouter } from './announcements.routes.js';
+import { adminFeedbackRouter } from './feedback.routes.js';
 import {
   adminPaymentMethodsRouter,
   adminPlansRouter,
@@ -20,3 +22,5 @@ adminRouter.use('/platform', adminPlatformRouter);
 adminRouter.use('/plans', adminPlansRouter);
 adminRouter.use('/payment-methods', adminPaymentMethodsRouter);
 adminRouter.use('/subscriptions', adminUserSubscriptionsRouter);
+adminRouter.use('/feedback', adminFeedbackRouter);
+adminRouter.use('/announcements', adminAnnouncementsRouter);

@@ -27,10 +27,10 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
 - Los juegos de Roblox importan `sdks/roblox-luau/` mediante rutas relativas en su `default.project.json` (ej. `../../../sdks/roblox-luau/TikTokBridge.luau`) sin modificar el SDK compartido.
 
 ### Stack definido
-- **Backend (`apps/server`)**: Node.js (v20+), TypeScript estricto, Express (rutas modulares por dominio: `auth.routes.ts`, `oauth.routes.ts`, `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`, `adminPlatform.routes.ts`, `platform.routes.ts`, `tiktok.routes.ts`, `subscriptions.routes.ts`, `webhooks.routes.ts`), middleware reutilizable `requireGameAccess` (`middlewares/gameAccess.middleware.ts`), servicio desacoplado de pasarelas `PaymentGatewayService` (`services/payment/`), Socket.IO (salas aisladas por `userId` con autenticación JWT), `bcryptjs`, `jsonwebtoken`, `nodemailer` (SMTP con respaldo de consola en desarrollo), `tiktok-live-connector`, Prisma ORM + SQLite con `PRAGMA journal_mode = WAL;` (listo para migrar a PostgreSQL cambiando solo `provider` y `DATABASE_URL`).
+- **Backend (`apps/server`)**: Node.js (v20+), TypeScript estricto, Express (rutas modulares por dominio: `auth.routes.ts`, `oauth.routes.ts`, `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`, `adminPlatform.routes.ts`, `platform.routes.ts`, `tiktok.routes.ts`, `subscriptions.routes.ts`, `webhooks.routes.ts`, `feedback.routes.ts`, `announcements.routes.ts`), middleware reutilizable `requireGameAccess` (`middlewares/gameAccess.middleware.ts`), servicio desacoplado de pasarelas `PaymentGatewayService` (`services/payment/`), Socket.IO (salas aisladas por `userId` con autenticación JWT), `bcryptjs`, `jsonwebtoken`, `nodemailer` (SMTP con respaldo de consola en desarrollo), `tiktok-live-connector`, Prisma ORM + SQLite con `PRAGMA journal_mode = WAL;` (listo para migrar a PostgreSQL cambiando solo `provider` y `DATABASE_URL`).
 - **Frontend (`apps/web`)**: React + Vite + TypeScript, React Router DOM, Tailwind CSS, Lucide Icons, Socket.IO Client, Zustand. Interfaz en modo oscuro con identidad neon/cibernética oficial (`Logo.tsx`), Sidebar lateral fijo y Topbar fija.
 - **Roblox (`sdks/roblox-luau` y `games/roblox/*`)**: Luau modular compatible con Rojo (`default.project.json`).
-- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `platform.ts`, `entities.ts`, `subscriptions.ts`, `events.ts`, `gifts.ts`).
+- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `platform.ts`, `entities.ts`, `subscriptions.ts`, `feedback.ts`, `announcements.ts`, `events.ts`, `gifts.ts`).
 
 ## 3. Modelo de Datos Prisma (Multi-Streamer + Plataforma + Permisos + WAL)
 Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode = WAL;` y `PRAGMA busy_timeout = 5000;` para evitar bloqueos `SQLITE_BUSY` con múltiples streamers concurrentes.
@@ -96,6 +96,19 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
     - Campos de pasarelas automáticas: `externalTransactionId`, `externalSubscriptionId`, `gatewayMetadataJson` (incluye desglose de prorrateo y respuestas de pasarela).
     - `amountPaid` (Float final con descuento y prorrateo), `bonusDaysGranted` (Int días promocionales otorgados), `startsAt`, `expiresAt`, `createdAt`.
 
+12. **`GameFeedback`** (Reportes de Mejoras y Errores por Juego):
+    - `id` (UUID), `userId` (FK hacia `User`), `gameId` (FK hacia `Game`).
+    - `type` (`BUG` | `IMPROVEMENT`), `title` (String), `description` (Text).
+    - `status` (`OPEN` | `IN_REVIEW` | `RESOLVED` | `DISMISSED`, por defecto `OPEN`).
+    - `adminNotes` (Text nullable — respuesta o nota del administrador visible para el usuario).
+    - `createdAt`, `updatedAt`.
+
+13. **`PlatformAnnouncement`** (Tablón de Novedades y Actualizaciones):
+    - `id` (UUID), `title` (String), `content` (Text — notas de versión o descripción de la novedad).
+    - `category` (`NEW_GAME` | `GAME_UPDATE` | `PLATFORM` | `EVENT`, por defecto `PLATFORM`).
+    - `gameId` (FK nullable hacia `Game`), `version` (String nullable, ej. `v1.2.0`).
+    - `isPublished` (Boolean, por defecto `true`), `createdAt`, `updatedAt`.
+
 ## 4. Flujo de Comunicación y Reglas Técnicas Críticas
 
 ### A. Autenticación, OAuth 2.0, Verificación de Correo y Plataforma (`apps/server`)
@@ -145,7 +158,15 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - **Idempotencia Anti-Duplicados**: Tanto los webhooks como los endpoints de captura/verificación y la transición atómica `PENDING -> ACTIVE` en `activateSubscription` verifican si la suscripción ya está `ACTIVE`: en ese caso responden `200 OK` inmediatamente sin modificar fechas ni reenviar la factura por correo.
   - **Métodos `MANUAL`**: Mantienen el flujo de referencia manual + estado `PENDING` + notificación al `adminNotificationEmail` para aprobación administrativa.
 
-### C. Puente Multi-Streamer Backend ↔ Roblox (`HttpService` 500 req/min)
+### C. Feedback por Juego y Tablón de Novedades (`apps/server`)
+- **Feedback de Juegos (`src/routes/feedback.routes.ts`)**:
+  - Streamer/Usuario (`/api/feedback`, `requireAuth`): `POST /` (crea reporte `BUG` o `IMPROVEMENT` vinculado al juego) y `GET /me` (historial de reportes del usuario autenticado, opcionalmente filtrado por `?gameId=...`).
+  - Admin (`/api/admin/feedback`, `requireAuth` + `requireAdmin`): `GET /open-count` (contador ligero de reportes `OPEN` para el badge del menú lateral), `GET /` (listado con filtros `gameId`, `type`, `status`, `q` y contadores por estado), `PATCH /:id` (actualiza `status` y `adminNotes`) y `DELETE /:id`.
+- **Novedades / Changelog (`src/routes/announcements.routes.ts`)**:
+  - Usuarios (`/api/announcements`, `requireAuth` — accesible por defecto para todos los usuarios sin restricción de `allowedMenus`): `GET /` (publicaciones con `isPublished: true` ordenadas de más reciente a más antigua, con filtros `category`/`gameId`, más `recentCount` y `hasRecent` para los últimos 7 días).
+  - Admin (`/api/admin/announcements`, `requireAuth` + `requireAdmin`): `GET /` (todas las publicaciones con filtros `category`, `isPublished`, `gameId`), `POST /`, `PATCH /:id` (editar o publicar/ocultar) y `DELETE /:id`.
+
+### D. Puente Multi-Streamer Backend ↔ Roblox (`HttpService` 500 req/min)
 - Cada evento en cola incluye `targetRobloxUsername` (el usuario de Roblox del streamer dueño de la regla).
 - **Polling por Lote (`GET /api/roblox/poll?players=user1,user2,...`)**: Autenticado con `x-game-api-key`, recibe todos los jugadores conectados en el servidor de Roblox en una sola petición y retorna en un único lote todos los eventos pendientes dirigidos a esos jugadores (marcándolos como `SENT`).
 - **Sincronización de Configuración (`GET /api/roblox/config?players=user1,user2,...`)**: Devuelve a Roblox los títulos personalizados (`sabotageColumnTitle`, `helpColumnTitle`) y las reglas/regalos activos de cada streamer conectado.
@@ -158,18 +179,21 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - Registro sin campos de TikTok/Roblox, con validación de alias único en vivo, casilla obligatoria con modal dinámico de Términos y Condiciones (`TermsModal.tsx`) y pantalla de confirmación de correo por código de 6 dígitos (`VerifyEmailPage.tsx`).
 - **Layout Fijo (`AppShell.tsx`) y Modales Propios (`ConfirmModal.tsx`)**:
   - **Sidebar Lateral Fijo (`fixed`)**: Bloque superior del Logo (`h-20` exactamente alineado con la Topbar), navegación dinámica filtrada por permisos en medio y sección de **Redes Sociales Oficiales de TikSync** (`SocialLinksBar.tsx`) abajo.
-  - **Topbar Fija (`sticky`, `h-20`)**: Tarjeta interactiva del usuario en la esquina superior derecha que despliega un **Popup / Dropdown moderno** con los datos del usuario (nombre, `@username`, correo, rol, plan), el estado en vivo (**Tiempo real** y **TikTok Live**) y el botón **Cerrar Sesión**.
+  - **Topbar Fija (`sticky`, `h-20`)**: Botón **"Novedades"** accesible para todos los usuarios (con punto indicador animado si hay novedades publicadas en los últimos 7 días que navega a `/novedades`) junto a la tarjeta interactiva del usuario en la esquina superior derecha, que despliega un **Popup / Dropdown moderno** con los datos del usuario (nombre, `@username`, correo, rol, plan), el estado en vivo (**Tiempo real** y **TikTok Live**) y el botón **Cerrar Sesión**.
   - **Modales de Confirmación (`ConfirmModal.tsx`)**: Reemplazan por completo `window.confirm` / `alert` en toda la aplicación con estética oscura/neon.
+- **`/novedades` (Todos los usuarios autenticados — `AnnouncementsPage.tsx`)**: Timeline limpio y moderno de novedades publicadas (`isPublished: true`) ordenadas de la más reciente a la más antigua, con filtros por categoría (`Nuevo Juego`, `Actualización de Juego`, `Plataforma`, `Evento`), badge `NUEVO` (< 7 días), versión, juego asociado y fecha.
 - **`/admin` (Solo `ADMIN`)**:
   - **Usuarios y Permisos**: CRUD completo (sin selector manual de suscripción en el modal de usuario) + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + control de Plan Único (botón **"Quitar / Cancelar Plan"** con `ConfirmModal` cuando tiene plan activo; botón **"Asignar Plan"** solo cuando no tiene plan activo).
   - **Juegos y Acciones**: Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), acciones, `apiKey` y snippet `Config.luau`.
   - **Planes de Suscripción** (`AdminPlansPage.tsx`): CRUD completo con precio base, descuento `%`, días gratis promocionales (`NONE` / `FIRST_PURCHASE` / `DATE_RANGE` / `ALWAYS`), **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)**, checkboxes de juegos desbloqueados y `externalPayPalPlanId`.
   - **Formas de Pago** (`AdminPaymentMethodsPage.tsx`): CRUD de métodos (`MANUAL`, `BINANCE_PAY`, `PAYPAL`) con datos/instrucciones detalladas.
   - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** (envía factura) / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo), **"Quitar / Cancelar Plan"** en activas y asignación manual bloqueada si ya hay plan activo.
+  - **Mejoras y Errores** (`AdminFeedbackPage.tsx`): Opción del menú lateral con **badge numérico en tiempo real** de reportes `OPEN`; tarjetas resumen, filtros por Juego, Tipo, Estado y búsqueda, gestión de estado y respuesta/nota administrativa (`adminNotes`).
+  - **Novedades** (`AdminAnnouncementsPage.tsx`): CRUD completo para crear, editar, publicar/ocultar (`isPublished`) o eliminar novedades con categoría, versión y juego opcional asociado.
   - **Configuración de Plataforma** (`AdminPlatformPanel.tsx`): Organizada en 5 tarjetas independientes: (1) Correo Electrónico SMTP y Notificaciones + botón *"Probar envío de correo"*, (2) Autenticación Social Google & Discord OAuth, (3) Pasarelas de Pago PayPal y Binance Pay, (4) Editor Markdown con vista previa de Términos y Condiciones, y (5) Redes Sociales Oficiales.
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus` (sin duplicar menús; `games` y `subscriptions` habilitados por defecto para `STREAMER`):
   - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real y Simulador (restringido a juegos desbloqueados).
-  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
+  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl` (fallback a ícono neon), badge `BETA`, etiqueta de planes incluidos, botón **"Reportar / Sugerir"** (abre `GameFeedbackModal.tsx` con envío de Error/Mejora e historial *"Mis reportes enviados"* con estado y respuesta administrativa) y botones **"Usar en Vivo" / "Reglas"** si tiene acceso o **"Suscribirme"** (redirige a la pestaña `subscriptions` para revisar y elegir un plan sin abrir el modal de pago automáticamente) si está bloqueado.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando con botón **"+ Nueva Regla"** directamente debajo de cada título, catálogo visual y editor de parámetros.
   - **`profile` (Mi Perfil)**: Alias único, campo `"Usuario de TikTok Live"` con el botón **"Sincronizar regalos de mi cuenta TikTok"** justo al lado, `robloxUsername` con verificación y avatar oficial, y país.
   - **`subscriptions` (Suscripción)**: Estado actual (plan activo o `PRUEBA GRATUITA`, vencimiento, días gratis recibidos, juegos desbloqueados), opción **"Iniciar Prueba Gratuita de X días"** con `ConfirmModal`, upgrades con **desglose transparente de Prorrateo**, aviso bloqueante en pagos `PENDING`, checkout directo con **PayPal** (redirección + captura automática al volver), **Binance Pay** (modal QR + enlace + verificación) y **Manual** (referencia).

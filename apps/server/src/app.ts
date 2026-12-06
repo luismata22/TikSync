@@ -3,7 +3,9 @@ import express, { type Express } from 'express';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
 import { adminRouter } from './routes/admin.routes.js';
+import { announcementsRouter } from './routes/announcements.routes.js';
 import { authRouter } from './routes/auth.routes.js';
+import { feedbackRouter } from './routes/feedback.routes.js';
 import { gamesRouter } from './routes/games.js';
 import { giftsRouter } from './routes/gifts.js';
 import { liveRouter } from './routes/live.js';
@@ -67,6 +69,8 @@ export function createApp(): Express {
   app.use('/api/live', liveRouter);
   app.use('/api/simulate', simulateRouter);
   app.use('/api/subscriptions', subscriptionsRouter);
+  app.use('/api/feedback', feedbackRouter);
+  app.use('/api/announcements', announcementsRouter);
 
   // Webhooks automáticos de pasarelas de pago (Binance Pay / PayPal)
   app.use('/api/webhooks', webhooksRouter);

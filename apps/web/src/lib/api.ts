@@ -1,11 +1,15 @@
 import type {
   AdminAssignSubscriptionInput,
   AdminCreateUserInput,
+  AdminFeedbackCounts,
   AdminUpdateUserInput,
+  AnnouncementCategory,
   AuthResponse,
   CapturePayPalOrderInput,
+  CreateAnnouncementInput,
   CreateEventMappingInput,
   CreateGameActionInput,
+  CreateGameFeedbackInput,
   CreateGameInput,
   CreateGiftCatalogItemInput,
   CreatePaymentMethodInput,
@@ -16,6 +20,9 @@ import type {
   Game,
   GameAction,
   GameExportPayload,
+  GameFeedbackDto,
+  GameFeedbackStatus,
+  GameFeedbackType,
   GamePlanBadge,
   GiftCatalogItem,
   InteractionState,
@@ -25,7 +32,9 @@ import type {
   OAuthProvidersStatus,
   PaymentMethodDto,
   PlatformAdminConfig,
+  PlatformAnnouncementDto,
   PlatformPublicConfig,
+  PublicAnnouncementsResponse,
   PublicGame,
   PublicUser,
   RegisterInput,
@@ -41,6 +50,8 @@ import type {
   SyncGiftsResponse,
   TestPlatformEmailInput,
   TikTokConnectionStatus,
+  UpdateAdminGameFeedbackInput,
+  UpdateAnnouncementInput,
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
@@ -815,5 +826,139 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  // --- Feedback por Juego (Streamer / Usuario) ---
+  async createGameFeedback(input: CreateGameFeedbackInput): Promise<GameFeedbackDto> {
+    const res = await request<{ feedback: GameFeedbackDto }>('/api/feedback', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.feedback;
+  },
+
+  async getMyGameFeedback(gameId?: string): Promise<GameFeedbackDto[]> {
+    const qs = gameId ? `?gameId=${encodeURIComponent(gameId)}` : '';
+    const res = await request<{ feedbacks: GameFeedbackDto[] }>(`/api/feedback/me${qs}`);
+    return res.feedbacks;
+  },
+
+  // --- Feedback por Juego (Panel Administrativo) ---
+  async adminGetOpenFeedbackCount(): Promise<number> {
+    const res = await request<{ openCount: number }>('/api/admin/feedback/open-count');
+    return res.openCount;
+  },
+
+  async adminGetFeedback(filters?: {
+    gameId?: string;
+    type?: GameFeedbackType | '';
+    status?: GameFeedbackStatus | '';
+    q?: string;
+  }): Promise<{
+    feedbacks: GameFeedbackDto[];
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    const params = new URLSearchParams();
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    if (filters?.type) params.set('type', filters.type);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.q?.trim()) params.set('q', filters.q.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return request<{
+      feedbacks: GameFeedbackDto[];
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback${qs}`);
+  },
+
+  async adminUpdateFeedback(
+    feedbackId: string,
+    input: UpdateAdminGameFeedbackInput,
+  ): Promise<{
+    feedback: GameFeedbackDto;
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    return request<{
+      feedback: GameFeedbackDto;
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback/${feedbackId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async adminDeleteFeedback(feedbackId: string): Promise<{
+    deleted: boolean;
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    return request<{
+      deleted: boolean;
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback/${feedbackId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // --- Novedades / Changelog (Todos los Usuarios) ---
+  async getAnnouncements(filters?: {
+    category?: AnnouncementCategory | '';
+    gameId?: string;
+  }): Promise<PublicAnnouncementsResponse> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return request<PublicAnnouncementsResponse>(`/api/announcements${qs}`);
+  },
+
+  // --- Novedades / Changelog (Panel Administrativo) ---
+  async adminGetAnnouncements(filters?: {
+    category?: AnnouncementCategory | '';
+    gameId?: string;
+    isPublished?: 'true' | 'false' | '';
+  }): Promise<PlatformAnnouncementDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    if (filters?.isPublished) params.set('isPublished', filters.isPublished);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await request<{ announcements: PlatformAnnouncementDto[] }>(
+      `/api/admin/announcements${qs}`,
+    );
+    return res.announcements;
+  },
+
+  async adminCreateAnnouncement(input: CreateAnnouncementInput): Promise<PlatformAnnouncementDto> {
+    const res = await request<{ announcement: PlatformAnnouncementDto }>(
+      '/api/admin/announcements',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.announcement;
+  },
+
+  async adminUpdateAnnouncement(
+    announcementId: string,
+    input: UpdateAnnouncementInput,
+  ): Promise<PlatformAnnouncementDto> {
+    const res = await request<{ announcement: PlatformAnnouncementDto }>(
+      `/api/admin/announcements/${announcementId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.announcement;
+  },
+
+  async adminDeleteAnnouncement(announcementId: string): Promise<void> {
+    await request<void>(`/api/admin/announcements/${announcementId}`, { method: 'DELETE' });
   },
 };

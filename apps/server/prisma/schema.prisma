@@ -76,6 +76,25 @@ enum UserSubscriptionStatus {
   REJECTED
 }
 
+enum GameFeedbackType {
+  BUG
+  IMPROVEMENT
+}
+
+enum GameFeedbackStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum AnnouncementCategory {
+  NEW_GAME
+  GAME_UPDATE
+  PLATFORM
+  EVENT
+}
+
 // ============================================================================
 // Modelos de Datos
 // ============================================================================
@@ -109,6 +128,7 @@ model User {
   mappings      EventMapping[]
   eventLogs     EventLog[]
   subscriptions UserSubscription[]
+  feedbacks     GameFeedback[]
 
   @@unique([oauthProvider, oauthId])
   @@index([role, isActive])
@@ -163,7 +183,9 @@ model Game {
   streamerConfigs   StreamerGameConfig[]
   mappings          EventMapping[]
   eventLogs         EventLog[]
-  subscriptionPlans SubscriptionPlan[]   @relation("SubscriptionPlanGames")
+  subscriptionPlans SubscriptionPlan[]     @relation("SubscriptionPlanGames")
+  feedbacks         GameFeedback[]
+  announcements     PlatformAnnouncement[]
 }
 
 /// Catálogo de acciones disponibles por cada juego (gestionado por ADMIN).
@@ -342,4 +364,43 @@ model UserSubscription {
   @@index([status, createdAt])
   @@index([externalTransactionId])
   @@index([externalSubscriptionId])
+}
+
+/// Reportes de errores (BUG) y sugerencias de mejora (IMPROVEMENT) enviados por usuarios para cada juego.
+model GameFeedback {
+  id          String             @id @default(uuid())
+  userId      String
+  gameId      String
+  type        GameFeedbackType
+  title       String
+  description String
+  status      GameFeedbackStatus @default(OPEN)
+  adminNotes  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, status])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Tablón de novedades, actualizaciones y notas de versión de la plataforma y sus juegos.
+model PlatformAnnouncement {
+  id          String               @id @default(uuid())
+  title       String
+  content     String
+  category    AnnouncementCategory @default(PLATFORM)
+  gameId      String?
+  version     String?
+  isPublished Boolean              @default(true)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  game Game? @relation(fields: [gameId], references: [id], onDelete: SetNull)
+
+  @@index([isPublished, createdAt])
+  @@index([gameId])
 }
