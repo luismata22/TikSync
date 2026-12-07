@@ -3,32 +3,33 @@
 	ActionHandlers.luau — Catálogo Completo de las 12 Acciones de "Obby Caótico TikTok"
 	====================================================================================
 	Cada acción se aplica EXCLUSIVAMENTE al `targetPlayer` resuelto desde `targetRobloxUsername`,
-	permitiendo múltiples streamers simultáneos en el mismo servidor sin interferirse.
+	disparando la coreografía sincronizada en 2 fases en `EffectsManager.luau`.
 
 	6 SABOTAJES:
-	  1. SPAWN_TNT           — Sellos/dinamita explosiva con cuenta regresiva y knockback
-	  2. METEOR_SHOWER       — Lluvia de meteoritos estilo Madara
-	  3. LOW_GRAVITY         — Altera gravedad individual (también soporta HIGH_GRAVITY)
-	  4. GIANT_OR_TINY       — Escala temporal del personaje (gigante torpe o miniatura)
-	  5. SLIPPERY_FLOOR      — Jutsu de Hielo (plataformas resbalosas bajo el jugador)
-	  6. PUSH_BACK           — Goku (Kamehameha) o Naruto (Rasengan) con knockback / retroceso de checkpoint
+	  1. SPAWN_TNT           — Deidara sobre Pájaro de Arcilla + bombas explosivas
+	  2. METEOR_SHOWER       — Madara invocando lluvia de meteoritos (Tengai Shinsei)
+	  3. LOW_GRAVITY         — Gojo Infinito Azul / Rojo (también soporta HIGH_GRAVITY)
+	  4. GIANT_OR_TINY       — Majin Buu rayo de transformación con escala suavizada
+	  5. SLIPPERY_FLOOR      — Haku Espejos y Jutsu de Hielo
+	  6. PUSH_BACK           — Goku (Kamehameha) o Naruto (Rasengan + Clones)
 
 	6 AYUDAS:
-	  7. SPAWN_BRIDGE        — Puente de energía brillante (Susanoo)
-	  8. SUPER_SPEED         — Aura Super Saiyajin / Chakra (WalkSpeed + JumpPower)
-	  9. GIVE_SHIELD         — Cúpula protectora estilo Gojo
-	 10. SKIP_STAGE          — Teletransporte al siguiente checkpoint sobre Nube Voladora
-	 11. HEAL_AND_CHECKPOINT — Semilla del Ermitaño (100% vida + guarda posición actual)
-	 12. SPAWN_PET_HELPER    — Esfera de chakra Kurama salvavidas de 1 uso
+	  7. SPAWN_BRIDGE        — Sasuke Puente de energía Susanoo
+	  8. SUPER_SPEED         — Goku Aura Super Saiyajin (WalkSpeed + JumpPower)
+	  9. GIVE_SHIELD         — Gojo Cúpula protectora Infinito
+	 10. SKIP_STAGE          — Goku + Nube Voladora hacia el siguiente Checkpoint (o Meta)
+	 11. HEAL_AND_CHECKPOINT — Krillin Semilla del Ermitaño (100% vida + guarda posición)
+	 12. SPAWN_PET_HELPER    — Naruto invoca Esfera Kurama salvavidas de 1 uso
 ]]
 
 local EffectsManager = require(script.Parent:WaitForChild("EffectsManager") :: ModuleScript)
 
-export type StageController = {
-	getPlayerStage: (player: Player) -> number,
-	getTotalStages: () -> number,
-	getCheckpointCFrame: (stageNumber: number) -> CFrame,
-	setPlayerStage: (player: Player, newStage: number) -> (),
+export type CourseController = {
+	getPlayerCheckpoint: (player: Player) -> number,
+	getTotalCheckpoints: () -> number,
+	getCheckpointCFrame: (checkpointIndex: number) -> CFrame,
+	getFinishCFrame: () -> CFrame,
+	setPlayerCheckpoint: (player: Player, newCheckpoint: number) -> (),
 	saveCustomCheckpoint: (player: Player, cf: CFrame) -> (),
 	getPlayerSafeY: (player: Player) -> number,
 	getPlayerFallbackCFrame: (player: Player) -> CFrame,
@@ -60,16 +61,13 @@ end
 
 local ActionHandlers = {}
 
---[[
-	Construye la tabla de handlers vinculada al controlador de etapas del servidor.
-]]
-function ActionHandlers.create(controller: StageController): { [string]: ActionHandlerFn }
-	-- 1. SPAWN_TNT (Sabotaje)
+function ActionHandlers.create(controller: CourseController): { [string]: ActionHandlerFn }
+	-- 1. SPAWN_TNT (Sabotaje — Deidara)
 	local function handleSpawnTNT(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Sellos Explosivos") then
+		if EffectsManager.tryConsumeShield(targetPlayer, "Bombas de Deidara") then
 			return
 		end
 		local amount = readNumber(params, "amount", 3)
@@ -78,7 +76,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.spawnExplosiveSeals(targetPlayer, amount, power, fuseSeconds)
 	end
 
-	-- 2. METEOR_SHOWER (Sabotaje)
+	-- 2. METEOR_SHOWER (Sabotaje — Madara)
 	local function handleMeteorShower(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -91,7 +89,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.spawnMadaraMeteorShower(targetPlayer, duration, meteorCount)
 	end
 
-	-- 3. LOW_GRAVITY / HIGH_GRAVITY (Sabotaje)
+	-- 3. LOW_GRAVITY / HIGH_GRAVITY (Sabotaje — Gojo Infinito Azul / Rojo)
 	local function handleGravity(
 		defaultMode: "low" | "high",
 		params: { [string]: any },
@@ -117,12 +115,12 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.applyIndividualGravity(targetPlayer, gravityScale, duration)
 	end
 
-	-- 4. GIANT_OR_TINY (Sabotaje)
+	-- 4. GIANT_OR_TINY (Sabotaje — Majin Buu)
 	local function handleGiantOrTiny(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Cambio de Tamaño") then
+		if EffectsManager.tryConsumeShield(targetPlayer, "Rayo Majin") then
 			return
 		end
 		local mode = string.lower(readString(params, "mode", "random"))
@@ -140,7 +138,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.applyCharacterScale(targetPlayer, scale, duration)
 	end
 
-	-- 5. SLIPPERY_FLOOR (Sabotaje)
+	-- 5. SLIPPERY_FLOOR (Sabotaje — Haku)
 	local function handleSlipperyFloor(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -170,20 +168,20 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		local coinValue = if type(event) == "table" and type(event.source) == "table"
 			then tonumber(event.source.coinValue) or 0
 			else 0
-		local rollbackStages = readNumber(
+		local rollbackCheckpoints = readNumber(
 			params,
 			"rollbackStages",
 			if coinValue >= 500 then 1 else 0
 		)
 
 		local onHit: (() -> ())? = nil
-		if rollbackStages >= 1 then
+		if rollbackCheckpoints >= 1 then
 			onHit = function()
-				local currentStage = controller.getPlayerStage(targetPlayer)
-				if currentStage > 0 then
-					local prevStage = math.max(0, currentStage - math.floor(rollbackStages))
-					controller.setPlayerStage(targetPlayer, prevStage)
-					local prevCF = controller.getCheckpointCFrame(prevStage)
+				local currentCp = controller.getPlayerCheckpoint(targetPlayer)
+				if currentCp > 0 then
+					local prevCp = math.max(0, currentCp - math.floor(rollbackCheckpoints))
+					controller.setPlayerCheckpoint(targetPlayer, prevCp)
+					local prevCF = controller.getCheckpointCFrame(prevCp)
 					local char = targetPlayer.Character
 					local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 					if hrp and hrp:IsA("BasePart") then
@@ -201,17 +199,17 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		end
 	end
 
-	-- 7. SPAWN_BRIDGE (Ayuda — Puente Susanoo)
+	-- 7. SPAWN_BRIDGE (Ayuda — Sasuke Puente Susanoo)
 	local function handleSpawnBridge(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		local length = readNumber(params, "length", 36)
+		local length = readNumber(params, "length", 38)
 		local duration = readNumber(params, "duration", 14)
 		EffectsManager.spawnSusanooBridge(targetPlayer, length, duration)
 	end
 
-	-- 8. SUPER_SPEED (Ayuda — Aura Super Saiyajin / Chakra)
+	-- 8. SUPER_SPEED (Ayuda — Goku Aura Super Saiyajin)
 	local function handleSuperSpeed(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -222,7 +220,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.applySuperSpeed(targetPlayer, walkSpeed, jumpPower, duration)
 	end
 
-	-- 9. GIVE_SHIELD (Ayuda — Cúpula Protectora de Gojo)
+	-- 9. GIVE_SHIELD (Ayuda — Gojo Cúpula Protectora Infinito)
 	local function handleGiveShield(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -232,22 +230,27 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.grantGojoShield(targetPlayer, duration, charges)
 	end
 
-	-- 10. SKIP_STAGE (Ayuda — Nube Voladora al siguiente checkpoint)
+	-- 10. SKIP_STAGE (Ayuda — Goku + Nube Voladora al siguiente Checkpoint o Meta)
 	local function handleSkipStage(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		local stagesToSkip = math.max(1, math.floor(readNumber(params, "stages", 1)))
-		local currentStage = controller.getPlayerStage(targetPlayer)
-		local maxStages = controller.getTotalStages()
-		local nextStage = math.min(maxStages, currentStage + stagesToSkip)
-		local destCF = controller.getCheckpointCFrame(nextStage)
+		local skips = math.max(1, math.floor(readNumber(params, "stages", 1)))
+		local currentCp = controller.getPlayerCheckpoint(targetPlayer)
+		local totalCheckpoints = controller.getTotalCheckpoints()
+		local nextCp = currentCp + skips
 
-		controller.setPlayerStage(targetPlayer, nextStage)
-		EffectsManager.flyOnNimbusToCFrame(targetPlayer, destCF)
+		if nextCp > totalCheckpoints then
+			local finishCF = controller.getFinishCFrame()
+			EffectsManager.flyOnNimbusToCFrame(targetPlayer, finishCF)
+		else
+			local destCF = controller.getCheckpointCFrame(nextCp)
+			controller.setPlayerCheckpoint(targetPlayer, nextCp)
+			EffectsManager.flyOnNimbusToCFrame(targetPlayer, destCF)
+		end
 	end
 
-	-- 11. HEAL_AND_CHECKPOINT (Ayuda — Semilla del Ermitaño)
+	-- 11. HEAL_AND_CHECKPOINT (Ayuda — Krillin Semilla del Ermitaño)
 	local function handleHealAndCheckpoint(_params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -258,7 +261,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		end
 	end
 
-	-- 12. SPAWN_PET_HELPER (Ayuda — Esfera de Chakra Kurama salvavidas)
+	-- 12. SPAWN_PET_HELPER (Ayuda — Naruto + Esfera Kurama salvavidas)
 	local function handleSpawnPetHelper(_params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
@@ -276,7 +279,6 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 
 	-- Registro oficial de las 12 acciones + HIGH_GRAVITY y alias retrocompatibles
 	return {
-		-- 6 Sabotajes oficiales
 		SPAWN_TNT = handleSpawnTNT,
 		METEOR_SHOWER = handleMeteorShower,
 		LOW_GRAVITY = function(params, event, targetPlayer)
@@ -289,7 +291,6 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		SLIPPERY_FLOOR = handleSlipperyFloor,
 		PUSH_BACK = handlePushBack,
 
-		-- 6 Ayudas oficiales
 		SPAWN_BRIDGE = handleSpawnBridge,
 		SUPER_SPEED = handleSuperSpeed,
 		GIVE_SHIELD = handleGiveShield,
@@ -297,7 +298,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		HEAL_AND_CHECKPOINT = handleHealAndCheckpoint,
 		SPAWN_PET_HELPER = handleSpawnPetHelper,
 
-		-- Alias retrocompatibles con nombres previos del seed de Fase A
+		-- Alias retrocompatibles
 		PUSH_PLAYER = handlePushBack,
 		SPAWN_BOULDER = handleMeteorShower,
 		SPEED_BOOST = handleSuperSpeed,

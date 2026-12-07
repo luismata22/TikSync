@@ -2,12 +2,13 @@
 --[[
 	Main.server.luau — Orquestador del Servidor para "Obby Caótico TikTok"
 	======================================================================
-	- Inicializa los RemoteEvents, el generador procedural del mapa y la iluminación.
-	- Administra leaderstats (Etapa, Victorias), Checkpoints, cronómetro y loop de victoria.
+	- Inicializa los RemoteEvents, el generador procedural neutro del mapa y la iluminación.
+	- Administra leaderstats (Wins), Checkpoints equidistantes, Meta de Wins, cronómetro
+	  y reinicio automático del recorrido al completar cada Win.
+	- Toda la configuración del recorrido (checkpointCount y targetWins) se recibe desde
+	  el Panel de Streamer (StreamerControl), sin paneles físicos en el Lobby.
 	- Conecta el SDK compartido `TikTokBridge.luau` con Polling por Lote (1.5s) y
-	  Sincronización de Configuración (10s + bajo demanda vía StreamerControl).
-	- Enruta cada evento exclusivamente al jugador `targetRobloxUsername` y actualiza
-	  el marcador Sabotajes vs Ayudas + Banner animado en vivo.
+	  Sincronización de Configuración (10s + bajo demanda).
 ]]
 
 local Players = game:GetService("Players")
@@ -42,34 +43,42 @@ local SABOTAGE_ACTIONS: { [string]: boolean } = {
 }
 
 local ACTION_DISPLAY_NAMES: { [string]: string } = {
-	SPAWN_TNT = "Sellos Explosivos (TNT)",
+	SPAWN_TNT = "Bombas de Arcilla (Deidara)",
 	METEOR_SHOWER = "Meteoros de Madara",
-	LOW_GRAVITY = "Gravedad Alterada",
-	HIGH_GRAVITY = "Gravedad Pesada",
-	GIANT_OR_TINY = "Gigante o Miniatura",
-	SLIPPERY_FLOOR = "Jutsu de Hielo",
-	PUSH_BACK = "Ataque Goku / Naruto",
-	SPAWN_BRIDGE = "Puente Susanoo",
-	SUPER_SPEED = "Aura Super Saiyajin",
-	GIVE_SHIELD = "Escudo de Gojo",
-	SKIP_STAGE = "Nube Voladora (+1 Etapa)",
-	HEAL_AND_CHECKPOINT = "Semilla del Ermitaño",
+	LOW_GRAVITY = "Infinito Azul (Baja Gravedad)",
+	HIGH_GRAVITY = "Infinito Rojo (Gravedad Pesada)",
+	GIANT_OR_TINY = "Rayo Majin (Gigante / Mini)",
+	SLIPPERY_FLOOR = "Jutsu de Hielo (Haku)",
+	PUSH_BACK = "Kamehameha / Rasengan",
+	SPAWN_BRIDGE = "Puente Susanoo (Sasuke)",
+	SUPER_SPEED = "Aura Super Saiyajin (Goku)",
+	GIVE_SHIELD = "Cúpula Infinito (Gojo)",
+	SKIP_STAGE = "Nube Voladora (+1 Checkpoint)",
+	HEAL_AND_CHECKPOINT = "Semilla del Ermitaño (Krillin)",
 	SPAWN_PET_HELPER = "Esfera Kurama Salvavidas",
 }
 
 type PlayerProgress = {
-	stage: number,
+	checkpoint: number,
 	wins: number,
 	customSaveCFrame: CFrame?,
 	runStartedAt: number,
 	sabotageCount: number,
 	helpCount: number,
-	stageStat: IntValue,
 	winsStat: IntValue,
 	celebrating: boolean,
 }
 
 local progressByPlayer: { [Player]: PlayerProgress } = {}
+
+local initialCheckpoints = if type((Config :: any).DEFAULT_CHECKPOINTS) == "number"
+	then (Config :: any).DEFAULT_CHECKPOINTS
+	else 5
+local targetWins = math.clamp(
+	math.floor(if type((Config :: any).DEFAULT_TARGET_WINS) == "number" then (Config :: any).DEFAULT_TARGET_WINS else 3),
+	1,
+	50
+)
 
 local function pushHudUpdate(player: Player, extra: { [string]: any }?): ()
 	local prog = progressByPlayer[player]
@@ -78,9 +87,10 @@ local function pushHudUpdate(player: Player, extra: { [string]: any }?): ()
 	end
 	local payload: { [string]: any } = {
 		type = "HUD_UPDATE",
-		stage = prog.stage,
-		totalStages = MapBuilder.getStageCount(),
+		checkpoint = prog.checkpoint,
+		totalCheckpoints = MapBuilder.getCheckpointCount(),
 		wins = prog.wins,
+		targetWins = targetWins,
 		elapsedSeconds = math.floor(os.clock() - prog.runStartedAt),
 		sabotageCount = prog.sabotageCount,
 		helpCount = prog.helpCount,
@@ -105,65 +115,96 @@ local function teleportPlayerToCheckpoint(player: Player): ()
 	if not hrp or not hrp:IsA("BasePart") then
 		return
 	end
-	local destCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.stage)
+	local destCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.checkpoint)
 	hrp.CFrame = destCF
 	hrp.AssemblyLinearVelocity = Vector3.zero
 end
 
-local function resetPlayerRun(player: Player, keepScores: boolean?): ()
+local function resetPlayerRun(player: Player, keepScores: boolean?, resetWins: boolean?): ()
 	local prog = progressByPlayer[player]
 	if not prog then
 		return
 	end
-	prog.stage = 0
+	prog.checkpoint = 0
 	prog.customSaveCFrame = nil
 	prog.runStartedAt = os.clock()
 	prog.celebrating = false
-	prog.stageStat.Value = 0
+	if resetWins then
+		prog.wins = 0
+		prog.winsStat.Value = 0
+	end
 	if not keepScores then
 		prog.sabotageCount = 0
 		prog.helpCount = 0
 	end
 	teleportPlayerToCheckpoint(player)
-	pushHudUpdate(player)
+	pushHudUpdate(player, { runReset = true })
 end
 
--- 1. Construir mapa inicial (15 etapas por defecto)
-local initialStages = if type(Config.DEFAULT_STAGES) == "number" then Config.DEFAULT_STAGES else 15
-MapBuilder.build(initialStages)
+-- 1. Construir mapa inicial (paleta neutra + checkpoints equidistantes)
+MapBuilder.build(initialCheckpoints, targetWins)
 
-local function rebuildTowerLive(requesterName: string, stageCount: number): ()
-	local safeCount = math.clamp(math.floor(stageCount), 5, 60)
-	local actual = MapBuilder.build(safeCount)
+local function applyCourseConfigLive(
+	requesterName: string,
+	newCheckpointCount: number?,
+	newTargetWins: number?
+): ()
+	local currentCount = MapBuilder.getCheckpointCount()
+	local desiredCheckpoints = if type(newCheckpointCount) == "number"
+		then math.clamp(math.floor(newCheckpointCount), 1, 15)
+		else currentCount
+	local desiredTargetWins = if type(newTargetWins) == "number"
+		then math.clamp(math.floor(newTargetWins), 1, 50)
+		else targetWins
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		resetPlayerRun(player, false)
-		pcall(function()
-			remotes.AlertEvent:FireClient(player, {
-				type = "SYSTEM_ALERT",
-				title = string.format("¡TORRE REGENERADA: %d ETAPAS!", actual),
-				subtitle = requesterName .. " actualizó el recorrido del obby.",
-				category = "INFO",
-			})
-		end)
+	local checkpointsChanged = desiredCheckpoints ~= currentCount
+	targetWins = desiredTargetWins
+
+	if checkpointsChanged then
+		local actual = MapBuilder.build(desiredCheckpoints, targetWins)
+		for _, player in ipairs(Players:GetPlayers()) do
+			resetPlayerRun(player, true, false)
+			pcall(function()
+				remotes.AlertEvent:FireClient(player, {
+					type = "SYSTEM_ALERT",
+					title = string.format("RECORRIDO ACTUALIZADO (%d CHECKPOINTS)", actual),
+					subtitle = string.format(
+						"%s ajustó %d checkpoints y meta de %d Wins.",
+						requesterName,
+						actual,
+						targetWins
+					),
+					category = "INFO",
+				})
+			end)
+		end
+	else
+		MapBuilder.updateWelcomeSign(currentCount, targetWins)
+		for _, player in ipairs(Players:GetPlayers()) do
+			pushHudUpdate(player)
+			pcall(function()
+				remotes.AlertEvent:FireClient(player, {
+					type = "SYSTEM_ALERT",
+					title = string.format("META ACTUALIZADA: %d WINS", targetWins),
+					subtitle = requesterName .. " actualizó la meta de Wins en el Panel de Streamer.",
+					category = "INFO",
+				})
+			end)
+		end
 	end
 end
 
--- 2. Eventos de Lobby (Selector físico de etapas), Checkpoints y Meta Final
-MapBuilder.onStageSelected(function(player: Player, requestedStages: number)
-	rebuildTowerLive(player.Name, requestedStages)
-end)
-
-MapBuilder.onCheckpointTouched(function(player: Player, stageNumber: number, _cf: CFrame)
+-- 2. Eventos de Checkpoints y Meta Final (Sistema de Wins)
+MapBuilder.onCheckpointTouched(function(player: Player, checkpointIndex: number, _cf: CFrame)
 	local prog = progressByPlayer[player]
-	if not prog then
+	if not prog or prog.celebrating then
 		return
 	end
-	if stageNumber > prog.stage then
-		prog.stage = stageNumber
+	if checkpointIndex > prog.checkpoint then
+		prog.checkpoint = checkpointIndex
 		prog.customSaveCFrame = nil
-		prog.stageStat.Value = stageNumber
-		pushHudUpdate(player, { checkpointReached = stageNumber })
+		MapBuilder.triggerCheckpointFX(checkpointIndex)
+		pushHudUpdate(player, { checkpointReached = checkpointIndex })
 	end
 end)
 
@@ -177,58 +218,70 @@ MapBuilder.onFinishTouched(function(player: Player)
 	prog.wins += 1
 	prog.winsStat.Value = prog.wins
 	local finishSeconds = math.max(1, math.floor(os.clock() - prog.runStartedAt))
+	local goalReached = prog.wins >= targetWins
+
+	MapBuilder.triggerFinishFX()
 
 	pushHudUpdate(player, {
-		victory = true,
+		winEarned = true,
+		goalCompleted = goalReached,
 		finishSeconds = finishSeconds,
 	})
 
 	pcall(function()
-		remotes.AlertEvent:FireClient(player, {
-			type = "VICTORY_BANNER",
-			title = string.format("¡VICTORIA EN %ds!", finishSeconds),
-			subtitle = string.format(
-				"Completaste las %d etapas (%d sabotajes vs %d ayudas). Reiniciando en 5s...",
-				MapBuilder.getStageCount(),
-				prog.sabotageCount,
-				prog.helpCount
-			),
-			category = "HELP",
-		})
+		if goalReached then
+			remotes.AlertEvent:FireClient(player, {
+				type = "GOAL_COMPLETED_BANNER",
+				title = "¡META DE WINS COMPLETADA!",
+				subtitle = string.format(
+					"WINS: %d / %d  •  Tiempo: %ds (%d sabotajes vs %d ayudas)",
+					prog.wins,
+					targetWins,
+					finishSeconds,
+					prog.sabotageCount,
+					prog.helpCount
+				),
+				category = "GOAL",
+			})
+		else
+			remotes.AlertEvent:FireClient(player, {
+				type = "WIN_BANNER",
+				title = string.format("¡WIN +1! (%d / %d)", prog.wins, targetWins),
+				subtitle = string.format(
+					"Recorrido completado en %ds • Volviendo al inicio para la siguiente Win...",
+					finishSeconds
+				),
+				category = "HELP",
+			})
+		end
 	end)
 
-	-- Loop continuo para streams: tras celebrar 5s, reinicia la partida automáticamente
-	task.delay(5, function()
+	-- Tras la celebración, devolver al inicio y resetear los checkpoints de la vuelta
+	task.delay(3.8, function()
 		if player.Parent == Players then
-			resetPlayerRun(player, false)
+			resetPlayerRun(player, true, false)
 		end
 	end)
 end)
 
--- 3. Gestión de Jugadores, leaderstats y respawn rápido ante caídas al vacío
+-- 3. Gestión de Jugadores, leaderstats (solo Wins) y respawn rápido ante caídas
 local function setupPlayer(player: Player): ()
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
 
-	local stageStat = Instance.new("IntValue")
-	stageStat.Name = "Etapa"
-	stageStat.Value = 0
-	stageStat.Parent = leaderstats
-
 	local winsStat = Instance.new("IntValue")
-	winsStat.Name = "Victorias"
+	winsStat.Name = "Wins"
 	winsStat.Value = 0
 	winsStat.Parent = leaderstats
 
 	progressByPlayer[player] = {
-		stage = 0,
+		checkpoint = 0,
 		wins = 0,
 		customSaveCFrame = nil,
 		runStartedAt = os.clock(),
 		sabotageCount = 0,
 		helpCount = 0,
-		stageStat = stageStat,
 		winsStat = winsStat,
 		celebrating = false,
 	}
@@ -271,8 +324,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 			local char = player.Character
 			local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 			if hrp and hrp:IsA("BasePart") then
-				local refCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.stage)
-				if hrp.Position.Y < refCF.Position.Y - 38 then
+				local refCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.checkpoint)
+				if hrp.Position.Y < refCF.Position.Y - 42 then
 					teleportPlayerToCheckpoint(player)
 				end
 			end
@@ -284,27 +337,36 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 end)
 
--- 4. Controlador de etapas inyectado a ActionHandlers
-local stageController = {
-	getPlayerStage = function(player: Player): number
+-- 4. Controlador de checkpoints inyectado a ActionHandlers
+local courseController = {
+	getPlayerCheckpoint = function(player: Player): number
 		local prog = progressByPlayer[player]
-		return if prog then prog.stage else 0
+		return if prog then prog.checkpoint else 0
 	end,
-	getTotalStages = function(): number
-		return MapBuilder.getStageCount()
+	getTotalCheckpoints = function(): number
+		return MapBuilder.getCheckpointCount()
 	end,
-	getCheckpointCFrame = function(stageNumber: number): CFrame
-		return MapBuilder.getCheckpointCFrame(stageNumber)
+	getCheckpointCFrame = function(checkpointIndex: number): CFrame
+		return MapBuilder.getCheckpointCFrame(checkpointIndex)
 	end,
-	setPlayerStage = function(player: Player, newStage: number): ()
+	getFinishCFrame = function(): CFrame
+		return MapBuilder.getFinishCFrame()
+	end,
+	setPlayerCheckpoint = function(player: Player, newCheckpoint: number): ()
 		local prog = progressByPlayer[player]
 		if not prog then
 			return
 		end
-		prog.stage = math.clamp(newStage, 0, MapBuilder.getStageCount())
+		local clamped = math.clamp(newCheckpoint, 0, MapBuilder.getCheckpointCount())
+		local improved = clamped > prog.checkpoint
+		prog.checkpoint = clamped
 		prog.customSaveCFrame = nil
-		prog.stageStat.Value = prog.stage
-		pushHudUpdate(player)
+		if improved and clamped > 0 then
+			MapBuilder.triggerCheckpointFX(clamped)
+			pushHudUpdate(player, { checkpointReached = clamped })
+		else
+			pushHudUpdate(player)
+		end
 	end,
 	saveCustomCheckpoint = function(player: Player, cf: CFrame): ()
 		local prog = progressByPlayer[player]
@@ -318,7 +380,7 @@ local stageController = {
 		if not prog then
 			return 0
 		end
-		local refCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.stage)
+		local refCF = prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.checkpoint)
 		return refCF.Position.Y
 	end,
 	getPlayerFallbackCFrame = function(player: Player): CFrame
@@ -326,7 +388,7 @@ local stageController = {
 		if not prog then
 			return MapBuilder.getLobbySpawnCFrame()
 		end
-		return prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.stage)
+		return prog.customSaveCFrame or MapBuilder.getCheckpointCFrame(prog.checkpoint)
 	end,
 }
 
@@ -344,7 +406,7 @@ local bridge = TikTokBridge.new({
 	CONFIG_REMOTE_EVENT = remotes.ConfigSyncEvent,
 })
 
-bridge:registerHandlers(ActionHandlers.create(stageController))
+bridge:registerHandlers(ActionHandlers.create(courseController))
 
 bridge:onAnyEvent(function(event, targetPlayer)
 	if not targetPlayer then
@@ -395,36 +457,40 @@ bridge:onAnyEvent(function(event, targetPlayer)
 	end)
 end)
 
--- 6. Controles en vivo desde la UI del Streamer
+-- 6. Controles en vivo desde el Panel de Streamer
 remotes.StreamerControl.OnServerEvent:Connect(function(player: Player, payload: any)
 	if type(payload) ~= "table" then
 		return
 	end
 	local action = payload.action
-	if action == "SET_STAGES" and type(payload.stages) == "number" then
-		rebuildTowerLive(player.Name, payload.stages)
+	if action == "SET_COURSE_CONFIG" then
+		applyCourseConfigLive(player.Name, payload.checkpointCount, payload.targetWins)
+	elseif action == "SET_CHECKPOINTS" and type(payload.checkpointCount) == "number" then
+		applyCourseConfigLive(player.Name, payload.checkpointCount, nil)
+	elseif action == "SET_TARGET_WINS" and type(payload.targetWins) == "number" then
+		applyCourseConfigLive(player.Name, nil, payload.targetWins)
 	elseif action == "FORCE_SYNC" then
 		local ok = bridge:syncConfigNow(player)
+		pushHudUpdate(player)
 		pcall(function()
 			remotes.AlertEvent:FireClient(player, {
 				type = "SYSTEM_ALERT",
 				title = if ok then "Sincronizado con TikSync Web" else "No se pudo sincronizar",
 				subtitle = if ok
-					then "Tus títulos de bandos y regalos activos fueron actualizados."
+					then "Tus columnas, imágenes de regalos y títulos fueron actualizados."
 					else "Verifica que el backend esté encendido y tu robloxUsername coincida.",
 				category = if ok then "HELP" else "SABOTAGE",
 			})
 		end)
 	elseif action == "RESTART_RUN" then
-		resetPlayerRun(player, false)
+		resetPlayerRun(player, false, payload.resetWins == true)
 	end
 end)
 
--- Arrancar puente solo si API_KEY ya fue configurada (aunque igual intenta y advierte con pcall)
 if Config.API_KEY == "REEMPLAZAR_CON_API_KEY_DEL_PANEL_ADMIN" then
 	warn(
 		"[ObbyCaotico] Config.luau aún tiene la API_KEY de ejemplo. Copia Config.luau desde /admin -> Juegos y Acciones."
 	)
 end
 bridge:start()
-print("[ObbyCaotico] Servidor iniciado y listo para recibir eventos multi-streamer de TikSync.")
+print("[ObbyCaotico] Servidor iniciado: Checkpoints equidistantes, sistema de Wins y rigs anime listos.")

@@ -1,20 +1,17 @@
 --!strict
 --[[
-	EffectsManager.luau — Sistema de Combate, Física Individual y Efectos Anime por Código
-	=======================================================================================
-	100% procedural (Parts, Neon, ParticleEmitter, PointLight, Beam, BillboardGui, VectorForce):
-	  - Goku flotando con Kamehameha (rayo azul gigante + knockback + CameraShake)
-	  - Naruto con Rasengan y clones de sombra + humo
-	  - Meteoritos incandescentes estilo Madara
-	  - Cúpula protectora estilo Gojo (bloquea sabotajes y lava)
-	  - Auras Super Saiyajin / Chakra (velocidad y salto)
-	  - Gravedad individual con VectorForce (no afecta a otros streamers)
-	  - Escalado temporal de personaje (Gigante o Miniatura)
-	  - Jutsu de Hielo (suelo resbaloso temporal)
-	  - Puente de energía Susanoo
-	  - Nube Voladora (teletransporte suave al siguiente checkpoint)
-	  - Semilla del Ermitaño (curación 100% + guardado de posición)
-	  - Esfera de Chakra Kurama (mascota seguidora salvavidas de 1 uso)
+	EffectsManager.luau — Coreografías Anime en 2 Fases, Rigs Articulados y Física Individual
+	=========================================================================================
+	Cada acción ejecuta una coreografía sincronizada en 2 fases con limpieza vía `Debris`:
+	  - Fase 1 (Animación del Personaje Invocado): el rig articulado (Motor6D o modelo en
+	    `ReplicatedStorage.CustomModels`) aparece con entrada, partículas, luz y sonido, y
+	    realiza su postura/movimiento característico (Kamehameha, Rasengan + Clones, Infinito
+	    de Gojo, Meteoros de Madara, Pájaro y Bombas de Deidara, Susanoo de Sasuke, Espejos
+	    de Haku, Semilla de Krillin, Rayo de Majin Buu).
+	  - Fase 2 (Impacto / Bendición sobre el Avatar de Roblox): exactamente al clímax de la
+	    animación se dispara la reacción física y visual en el jugador (knockback con stagger/
+	    ragdoll breve, aura envolvente con rayos/chakra, cúpula adherida al torso, cambio de
+	    escala suavizado, impulso o vuelo en Nube Voladora).
 ]]
 
 local Debris = game:GetService("Debris")
@@ -23,10 +20,24 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local GameRemotes = require(ReplicatedStorage:WaitForChild("TikSyncShared"):WaitForChild("GameRemotes") :: ModuleScript)
+local GameRemotes = require(
+	ReplicatedStorage:WaitForChild("TikSyncShared"):WaitForChild("GameRemotes") :: ModuleScript
+)
+local AnimeRigs = require(script.Parent:WaitForChild("AnimeRigs") :: ModuleScript)
 
 local DEFAULT_WALK_SPEED = 16
 local DEFAULT_JUMP_POWER = 50
+
+-- Sonidos clásicos públicos de Roblox (sin restricciones de permisos)
+local SFX = {
+	WHOOSH = "rbxassetid://12222216",
+	EXPLOSION = "rbxassetid://12222084",
+	IMPACT = "rbxassetid://12222030",
+	CHIME = "rbxassetid://12221967",
+	POWERUP = "rbxassetid://12222124",
+	MAGIC = "rbxassetid://12222253",
+	BOING = "rbxassetid://12222152",
+}
 
 type ShieldState = {
 	charges: number,
@@ -36,7 +47,8 @@ type ShieldState = {
 }
 
 type PetState = {
-	orb: Part,
+	model: Model,
+	core: BasePart,
 	conn: RBXScriptConnection,
 	active: boolean,
 	getSafeY: () -> number,
@@ -52,7 +64,10 @@ local scaleTokenByPlayer: { [Player]: number } = {}
 local petByPlayer: { [Player]: PetState } = {}
 local iceFloorTokenByPlayer: { [Player]: number } = {}
 
--- Utilidades internas
+-- ============================================================================
+-- Utilidades Internas de VFX, Audio y Reacciones en el Avatar del Jugador
+-- ============================================================================
+
 local function getCharacterParts(player: Player): (Model?, Humanoid?, BasePart?)
 	local char = player.Character
 	if not char then
@@ -73,40 +88,27 @@ local function emitClientEffect(player: Player, payload: { [string]: any }): ()
 	end)
 end
 
-local function createBillboardTag(parent: BasePart, text: string, accentColor: Color3, offsetY: number): ()
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(220, 44)
-	gui.StudsOffset = Vector3.new(0, offsetY, 0)
-	gui.AlwaysOnTop = true
-	gui.MaxDistance = 140
-	gui.Adornee = parent
-	gui.Parent = parent
+local function playWorldSound(position: Vector3, soundId: string, volume: number?, pitch: number?): ()
+	local anchor = Instance.new("Part")
+	anchor.Name = "TikSyncSFX"
+	anchor.Size = Vector3.new(0.5, 0.5, 0.5)
+	anchor.CFrame = CFrame.new(position)
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.Transparency = 1
+	anchor.Parent = Workspace
 
-	local bg = Instance.new("Frame")
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(12, 12, 22)
-	bg.BackgroundTransparency = 0.2
-	bg.BorderSizePixel = 0
-	bg.Parent = gui
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = volume or 0.7
+	sound.PlaybackSpeed = pitch or 1.0
+	sound.RollOffMaxDistance = 120
+	sound.Parent = anchor
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = bg
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = accentColor
-	stroke.Thickness = 2
-	stroke.Parent = bg
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -10, 1, -6)
-	label.Position = UDim2.fromOffset(5, 3)
-	label.BackgroundTransparency = 1
-	label.Text = text
-	label.TextColor3 = Color3.fromRGB(255, 255, 255)
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.Parent = bg
+	pcall(function()
+		sound:Play()
+	end)
+	Debris:AddItem(anchor, 3.0)
 end
 
 local function createBurstParticles(
@@ -128,20 +130,20 @@ local function createBurstParticles(
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Color = ColorSequence.new(colorA, colorB)
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.4),
+		NumberSequenceKeypoint.new(0, 1.25),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	emitter.Lifetime = NumberRange.new(0.4, 0.9)
-	emitter.Speed = NumberRange.new(14, 34)
+	emitter.Lifetime = NumberRange.new(0.4, 0.85)
+	emitter.Speed = NumberRange.new(12, 30)
 	emitter.SpreadAngle = Vector2.new(360, 360)
 	emitter.Rate = 0
-	emitter.LightEmission = 0.9
+	emitter.LightEmission = 0.8
 	emitter.Parent = anchor
 
 	local light = Instance.new("PointLight")
 	light.Color = colorA
-	light.Brightness = 4
-	light.Range = 28
+	light.Brightness = 3.0
+	light.Range = 24
 	light.Parent = anchor
 
 	emitter:Emit(count)
@@ -152,7 +154,7 @@ local function createShockwaveRing(position: Vector3, color: Color3, maxScale: n
 	local ring = Instance.new("Part")
 	ring.Name = "TikSyncShockwave"
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Size = Vector3.new(0.6, 2, 2)
+	ring.Size = Vector3.new(0.5, 2, 2)
 	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Color = color
 	ring.Material = Enum.Material.Neon
@@ -165,7 +167,7 @@ local function createShockwaveRing(position: Vector3, color: Color3, maxScale: n
 		ring,
 		TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
-			Size = Vector3.new(0.4, maxScale, maxScale),
+			Size = Vector3.new(0.35, maxScale, maxScale),
 			Transparency = 1,
 		}
 	):Play()
@@ -174,112 +176,141 @@ local function createShockwaveRing(position: Vector3, color: Color3, maxScale: n
 end
 
 --[[
-	Construye una silueta estilizada anime flotante (100% Parts + Neon + Aura)
-	para Goku o Naruto sin depender de modelos externos privados.
+	Efecto de entrada + actualización de props en órbita mientras dura el rig temporal.
 ]]
-local function buildAnimeFigure(
-	style: "GOKU" | "NARUTO",
-	originCFrame: CFrame,
-	tagText: string
-): (Model, BasePart)
-	local model = Instance.new("Model")
-	model.Name = "TikSyncAnime_" .. style
+local function animateRigEntrance(rig: AnimeRigs.RigHandle, targetCF: CFrame, lifetimeSeconds: number): ()
+	rig.root.CFrame = targetCF * CFrame.new(0, 4.5, 0)
+	TweenService:Create(
+		rig.root,
+		TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ CFrame = targetCF }
+	):Play()
 
-	local accentColor = if style == "GOKU"
-		then Color3.fromRGB(250, 204, 21)
-		else Color3.fromRGB(251, 146, 60)
-	local secondaryColor = if style == "GOKU"
-		then Color3.fromRGB(37, 99, 235)
-		else Color3.fromRGB(24, 24, 32)
+	createShockwaveRing(targetCF.Position - Vector3.new(0, 1.5, 0), rig.accentColor, 14)
+	createBurstParticles(targetCF.Position, rig.accentColor, Color3.fromRGB(241, 245, 249), 20, 0.9)
+	playWorldSound(targetCF.Position, SFX.WHOOSH, 0.55, 1.15)
 
-	local torso = Instance.new("Part")
-	torso.Name = "Torso"
-	torso.Size = Vector3.new(2.4, 3.0, 1.3)
-	torso.CFrame = originCFrame
-	torso.Color = if style == "GOKU" then Color3.fromRGB(249, 115, 22) else Color3.fromRGB(251, 146, 60)
-	torso.Material = Enum.Material.SmoothPlastic
-	torso.Anchored = true
-	torso.CanCollide = false
-	torso.Parent = model
-
-	local sash = Instance.new("Part")
-	sash.Name = "Sash"
-	sash.Size = Vector3.new(2.5, 0.7, 1.45)
-	sash.CFrame = originCFrame * CFrame.new(0, -1.0, 0)
-	sash.Color = secondaryColor
-	sash.Material = Enum.Material.Neon
-	sash.Anchored = true
-	sash.CanCollide = false
-	sash.Parent = model
-
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Shape = Enum.PartType.Ball
-	head.Size = Vector3.new(1.7, 1.7, 1.7)
-	head.CFrame = originCFrame * CFrame.new(0, 2.35, 0)
-	head.Color = Color3.fromRGB(255, 220, 185)
-	head.Material = Enum.Material.SmoothPlastic
-	head.Anchored = true
-	head.CanCollide = false
-	head.Parent = model
-
-	-- Cabello puntiagudo brillante estilo anime
-	for i = -2, 2 do
-		local spike = Instance.new("Part")
-		spike.Name = "HairSpike_" .. tostring(i)
-		spike.Size = Vector3.new(0.75, 1.4, 0.75)
-		spike.CFrame = head.CFrame
-			* CFrame.new(i * 0.38, 0.95 + (if i == 0 then 0.25 else 0), 0.1)
-			* CFrame.Angles(math.rad(-15), 0, math.rad(-i * 18))
-		spike.Color = Color3.fromRGB(250, 204, 21)
-		spike.Material = Enum.Material.Neon
-		spike.Anchored = true
-		spike.CanCollide = false
-		spike.Parent = model
+	-- Mantener los props en órbita (Esferas del Dragón, Orbes de Gojo, Espejos de Hielo) animados
+	if #rig.orbitProps > 0 then
+		local t0 = os.clock()
+		local conn: RBXScriptConnection
+		conn = RunService.Heartbeat:Connect(function()
+			if not rig.model.Parent or not rig.root.Parent or os.clock() - t0 > lifetimeSeconds then
+				conn:Disconnect()
+				return
+			end
+			local elapsed = os.clock() - t0
+			local rootPos = rig.root.Position
+			for _, prop in ipairs(rig.orbitProps) do
+				if prop.part.Parent then
+					local a = elapsed * prop.speed * 1.4 + prop.phase
+					local offset = Vector3.new(
+						math.cos(a) * prop.radius,
+						prop.height + math.sin(a * 2) * 0.3,
+						math.sin(a) * prop.radius
+					)
+					prop.part.CFrame = CFrame.new(rootPos + offset) * CFrame.Angles(0, -a, 0)
+				end
+			end
+		end)
 	end
 
-	-- Brazos apuntando hacia el objetivo (-Z local)
-	for _, side in ipairs({ -1.35, 1.35 }) do
-		local arm = Instance.new("Part")
-		arm.Name = "Arm"
-		arm.Size = Vector3.new(0.85, 0.85, 2.3)
-		arm.CFrame = originCFrame * CFrame.new(side * 0.75, 0.4, -1.35)
-		arm.Color = if style == "GOKU" then Color3.fromRGB(255, 220, 185) else Color3.fromRGB(251, 146, 60)
-		arm.Material = Enum.Material.SmoothPlastic
-		arm.Anchored = true
-		arm.CanCollide = false
-		arm.Parent = model
+	Debris:AddItem(rig.model, lifetimeSeconds)
+end
+
+--[[
+	Reacción física y visual Fase 2 sobre el avatar del jugador:
+	retroceso + breve stagger/ragdoll (PlatformStand) con recuperación automática.
+]]
+local function applyAvatarKnockbackStagger(
+	player: Player,
+	velocity: Vector3,
+	staggerSeconds: number,
+	accentColor: Color3
+): ()
+	local _, humanoid, hrp = getCharacterParts(player)
+	if not humanoid or not hrp then
+		return
 	end
 
-	-- Aura de energía
+	hrp.AssemblyLinearVelocity = velocity
+	hrp.AssemblyAngularVelocity = Vector3.new(
+		math.random(-6, 6),
+		math.random(-8, 8),
+		math.random(-6, 6)
+	)
+	humanoid.PlatformStand = true
+
+	-- Partículas breves de impacto adheridas al torso del jugador
+	local hitSparks = Instance.new("ParticleEmitter")
+	hitSparks.Name = "ImpactReactionSparks"
+	hitSparks.Color = ColorSequence.new(accentColor, Color3.fromRGB(255, 255, 255))
+	hitSparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+	hitSparks.Lifetime = NumberRange.new(0.25, 0.5)
+	hitSparks.Speed = NumberRange.new(6, 14)
+	hitSparks.Rate = 40
+	hitSparks.LightEmission = 0.8
+	hitSparks.Parent = hrp
+	Debris:AddItem(hitSparks, staggerSeconds + 0.35)
+
+	task.delay(staggerSeconds, function()
+		local _, currentHum, currentHrp = getCharacterParts(player)
+		if currentHum and currentHum.Health > 0 then
+			currentHum.PlatformStand = false
+			currentHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+		if currentHrp then
+			currentHrp.AssemblyAngularVelocity = Vector3.zero
+		end
+	end)
+end
+
+--[[
+	Adjunta un aura temporal de partículas + rayos suaves al cuerpo del jugador.
+]]
+local function attachTemporaryBodyAura(
+	hrp: BasePart,
+	name: string,
+	colorA: Color3,
+	colorB: Color3,
+	duration: number
+): ()
+	local existing = hrp:FindFirstChild(name)
+	if existing then
+		existing:Destroy()
+	end
+
 	local aura = Instance.new("ParticleEmitter")
-	aura.Color = ColorSequence.new(accentColor, Color3.fromRGB(255, 255, 255))
+	aura.Name = name
+	aura.Color = ColorSequence.new(colorA, colorB)
 	aura.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.6),
-		NumberSequenceKeypoint.new(1, 0.1),
+		NumberSequenceKeypoint.new(0, 1.4),
+		NumberSequenceKeypoint.new(1, 0),
 	})
-	aura.Rate = 45
-	aura.Lifetime = NumberRange.new(0.4, 0.8)
+	aura.Rate = 42
+	aura.Lifetime = NumberRange.new(0.35, 0.7)
 	aura.Speed = NumberRange.new(4, 10)
-	aura.SpreadAngle = Vector2.new(40, 40)
-	aura.LightEmission = 1
-	aura.Parent = torso
+	aura.SpreadAngle = Vector2.new(38, 38)
+	aura.LightEmission = 0.85
+	aura.Parent = hrp
 
-	local light = Instance.new("PointLight")
-	light.Color = accentColor
-	light.Brightness = 3.5
-	light.Range = 26
-	light.Parent = torso
+	Debris:AddItem(aura, duration)
+end
 
-	createBillboardTag(head, tagText, accentColor, 2.8)
-
-	model.PrimaryPart = torso
-	model.Parent = Workspace
-	return model, torso
+local function computeSideCFrame(hrp: BasePart, forwardDist: number, sideDist: number, heightOffset: number): CFrame
+	local lookFlat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+	if lookFlat.Magnitude < 0.05 then
+		lookFlat = Vector3.new(0, 0, -1)
+	else
+		lookFlat = lookFlat.Unit
+	end
+	local rightFlat = lookFlat:Cross(Vector3.new(0, 1, 0)).Unit
+	local pos = hrp.Position + lookFlat * forwardDist + rightFlat * sideDist + Vector3.new(0, heightOffset, 0)
+	return CFrame.lookAt(pos, hrp.Position + Vector3.new(0, 1.2, 0))
 end
 
 -- ============================================================================
--- 1. Sistema de Escudo Protector (Cúpula de Gojo)
+-- 1. Escudo Protector — GOJO (Infinito) [Coreografía 2 Fases]
 -- ============================================================================
 
 function EffectsManager.grantGojoShield(player: Player, duration: number, charges: number): ()
@@ -288,7 +319,6 @@ function EffectsManager.grantGojoShield(player: Player, duration: number, charge
 		return
 	end
 
-	-- Limpiar cúpula anterior si existía
 	local previous = shieldByPlayer[player]
 	if previous and previous.dome and previous.dome.Parent then
 		previous.dome:Destroy()
@@ -298,59 +328,98 @@ function EffectsManager.grantGojoShield(player: Player, duration: number, charge
 	local safeDuration = math.clamp(duration, 3, 60)
 	local safeCharges = math.clamp(math.floor(charges), 1, 10)
 
-	local dome = Instance.new("Part")
-	dome.Name = "GojoInfinityDome"
-	dome.Shape = Enum.PartType.Ball
-	dome.Size = Vector3.new(9.5, 9.5, 9.5)
-	dome.Color = Color3.fromRGB(56, 189, 248)
-	dome.Material = Enum.Material.ForceField
-	dome.Transparency = 0.2
-	dome.CanCollide = false
-	dome.Massless = true
-	dome.CFrame = hrp.CFrame
-	dome.Parent = hrp
+	-- FASE 1: Gojo aparece y levanta la mano para expandir el Infinito
+	local gojoCF = computeSideCFrame(hrp, 9.5, 4.5, 2.2)
+	local gojo = AnimeRigs.spawn("GOJO", gojoCF, Workspace, 1.0)
+	animateRigEntrance(gojo, gojoCF, 2.1)
 
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = hrp
-	weld.Part1 = dome
-	weld.Parent = dome
+	AnimeRigs.tweenPose(gojo, {
+		RightShoulder = CFrame.Angles(math.rad(145), 0, math.rad(16)),
+		RightElbow = CFrame.Angles(math.rad(18), 0, 0),
+		LeftShoulder = CFrame.Angles(math.rad(-10), 0, math.rad(-14)),
+		Neck = CFrame.Angles(math.rad(-8), math.rad(12), 0),
+	}, 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(56, 189, 248)
-	light.Brightness = 2.5
-	light.Range = 18
-	light.Parent = dome
+	playWorldSound(gojoCF.Position, SFX.MAGIC, 0.65, 1.2)
+	createShockwaveRing(gojoCF.Position + Vector3.new(0, 2.0, 0), Color3.fromRGB(96, 182, 228), 16)
 
-	local particles = Instance.new("ParticleEmitter")
-	particles.Color = ColorSequence.new(Color3.fromRGB(56, 189, 248), Color3.fromRGB(168, 85, 247))
-	particles.Rate = 20
-	particles.Lifetime = NumberRange.new(0.6, 1.1)
-	particles.Speed = NumberRange.new(1, 3)
-	particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
-	particles.LightEmission = 1
-	particles.Parent = dome
-
-	shieldByPlayer[player] = {
-		charges = safeCharges,
-		expiresAt = os.clock() + safeDuration,
-		dome = dome,
-		token = token,
-	}
-	player:SetAttribute("HasShield", true)
-
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "GOJO_SHIELD",
-		label = string.format("Escudo Gojo (%d)", safeCharges),
-		duration = safeDuration,
-		color = { 56, 189, 248 },
-	})
-
-	task.delay(safeDuration, function()
-		local current = shieldByPlayer[player]
-		if current and current.token == token then
-			EffectsManager.clearShield(player)
+	-- FASE 2: Al clímax de su gesto, la cúpula del Infinito se expande adherida al torso del jugador
+	task.delay(0.45, function()
+		local _, _, currentHrp = getCharacterParts(player)
+		if not currentHrp then
+			return
 		end
+
+		local dome = Instance.new("Part")
+		dome.Name = "GojoInfinityDome"
+		dome.Shape = Enum.PartType.Ball
+		dome.Size = Vector3.new(1.8, 1.8, 1.8)
+		dome.Color = Color3.fromRGB(96, 182, 228)
+		dome.Material = Enum.Material.ForceField
+		dome.Transparency = 0.22
+		dome.CanCollide = false
+		dome.Massless = true
+		dome.CFrame = currentHrp.CFrame
+		dome.Parent = currentHrp
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = currentHrp
+		weld.Part1 = dome
+		weld.Parent = dome
+
+		TweenService:Create(
+			dome,
+			TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(9.4, 9.4, 9.4) }
+		):Play()
+
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(96, 182, 228)
+		light.Brightness = 2.0
+		light.Range = 18
+		light.Parent = dome
+
+		local particles = Instance.new("ParticleEmitter")
+		particles.Color = ColorSequence.new(Color3.fromRGB(96, 182, 228), Color3.fromRGB(134, 116, 206))
+		particles.Rate = 22
+		particles.Lifetime = NumberRange.new(0.55, 1.0)
+		particles.Speed = NumberRange.new(1, 3)
+		particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) })
+		particles.LightEmission = 0.85
+		particles.Parent = dome
+
+		-- Pequeño impulso ascendente de activación sobre el avatar
+		currentHrp.AssemblyLinearVelocity = Vector3.new(
+			currentHrp.AssemblyLinearVelocity.X,
+			math.max(currentHrp.AssemblyLinearVelocity.Y, 22),
+			currentHrp.AssemblyLinearVelocity.Z
+		)
+		createShockwaveRing(currentHrp.Position, Color3.fromRGB(96, 182, 228), 18)
+		playWorldSound(currentHrp.Position, SFX.POWERUP, 0.65, 1.15)
+		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 96, 182, 228 }, duration = 0.35 })
+
+		shieldByPlayer[player] = {
+			charges = safeCharges,
+			expiresAt = os.clock() + safeDuration,
+			dome = dome,
+			token = token,
+		}
+		player:SetAttribute("HasShield", true)
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "GOJO_SHIELD",
+			label = string.format("Infinito Gojo (%d)", safeCharges),
+			duration = safeDuration,
+			color = { 96, 182, 228 },
+		})
+
+		task.delay(safeDuration, function()
+			local current = shieldByPlayer[player]
+			if current and current.token == token then
+				EffectsManager.clearShield(player)
+			end
+		end)
 	end)
 end
 
@@ -365,10 +434,6 @@ function EffectsManager.clearShield(player: Player): ()
 	player:SetAttribute("HasShield", false)
 end
 
---[[
-	Comprueba si el jugador objetivo tiene el Escudo de Gojo activo.
-	Si es así, consume 1 carga, muestra el bloqueo visual y devuelve `true` (sabotaje bloqueado).
-]]
 function EffectsManager.tryConsumeShield(player: Player, blockedActionLabel: string): boolean
 	local state = shieldByPlayer[player]
 	if not state then
@@ -382,19 +447,20 @@ function EffectsManager.tryConsumeShield(player: Player, blockedActionLabel: str
 	state.charges -= 1
 	local _, _, hrp = getCharacterParts(player)
 	if hrp then
-		createShockwaveRing(hrp.Position, Color3.fromRGB(56, 189, 248), 18)
+		createShockwaveRing(hrp.Position, Color3.fromRGB(96, 182, 228), 18)
 		createBurstParticles(
 			hrp.Position,
-			Color3.fromRGB(56, 189, 248),
-			Color3.fromRGB(168, 85, 247),
+			Color3.fromRGB(96, 182, 228),
+			Color3.fromRGB(134, 116, 206),
 			28,
-			1.2
+			1.1
 		)
+		playWorldSound(hrp.Position, SFX.CHIME, 0.7, 1.25)
 	end
 
 	emitClientEffect(player, {
 		type = "SHIELD_BLOCKED",
-		message = "Escudo de Gojo bloqueó: " .. blockedActionLabel,
+		message = "Infinito de Gojo bloqueó: " .. blockedActionLabel,
 		remainingCharges = state.charges,
 	})
 
@@ -405,9 +471,9 @@ function EffectsManager.tryConsumeShield(player: Player, blockedActionLabel: str
 		emitClientEffect(player, {
 			type = "ACTIVE_EFFECT",
 			id = "GOJO_SHIELD",
-			label = string.format("Escudo Gojo (%d)", state.charges),
+			label = string.format("Infinito Gojo (%d)", state.charges),
 			duration = remainingTime,
-			color = { 56, 189, 248 },
+			color = { 96, 182, 228 },
 		})
 	end
 
@@ -415,9 +481,10 @@ function EffectsManager.tryConsumeShield(player: Player, blockedActionLabel: str
 end
 
 -- ============================================================================
--- 2. Sabotajes Visuales Anime
+-- 2. Sabotajes con Coreografías Sincronizadas en 2 Fases
 -- ============================================================================
 
+-- 2A. DEIDARA — Bombas de Arcilla / Sellos Explosivos (SPAWN_TNT)
 function EffectsManager.spawnExplosiveSeals(
 	player: Player,
 	amount: number,
@@ -429,151 +496,253 @@ function EffectsManager.spawnExplosiveSeals(
 		return
 	end
 
-	local count = math.clamp(math.floor(amount), 1, 10)
-	local fuse = math.clamp(fuseSeconds, 0.8, 5.0)
-	local knockForce = math.clamp(power, 25, 130)
+	local count = math.clamp(math.floor(amount), 1, 8)
+	local fuse = math.clamp(fuseSeconds, 0.9, 4.5)
+	local knockForce = math.clamp(power, 30, 125)
 
-	for i = 1, count do
-		local angle = (math.pi * 2 / count) * i
-		local spawnPos = hrp.Position + Vector3.new(math.cos(angle) * 5.5, 4.5, math.sin(angle) * 5.5)
+	-- FASE 1: Deidara desciende sobre su Pájaro de Arcilla y lanza las bombas
+	local birdCF = computeSideCFrame(hrp, 15, 6, 9.5)
+	local birdModel, birdBody = AnimeRigs.buildClayBird(birdCF, Workspace)
+	local deidaraCF = birdCF * CFrame.new(0, 3.0, 0)
+	local deidara = AnimeRigs.spawn("DEIDARA", deidaraCF, Workspace, 1.0)
+	animateRigEntrance(deidara, deidaraCF, fuse + 1.8)
+	Debris:AddItem(birdModel, fuse + 1.8)
 
-		local tnt = Instance.new("Part")
-		tnt.Name = "TikSyncExplosiveSeal"
-		tnt.Size = Vector3.new(2.2, 2.2, 2.2)
-		tnt.CFrame = CFrame.new(spawnPos)
-		tnt.Color = Color3.fromRGB(239, 68, 68)
-		tnt.Material = Enum.Material.Neon
-		tnt.CanCollide = true
-		tnt.Anchored = false
-		tnt.Parent = Workspace
+	-- Animación de lanzamiento con ambos brazos
+	AnimeRigs.tweenPose(deidara, {
+		RightShoulder = CFrame.Angles(math.rad(140), 0, math.rad(15)),
+		LeftShoulder = CFrame.Angles(math.rad(125), 0, math.rad(-15)),
+		Root = CFrame.Angles(math.rad(-12), 0, 0),
+	}, 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-		createBillboardTag(tnt, "SELLO EXPLOSIVO", Color3.fromRGB(239, 68, 68), 2.2)
+	task.delay(0.38, function()
+		if deidara.model.Parent then
+			AnimeRigs.tweenPose(deidara, {
+				RightShoulder = CFrame.Angles(math.rad(45), 0, math.rad(8)),
+				LeftShoulder = CFrame.Angles(math.rad(45), 0, math.rad(-8)),
+				Root = CFrame.Angles(math.rad(14), 0, 0),
+			}, 0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		end
 
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(251, 146, 60)
-		light.Brightness = 3
-		light.Range = 14
-		light.Parent = tnt
+		local _, _, targetNow = getCharacterParts(player)
+		if not targetNow then
+			return
+		end
 
-		task.delay(fuse, function()
-			if not tnt.Parent then
-				return
-			end
-			local blastPos = tnt.Position
-			tnt:Destroy()
+		local launchOrigin = if birdBody.Parent then birdBody.Position + Vector3.new(0, 2, 0) else deidaraCF.Position
+		playWorldSound(launchOrigin, SFX.WHOOSH, 0.7, 0.95)
 
-			createShockwaveRing(blastPos, Color3.fromRGB(251, 146, 60), 22)
-			createBurstParticles(
-				blastPos,
-				Color3.fromRGB(239, 68, 68),
-				Color3.fromRGB(250, 204, 21),
-				35,
-				1.3
-			)
+		for i = 1, count do
+			local angle = (math.pi * 2 / count) * i
+			local landPos = targetNow.Position + Vector3.new(math.cos(angle) * 5.8, 1.2, math.sin(angle) * 5.8)
 
-			-- Empuje dirigido únicamente al jugador objetivo
-			local _, _, targetHrp = getCharacterParts(player)
-			if targetHrp then
-				local delta = targetHrp.Position - blastPos
-				if delta.Magnitude <= 26 then
-					local dir = if delta.Magnitude > 0.1 then delta.Unit else Vector3.new(0, 1, 1)
-					targetHrp.AssemblyLinearVelocity = Vector3.new(
-						dir.X * knockForce,
-						math.max(38, knockForce * 0.65),
-						dir.Z * knockForce
-					)
-					emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.1, duration = 0.45 })
+			local bomb = Instance.new("Part")
+			bomb.Name = "DeidaraClayBomb"
+			bomb.Shape = Enum.PartType.Ball
+			bomb.Size = Vector3.new(2.1, 2.1, 2.1)
+			bomb.CFrame = CFrame.new(launchOrigin)
+			bomb.Color = Color3.fromRGB(238, 236, 230)
+			bomb.Material = Enum.Material.SmoothPlastic
+			bomb.Anchored = true
+			bomb.CanCollide = false
+			bomb.Parent = Workspace
+
+			local glowCore = Instance.new("PointLight")
+			glowCore.Color = Color3.fromRGB(214, 92, 76)
+			glowCore.Brightness = 2.4
+			glowCore.Range = 12
+			glowCore.Parent = bomb
+
+			-- Trayectoria desde las manos de Deidara hasta rodear al jugador
+			TweenService:Create(
+				bomb,
+				TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ CFrame = CFrame.new(landPos) }
+			):Play()
+
+			-- Pulso de advertencia rojo antes de detonar
+			task.delay(0.45, function()
+				if bomb.Parent then
+					bomb.Color = Color3.fromRGB(205, 82, 78)
+					bomb.Material = Enum.Material.Neon
+					TweenService:Create(
+						bomb,
+						TweenInfo.new(math.max(0.25, fuse - 0.5), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+						{ Size = Vector3.new(2.9, 2.9, 2.9) }
+					):Play()
 				end
-			end
-		end)
-	end
+			end)
+
+			-- FASE 2: Detonación sincronizada con knockback y stagger en el avatar del jugador
+			task.delay(fuse, function()
+				if not bomb.Parent then
+					return
+				end
+				local blastPos = bomb.Position
+				bomb:Destroy()
+
+				createShockwaveRing(blastPos, Color3.fromRGB(224, 128, 72), 20)
+				createBurstParticles(
+					blastPos,
+					Color3.fromRGB(208, 86, 76),
+					Color3.fromRGB(242, 196, 92),
+					34,
+					1.2
+				)
+				playWorldSound(blastPos, SFX.EXPLOSION, 0.72, 1.05)
+
+				local _, _, hitHrp = getCharacterParts(player)
+				if hitHrp then
+					local delta = hitHrp.Position - blastPos
+					if delta.Magnitude <= 24 then
+						local dir = if delta.Magnitude > 0.1 then delta.Unit else Vector3.new(0, 1, 1)
+						applyAvatarKnockbackStagger(
+							player,
+							Vector3.new(dir.X * knockForce, math.max(36, knockForce * 0.62), dir.Z * knockForce),
+							0.35,
+							Color3.fromRGB(224, 128, 72)
+						)
+						emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.15, duration = 0.45 })
+					end
+				end
+			end)
+		end
+	end)
 end
 
+-- 2B. MADARA — Lluvia de Meteoros Tengai Shinsei (METEOR_SHOWER)
 function EffectsManager.spawnMadaraMeteorShower(
 	player: Player,
 	duration: number,
 	meteorCount: number
 ): ()
-	local safeDuration = math.clamp(duration, 2, 16)
-	local count = math.clamp(math.floor(meteorCount), 2, 18)
+	local _, _, hrp = getCharacterParts(player)
+	if not hrp then
+		return
+	end
+
+	local safeDuration = math.clamp(duration, 2.5, 16)
+	local count = math.clamp(math.floor(meteorCount), 2, 16)
 	local interval = safeDuration / count
+
+	-- FASE 1: Madara aparece en lo alto realizando el sello de invocación
+	local madaraCF = computeSideCFrame(hrp, 20, 0, 14)
+	local madara = AnimeRigs.spawn("MADARA", madaraCF, Workspace, 1.2)
+	animateRigEntrance(madara, madaraCF, safeDuration + 1.8)
+
+	-- Pose de sellos -> brazos abiertos hacia el cielo
+	AnimeRigs.tweenPose(madara, {
+		LeftShoulder = CFrame.Angles(math.rad(68), math.rad(35), math.rad(18)),
+		RightShoulder = CFrame.Angles(math.rad(68), math.rad(-35), math.rad(-18)),
+		LeftElbow = CFrame.Angles(math.rad(45), 0, 0),
+		RightElbow = CFrame.Angles(math.rad(45), 0, 0),
+	}, 0.35)
+
+	-- Portal circular de invocación en el cielo
+	local portal = Instance.new("Part")
+	portal.Name = "MadaraSummonPortal"
+	portal.Shape = Enum.PartType.Cylinder
+	portal.Size = Vector3.new(0.6, 2, 2)
+	portal.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 48, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	portal.Color = Color3.fromRGB(148, 102, 196)
+	portal.Material = Enum.Material.Neon
+	portal.Transparency = 0.35
+	portal.Anchored = true
+	portal.CanCollide = false
+	portal.Parent = Workspace
+
+	TweenService:Create(
+		portal,
+		TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.6, 36, 36) }
+	):Play()
+	Debris:AddItem(portal, safeDuration + 1.5)
+	playWorldSound(madaraCF.Position, SFX.MAGIC, 0.75, 0.72)
 
 	emitClientEffect(player, {
 		type = "ACTIVE_EFFECT",
 		id = "METEOR_SHOWER",
 		label = "Meteoros de Madara",
 		duration = safeDuration,
-		color = { 249, 115, 22 },
+		color = { 214, 114, 72 },
 	})
 
-	task.spawn(function()
+	task.delay(0.45, function()
+		if madara.model.Parent then
+			AnimeRigs.tweenPose(madara, {
+				LeftShoulder = CFrame.Angles(math.rad(150), 0, math.rad(-25)),
+				RightShoulder = CFrame.Angles(math.rad(150), 0, math.rad(25)),
+				Neck = CFrame.Angles(math.rad(-16), 0, 0),
+			}, 0.35)
+		end
+
+		-- FASE 2: Lluvia de meteoros desde el portal hacia el jugador
 		for i = 1, count do
-			local _, _, hrp = getCharacterParts(player)
-			if not hrp then
+			local _, _, currentHrp = getCharacterParts(player)
+			if not currentHrp then
 				break
 			end
 
-			local targetPos = hrp.Position
-				+ Vector3.new(math.random(-14, 14), 0, math.random(-14, 14))
-			local startPos = targetPos + Vector3.new(math.random(-10, 10), 58, math.random(-10, 10))
+			local targetPos = currentHrp.Position
+				+ Vector3.new(math.random(-13, 13), 0, math.random(-13, 13))
+			local startPos = targetPos + Vector3.new(math.random(-8, 8), 52, math.random(-8, 8))
+
+			if portal.Parent then
+				portal.CFrame = CFrame.new(currentHrp.Position + Vector3.new(0, 48, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			end
 
 			local meteor = Instance.new("Part")
 			meteor.Name = "MadaraMeteor_" .. tostring(i)
 			meteor.Shape = Enum.PartType.Ball
-			meteor.Size = Vector3.new(8.5, 8.5, 8.5)
+			meteor.Size = Vector3.new(8.2, 8.2, 8.2)
 			meteor.CFrame = CFrame.new(startPos)
-			meteor.Color = Color3.fromRGB(68, 32, 28)
+			meteor.Color = Color3.fromRGB(78, 46, 44)
 			meteor.Material = Enum.Material.CrackedLava
 			meteor.Anchored = true
 			meteor.CanCollide = false
 			meteor.Parent = Workspace
 
 			local fire = Instance.new("ParticleEmitter")
-			fire.Color = ColorSequence.new(Color3.fromRGB(251, 146, 60), Color3.fromRGB(220, 38, 38))
-			fire.Rate = 60
-			fire.Lifetime = NumberRange.new(0.4, 0.8)
+			fire.Color = ColorSequence.new(Color3.fromRGB(224, 134, 68), Color3.fromRGB(198, 72, 68))
+			fire.Rate = 50
+			fire.Lifetime = NumberRange.new(0.35, 0.75)
 			fire.Speed = NumberRange.new(4, 12)
-			fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 0) })
-			fire.LightEmission = 1
+			fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.8), NumberSequenceKeypoint.new(1, 0) })
+			fire.LightEmission = 0.85
 			fire.Parent = meteor
 
-			local light = Instance.new("PointLight")
-			light.Color = Color3.fromRGB(251, 146, 60)
-			light.Brightness = 5
-			light.Range = 36
-			light.Parent = meteor
-
-			local fallTime = 0.72
-			local fallTween = TweenService:Create(
+			local fallTime = 0.7
+			TweenService:Create(
 				meteor,
 				TweenInfo.new(fallTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 				{ CFrame = CFrame.new(targetPos) * CFrame.Angles(3, 2, 1) }
-			)
-			fallTween:Play()
+			):Play()
 
 			task.delay(fallTime, function()
 				if meteor.Parent then
 					meteor:Destroy()
 				end
-				createShockwaveRing(targetPos, Color3.fromRGB(249, 115, 22), 28)
+				createShockwaveRing(targetPos, Color3.fromRGB(218, 118, 68), 26)
 				createBurstParticles(
 					targetPos,
-					Color3.fromRGB(251, 146, 60),
-					Color3.fromRGB(239, 68, 68),
-					40,
-					1.4
+					Color3.fromRGB(224, 134, 68),
+					Color3.fromRGB(198, 72, 68),
+					38,
+					1.3
 				)
-				emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.4, duration = 0.4 })
+				playWorldSound(targetPos, SFX.EXPLOSION, 0.75, 0.85)
+				emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.35, duration = 0.4 })
 
-				local _, _, currentHrp = getCharacterParts(player)
-				if currentHrp then
-					local delta = currentHrp.Position - targetPos
+				local _, _, hitHrp = getCharacterParts(player)
+				if hitHrp then
+					local delta = hitHrp.Position - targetPos
 					if delta.Magnitude <= 16 then
 						local pushDir = if delta.Magnitude > 0.1 then delta.Unit else Vector3.new(0, 1, 1)
-						currentHrp.AssemblyLinearVelocity = Vector3.new(
-							pushDir.X * 72,
-							52,
-							pushDir.Z * 72
+						applyAvatarKnockbackStagger(
+							player,
+							Vector3.new(pushDir.X * 68, 48, pushDir.Z * 68),
+							0.38,
+							Color3.fromRGB(224, 134, 68)
 						)
 					end
 				end
@@ -584,6 +753,7 @@ function EffectsManager.spawnMadaraMeteorShower(
 	end)
 end
 
+-- 2C. GOKU — Kamehameha (PUSH_BACK)
 function EffectsManager.spawnGokuKamehameha(
 	player: Player,
 	force: number,
@@ -594,37 +764,54 @@ function EffectsManager.spawnGokuKamehameha(
 		return
 	end
 
-	-- Goku aparece flotando frente al jugador mirándolo directamente
-	local spawnPos = hrp.Position + hrp.CFrame.LookVector * 18 + Vector3.new(0, 5, 0)
-	local originCF = CFrame.lookAt(spawnPos, hrp.Position)
-	local model, torso = buildAnimeFigure("GOKU", originCF, "GOKU • KAMEHAMEHA")
+	-- FASE 1: Goku aparece flotando frente al jugador y adopta la postura clásica de carga
+	local gokuCF = computeSideCFrame(hrp, 17, 0, 3.8)
+	local goku = AnimeRigs.spawn("GOKU", gokuCF, Workspace, 1.1)
+	animateRigEntrance(goku, gokuCF, 2.2)
 
-	-- Esfera de carga entre las manos
+	-- Postura de carga al costado derecho ("Ka-me-ha-me...")
+	AnimeRigs.tweenPose(goku, {
+		Root = CFrame.Angles(0, math.rad(-32), 0),
+		RightShoulder = CFrame.Angles(math.rad(42), math.rad(25), math.rad(-25)),
+		LeftShoulder = CFrame.Angles(math.rad(55), math.rad(-42), math.rad(28)),
+		RightElbow = CFrame.Angles(math.rad(40), 0, 0),
+		LeftElbow = CFrame.Angles(math.rad(45), 0, 0),
+		Neck = CFrame.Angles(0, math.rad(28), 0),
+	}, 0.35)
+
 	local chargeBall = Instance.new("Part")
 	chargeBall.Name = "KameCharge"
 	chargeBall.Shape = Enum.PartType.Ball
-	chargeBall.Size = Vector3.new(1.5, 1.5, 1.5)
-	chargeBall.CFrame = torso.CFrame * CFrame.new(0, 0.3, -2.5)
-	chargeBall.Color = Color3.fromRGB(34, 211, 238)
+	chargeBall.Size = Vector3.new(1.2, 1.2, 1.2)
+	chargeBall.CFrame = gokuCF * CFrame.new(1.1, -0.2, -1.6)
+	chargeBall.Color = Color3.fromRGB(92, 196, 238)
 	chargeBall.Material = Enum.Material.Neon
 	chargeBall.Anchored = true
 	chargeBall.CanCollide = false
-	chargeBall.Parent = model
+	chargeBall.Parent = goku.model
 
 	TweenService:Create(
 		chargeBall,
-		TweenInfo.new(0.65, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(4.8, 4.8, 4.8) }
+		TweenInfo.new(0.62, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(4.4, 4.4, 4.4), CFrame = gokuCF * CFrame.new(0, 0.2, -2.5) }
 	):Play()
+	playWorldSound(gokuCF.Position, SFX.POWERUP, 0.75, 1.35)
 
-	task.delay(0.7, function()
+	-- FASE 2: Goku empuja ambos brazos hacia adelante y dispara el rayo al jugador
+	task.delay(0.68, function()
 		local _, _, currentHrp = getCharacterParts(player)
-		if not currentHrp or not model.Parent then
-			if model.Parent then
-				model:Destroy()
-			end
+		if not currentHrp or not goku.model.Parent then
 			return
 		end
+
+		AnimeRigs.tweenPose(goku, {
+			Root = CFrame.Angles(math.rad(10), 0, 0),
+			RightShoulder = CFrame.Angles(math.rad(92), 0, math.rad(-14)),
+			LeftShoulder = CFrame.Angles(math.rad(92), 0, math.rad(14)),
+			RightElbow = CFrame.Angles(0, 0, 0),
+			LeftElbow = CFrame.Angles(0, 0, 0),
+			Neck = CFrame.Angles(0, 0, 0),
+		}, 0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 		local startPt = chargeBall.Position
 		local endPt = currentHrp.Position
@@ -632,49 +819,43 @@ function EffectsManager.spawnGokuKamehameha(
 		local dist = math.max(diff.Magnitude, 8)
 		local midPt = startPt + diff * 0.5
 
-		-- Rayo Kamehameha gigante (Cilindro Neon + Beam)
 		local beamPart = Instance.new("Part")
 		beamPart.Name = "KamehamehaBeam"
 		beamPart.Shape = Enum.PartType.Cylinder
-		beamPart.Size = Vector3.new(dist + 8, 5.2, 5.2)
+		beamPart.Size = Vector3.new(dist + 8, 5.0, 5.0)
 		beamPart.CFrame = CFrame.lookAt(midPt, endPt) * CFrame.Angles(0, math.rad(90), 0)
-		beamPart.Color = Color3.fromRGB(56, 189, 248)
+		beamPart.Color = Color3.fromRGB(92, 196, 238)
 		beamPart.Material = Enum.Material.Neon
 		beamPart.Anchored = true
 		beamPart.CanCollide = false
-		beamPart.Parent = model
+		beamPart.Parent = goku.model
 
 		local coreBeam = Instance.new("Part")
 		coreBeam.Name = "KamehamehaCore"
 		coreBeam.Shape = Enum.PartType.Cylinder
-		coreBeam.Size = Vector3.new(dist + 8, 2.4, 2.4)
+		coreBeam.Size = Vector3.new(dist + 8, 2.2, 2.2)
 		coreBeam.CFrame = beamPart.CFrame
-		coreBeam.Color = Color3.fromRGB(255, 255, 255)
+		coreBeam.Color = Color3.fromRGB(248, 250, 252)
 		coreBeam.Material = Enum.Material.Neon
 		coreBeam.Anchored = true
 		coreBeam.CanCollide = false
-		coreBeam.Parent = model
+		coreBeam.Parent = goku.model
 
-		createShockwaveRing(endPt, Color3.fromRGB(34, 211, 238), 26)
-		createBurstParticles(
-			endPt,
-			Color3.fromRGB(34, 211, 238),
-			Color3.fromRGB(255, 255, 255),
-			45,
-			1.4
-		)
+		createShockwaveRing(endPt, Color3.fromRGB(92, 196, 238), 26)
+		createBurstParticles(endPt, Color3.fromRGB(92, 196, 238), Color3.fromRGB(248, 250, 252), 45, 1.3)
+		playWorldSound(endPt, SFX.EXPLOSION, 0.85, 1.15)
 
-		-- Knockback masivo al jugador objetivo
 		local pushDir = if diff.Magnitude > 0.1 then diff.Unit else Vector3.new(0, 0, 1)
-		local safeForce = math.clamp(force, 55, 160)
-		currentHrp.AssemblyLinearVelocity = Vector3.new(
-			pushDir.X * safeForce,
-			math.max(42, safeForce * 0.5),
-			pushDir.Z * safeForce
+		local safeForce = math.clamp(force, 55, 155)
+		applyAvatarKnockbackStagger(
+			player,
+			Vector3.new(pushDir.X * safeForce, math.max(40, safeForce * 0.48), pushDir.Z * safeForce),
+			0.45,
+			Color3.fromRGB(92, 196, 238)
 		)
 
-		emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.8, duration = 0.7 })
-		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 34, 211, 238 }, duration = 0.45 })
+		emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.75, duration = 0.65 })
+		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 92, 196, 238 }, duration = 0.42 })
 
 		if onHitCallback then
 			task.delay(0.35, onHitCallback)
@@ -682,19 +863,18 @@ function EffectsManager.spawnGokuKamehameha(
 
 		TweenService:Create(
 			beamPart,
-			TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			TweenInfo.new(0.62, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{ Transparency = 1, Size = Vector3.new(dist + 8, 0.4, 0.4) }
 		):Play()
 		TweenService:Create(
 			coreBeam,
-			TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{ Transparency = 1 }
 		):Play()
-
-		Debris:AddItem(model, 1.1)
 	end)
 end
 
+-- 2D. NARUTO — Rasengan + Clones de Sombra (PUSH_BACK)
 function EffectsManager.spawnNarutoRasengan(
 	player: Player,
 	force: number,
@@ -705,89 +885,114 @@ function EffectsManager.spawnNarutoRasengan(
 		return
 	end
 
-	-- Naruto principal + 2 clones de sombra con explosión de humo
-	local basePos = hrp.Position + hrp.CFrame.LookVector * 14 + Vector3.new(0, 2, 0)
-	local originCF = CFrame.lookAt(basePos, hrp.Position)
-	createBurstParticles(basePos, Color3.fromRGB(240, 240, 248), Color3.fromRGB(180, 180, 195), 25, 1.0)
+	-- FASE 1: Explosión de humo -> Naruto + 2 Clones de Sombra forman el Rasengan
+	local baseCF = computeSideCFrame(hrp, 15, 0, 2.2)
+	createBurstParticles(baseCF.Position, Color3.fromRGB(238, 242, 246), Color3.fromRGB(168, 178, 192), 26, 0.9)
+	playWorldSound(baseCF.Position, SFX.WHOOSH, 0.7, 1.3)
 
-	local naruto, torso = buildAnimeFigure("NARUTO", originCF, "NARUTO • RASENGAN")
+	local naruto = AnimeRigs.spawn("NARUTO", baseCF, Workspace, 1.05)
+	animateRigEntrance(naruto, baseCF, 1.85)
 
-	-- Clones de sombra a los lados
-	for _, sideOffset in ipairs({ -5.5, 5.5 }) do
-		local clonePos = (originCF * CFrame.new(sideOffset, 0, 2)).Position
-		createBurstParticles(clonePos, Color3.fromRGB(240, 240, 248), Color3.fromRGB(180, 180, 195), 18, 0.9)
-		local cloneModel = buildAnimeFigure(
-			"NARUTO",
-			CFrame.lookAt(clonePos, hrp.Position),
-			"CLON DE SOMBRA"
-		)
-		Debris:AddItem(cloneModel, 1.35)
+	-- Clones de sombra a los lados ayudando a formar la esfera
+	for _, sideOffset in ipairs({ -4.2, 4.2 }) do
+		local cloneCF = baseCF * CFrame.new(sideOffset, 0, 1.2)
+		createBurstParticles(cloneCF.Position, Color3.fromRGB(238, 242, 246), Color3.fromRGB(168, 178, 192), 18, 0.8)
+		local clone = AnimeRigs.spawn("NARUTO", cloneCF, Workspace, 1.0)
+		AnimeRigs.tweenPose(clone, {
+			RightShoulder = CFrame.Angles(math.rad(82), 0, math.rad(-20)),
+			LeftShoulder = CFrame.Angles(math.rad(82), 0, math.rad(20)),
+		}, 0.3)
+		Debris:AddItem(clone.model, 1.1)
 	end
 
-	-- Esfera Rasengan azul girando
+	AnimeRigs.tweenPose(naruto, {
+		RightShoulder = CFrame.Angles(math.rad(88), 0, math.rad(12)),
+		LeftShoulder = CFrame.Angles(math.rad(68), math.rad(-25), math.rad(22)),
+		RightElbow = CFrame.Angles(math.rad(25), 0, 0),
+	}, 0.35)
+
 	local rasengan = Instance.new("Part")
 	rasengan.Name = "RasenganOrb"
 	rasengan.Shape = Enum.PartType.Ball
-	rasengan.Size = Vector3.new(3.2, 3.2, 3.2)
-	rasengan.CFrame = torso.CFrame * CFrame.new(0.8, 0.4, -2.2)
-	rasengan.Color = Color3.fromRGB(96, 165, 250)
+	rasengan.Size = Vector3.new(1.2, 1.2, 1.2)
+	rasengan.CFrame = baseCF * CFrame.new(0.9, 0.4, -2.1)
+	rasengan.Color = Color3.fromRGB(98, 172, 238)
 	rasengan.Material = Enum.Material.Neon
 	rasengan.Anchored = true
 	rasengan.CanCollide = false
-	rasengan.Parent = naruto
+	rasengan.Parent = naruto.model
 
-	task.delay(0.5, function()
+	TweenService:Create(
+		rasengan,
+		TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(3.3, 3.3, 3.3) }
+	):Play()
+
+	-- FASE 2: Naruto embiste hacia el jugador estampando el Rasengan con stagger y blur
+	task.delay(0.52, function()
 		local _, _, currentHrp = getCharacterParts(player)
-		if not currentHrp or not naruto.Parent then
-			if naruto.Parent then
-				naruto:Destroy()
-			end
+		if not currentHrp or not naruto.model.Parent then
 			return
 		end
 
 		local impactPos = currentHrp.Position
+		local approach = impactPos - baseCF.Position
+		local approachDir = if approach.Magnitude > 0.1 then approach.Unit else Vector3.new(0, 0, 1)
+		local lungeCF = CFrame.lookAt(impactPos - approachDir * 3.8, impactPos)
+
+		AnimeRigs.tweenPose(naruto, {
+			Root = CFrame.Angles(math.rad(18), 0, 0),
+			RightShoulder = CFrame.Angles(math.rad(105), 0, 0),
+			LeftShoulder = CFrame.Angles(math.rad(-35), 0, math.rad(-25)),
+		}, 0.2)
+		TweenService:Create(
+			naruto.root,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ CFrame = lungeCF }
+		):Play()
 		TweenService:Create(
 			rasengan,
 			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ CFrame = CFrame.new(impactPos), Size = Vector3.new(7, 7, 7) }
+			{ CFrame = CFrame.new(impactPos), Size = Vector3.new(6.8, 6.8, 6.8) }
 		):Play()
 
 		task.delay(0.24, function()
 			local _, _, hitHrp = getCharacterParts(player)
 			if hitHrp then
-				local diff = hitHrp.Position - basePos
+				local diff = hitHrp.Position - baseCF.Position
 				local pushDir = if diff.Magnitude > 0.1 then diff.Unit else Vector3.new(0, 0, 1)
-				local safeForce = math.clamp(force, 55, 150)
-				hitHrp.AssemblyLinearVelocity = Vector3.new(
-					pushDir.X * safeForce,
-					math.max(40, safeForce * 0.55),
-					pushDir.Z * safeForce
+				local safeForce = math.clamp(force, 55, 148)
+				applyAvatarKnockbackStagger(
+					player,
+					Vector3.new(pushDir.X * safeForce, math.max(38, safeForce * 0.52), pushDir.Z * safeForce),
+					0.42,
+					Color3.fromRGB(98, 172, 238)
 				)
 			end
-			createShockwaveRing(impactPos, Color3.fromRGB(96, 165, 250), 24)
+			createShockwaveRing(impactPos, Color3.fromRGB(98, 172, 238), 24)
 			createBurstParticles(
 				impactPos,
-				Color3.fromRGB(96, 165, 250),
-				Color3.fromRGB(251, 146, 60),
+				Color3.fromRGB(98, 172, 238),
+				Color3.fromRGB(238, 142, 62),
 				40,
-				1.3
+				1.25
 			)
-			emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.6, duration = 0.55 })
-			emitClientEffect(player, { type = "SCREEN_BLUR", duration = 2.0 })
+			playWorldSound(impactPos, SFX.IMPACT, 0.85, 0.9)
+			emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.55, duration = 0.52 })
+			emitClientEffect(player, { type = "SCREEN_BLUR", duration = 1.8 })
 
 			if onHitCallback then
 				task.delay(0.3, onHitCallback)
 			end
-
-			Debris:AddItem(naruto, 0.7)
 		end)
 	end)
 end
 
 -- ============================================================================
--- 3. Modificadores Individuales (Gravedad, Escala, Velocidad, Hielo)
+-- 3. Modificadores Individuales con Personajes Articulados (Gojo, Majin Buu, Haku)
 -- ============================================================================
 
+-- 3A. GOJO — Infinito Azul / Rojo (LOW_GRAVITY / HIGH_GRAVITY)
 function EffectsManager.applyIndividualGravity(
 	player: Player,
 	gravityScale: number,
@@ -801,59 +1006,149 @@ function EffectsManager.applyIndividualGravity(
 	local token = (gravityTokenByPlayer[player] or 0) + 1
 	gravityTokenByPlayer[player] = token
 
-	-- Eliminar fuerza anterior si existe
-	local oldForce = hrp:FindFirstChild("TikSyncGravityForce")
-	if oldForce then
-		oldForce:Destroy()
-	end
-	local oldAttach = hrp:FindFirstChild("TikSyncGravityAttachment")
-	if oldAttach then
-		oldAttach:Destroy()
-	end
-
-	local safeScale = math.clamp(gravityScale, 0.2, 2.6)
+	local safeScale = math.clamp(gravityScale, 0.22, 2.5)
 	local safeDuration = math.clamp(duration, 3, 45)
-
-	-- Calcular masa total del personaje para aplicar VectorForce exacto individual
-	local totalMass = 0
-	for _, desc in ipairs(char:GetDescendants()) do
-		if desc:IsA("BasePart") and not desc.Massless then
-			totalMass += desc:GetMass()
-		end
-	end
-
-	local attach = Instance.new("Attachment")
-	attach.Name = "TikSyncGravityAttachment"
-	attach.Parent = hrp
-
-	local vectorForce = Instance.new("VectorForce")
-	vectorForce.Name = "TikSyncGravityForce"
-	vectorForce.Attachment0 = attach
-	vectorForce.RelativeTo = Enum.ActuatorRelativeTo.World
-	vectorForce.ApplyAtCenterOfMass = true
-	-- F_extra = m * g * (1 - gravityScale). Si scale < 1 empuja hacia arriba (baja gravedad); si > 1 empuja abajo.
-	local forceY = totalMass * Workspace.Gravity * (1 - safeScale)
-	vectorForce.Force = Vector3.new(0, forceY, 0)
-	vectorForce.Parent = hrp
-
 	local isLow = safeScale < 1
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "INDIVIDUAL_GRAVITY",
-		label = if isLow then "Gravedad Lunar" else "Gravedad Pesada",
-		duration = safeDuration,
-		color = if isLow then { 168, 85, 247 } else { 244, 63, 94 },
-	})
+	local effectColor = if isLow then Color3.fromRGB(96, 174, 228) else Color3.fromRGB(206, 88, 96)
 
-	task.delay(safeDuration, function()
+	-- FASE 1: Gojo aparece cargando el orbe Azul o Rojo
+	local gojoCF = computeSideCFrame(hrp, 11, -5.0, 4.2)
+	local gojo = AnimeRigs.spawn("GOJO", gojoCF, Workspace, 1.0)
+	animateRigEntrance(gojo, gojoCF, 1.9)
+
+	AnimeRigs.tweenPose(gojo, {
+		RightShoulder = CFrame.Angles(math.rad(120), 0, math.rad(12)),
+		LeftShoulder = CFrame.Angles(math.rad(-15), 0, math.rad(-12)),
+	}, 0.38)
+
+	local techniqueOrb = Instance.new("Part")
+	techniqueOrb.Name = "LimitlessGravityOrb"
+	techniqueOrb.Shape = Enum.PartType.Ball
+	techniqueOrb.Size = Vector3.new(1.0, 1.0, 1.0)
+	techniqueOrb.CFrame = gojoCF * CFrame.new(1.2, 1.5, -2.0)
+	techniqueOrb.Color = effectColor
+	techniqueOrb.Material = Enum.Material.Neon
+	techniqueOrb.Anchored = true
+	techniqueOrb.CanCollide = false
+	techniqueOrb.Parent = gojo.model
+
+	TweenService:Create(
+		techniqueOrb,
+		TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(2.8, 2.8, 2.8) }
+	):Play()
+	playWorldSound(gojoCF.Position, SFX.MAGIC, 0.65, if isLow then 1.3 else 0.78)
+
+	-- FASE 2: El pulso alcanza al jugador activando VectorForce y aura de gravedad
+	task.delay(0.42, function()
 		if gravityTokenByPlayer[player] ~= token then
 			return
 		end
-		if vectorForce.Parent then
-			vectorForce:Destroy()
+		local currentChar, _, currentHrp = getCharacterParts(player)
+		if not currentChar or not currentHrp then
+			return
 		end
-		if attach.Parent then
-			attach:Destroy()
+
+		local oldForce = currentHrp:FindFirstChild("TikSyncGravityForce")
+		if oldForce then
+			oldForce:Destroy()
+		end
+		local oldAttach = currentHrp:FindFirstChild("TikSyncGravityAttachment")
+		if oldAttach then
+			oldAttach:Destroy()
+		end
+
+		local totalMass = 0
+		for _, desc in ipairs(currentChar:GetDescendants()) do
+			if desc:IsA("BasePart") and not desc.Massless then
+				totalMass += desc:GetMass()
+			end
+		end
+
+		local attach = Instance.new("Attachment")
+		attach.Name = "TikSyncGravityAttachment"
+		attach.Parent = currentHrp
+
+		local vectorForce = Instance.new("VectorForce")
+		vectorForce.Name = "TikSyncGravityForce"
+		vectorForce.Attachment0 = attach
+		vectorForce.RelativeTo = Enum.ActuatorRelativeTo.World
+		vectorForce.ApplyAtCenterOfMass = true
+		vectorForce.Force = Vector3.new(0, totalMass * Workspace.Gravity * (1 - safeScale), 0)
+		vectorForce.Parent = currentHrp
+
+		-- Reacción física inmediata sobre el avatar
+		if isLow then
+			currentHrp.AssemblyLinearVelocity = Vector3.new(
+				currentHrp.AssemblyLinearVelocity.X,
+				36,
+				currentHrp.AssemblyLinearVelocity.Z
+			)
+		else
+			currentHrp.AssemblyLinearVelocity = Vector3.new(
+				currentHrp.AssemblyLinearVelocity.X,
+				-30,
+				currentHrp.AssemblyLinearVelocity.Z
+			)
+		end
+
+		createShockwaveRing(currentHrp.Position, effectColor, 20)
+		attachTemporaryBodyAura(currentHrp, "TikSyncGravityAura", effectColor, Color3.fromRGB(241, 245, 249), safeDuration)
+		emitClientEffect(player, {
+			type = "SCREEN_FLASH",
+			color = if isLow then { 96, 174, 228 } else { 206, 88, 96 },
+			duration = 0.35,
+		})
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "INDIVIDUAL_GRAVITY",
+			label = if isLow then "Infinito Azul (Lunar)" else "Infinito Rojo (Pesada)",
+			duration = safeDuration,
+			color = if isLow then { 96, 174, 228 } else { 206, 88, 96 },
+		})
+
+		task.delay(safeDuration, function()
+			if gravityTokenByPlayer[player] ~= token then
+				return
+			end
+			if vectorForce.Parent then
+				vectorForce:Destroy()
+			end
+			if attach.Parent then
+				attach:Destroy()
+			end
+		end)
+	end)
+end
+
+-- 3B. MAJIN BUU — Rayo de Transformación (GIANT_OR_TINY con transición animada)
+local function smoothScaleCharacter(player: Player, fromScale: number, toScale: number, duration: number): ()
+	local steps = 12
+	local stepWait = duration / steps
+	local scaleNames = { "BodyHeightScale", "BodyWidthScale", "BodyDepthScale", "HeadScale" }
+
+	task.spawn(function()
+		for i = 1, steps do
+			local currentChar, currentHum = getCharacterParts(player)
+			if not currentChar or not currentHum then
+				return
+			end
+			local alpha = i / steps
+			local val = fromScale + (toScale - fromScale) * alpha
+			local modified = false
+			for _, propName in ipairs(scaleNames) do
+				local nv = currentHum:FindFirstChild(propName)
+				if nv and nv:IsA("NumberValue") then
+					nv.Value = val
+					modified = true
+				end
+			end
+			if not modified then
+				pcall(function()
+					currentChar:ScaleTo(val)
+				end)
+			end
+			task.wait(stepWait)
 		end
 	end)
 end
@@ -863,67 +1158,82 @@ function EffectsManager.applyCharacterScale(
 	scaleFactor: number,
 	duration: number
 ): ()
-	local char, humanoid = getCharacterParts(player)
-	if not char or not humanoid then
+	local _, _, hrp = getCharacterParts(player)
+	if not hrp then
 		return
 	end
 
 	local token = (scaleTokenByPlayer[player] or 0) + 1
 	scaleTokenByPlayer[player] = token
 
-	local safeScale = math.clamp(scaleFactor, 0.45, 2.3)
+	local safeScale = math.clamp(scaleFactor, 0.48, 2.2)
 	local safeDuration = math.clamp(duration, 3, 40)
-
-	local scaleNames = { "BodyHeightScale", "BodyWidthScale", "BodyDepthScale", "HeadScale" }
-	local modified = false
-	for _, name in ipairs(scaleNames) do
-		local val = humanoid:FindFirstChild(name)
-		if val and val:IsA("NumberValue") then
-			val.Value = safeScale
-			modified = true
-		end
-	end
-
-	-- Respaldo moderno para modelos R15/R6 mediante Model:ScaleTo
-	if not modified then
-		pcall(function()
-			char:ScaleTo(safeScale)
-		end)
-	end
-
 	local isGiant = safeScale > 1
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "CHARACTER_SCALE",
-		label = if isGiant then "Modo Gigante" else "Modo Miniatura",
-		duration = safeDuration,
-		color = { 236, 72, 153 },
-	})
 
-	task.delay(safeDuration, function()
+	-- FASE 1: Majin Buu aparece y dispara su rayo mágico desde la antena
+	local buuCF = computeSideCFrame(hrp, 12, 3.8, 2.2)
+	local buu = AnimeRigs.spawn("MAJIN_BUU", buuCF, Workspace, 1.0)
+	animateRigEntrance(buu, buuCF, 1.9)
+
+	AnimeRigs.tweenPose(buu, {
+		LeftShoulder = CFrame.Angles(math.rad(135), 0, math.rad(-28)),
+		RightShoulder = CFrame.Angles(math.rad(135), 0, math.rad(28)),
+		Neck = CFrame.Angles(math.rad(22), 0, 0),
+	}, 0.35)
+	playWorldSound(buuCF.Position, SFX.BOING, 0.7, 1.2)
+
+	-- FASE 2: Rayo impacta en el jugador y anima suavemente el cambio de escala
+	task.delay(0.4, function()
 		if scaleTokenByPlayer[player] ~= token then
 			return
 		end
-		local currentChar, currentHum = getCharacterParts(player)
-		if not currentChar or not currentHum then
+		local _, _, currentHrp = getCharacterParts(player)
+		if not currentHrp then
 			return
 		end
-		local restored = false
-		for _, name in ipairs(scaleNames) do
-			local val = currentHum:FindFirstChild(name)
-			if val and val:IsA("NumberValue") then
-				val.Value = 1
-				restored = true
+
+		local startPt = buuCF.Position + Vector3.new(0, 3.2, 0)
+		local endPt = currentHrp.Position
+		local diff = endPt - startPt
+		local dist = math.max(diff.Magnitude, 5)
+
+		local rayPart = Instance.new("Part")
+		rayPart.Name = "MajinBeam"
+		rayPart.Shape = Enum.PartType.Cylinder
+		rayPart.Size = Vector3.new(dist, 1.6, 1.6)
+		rayPart.CFrame = CFrame.lookAt(startPt + diff * 0.5, endPt) * CFrame.Angles(0, math.rad(90), 0)
+		rayPart.Color = Color3.fromRGB(212, 122, 168)
+		rayPart.Material = Enum.Material.Neon
+		rayPart.Anchored = true
+		rayPart.CanCollide = false
+		rayPart.Parent = Workspace
+		TweenService:Create(rayPart, TweenInfo.new(0.42), { Transparency = 1 }):Play()
+		Debris:AddItem(rayPart, 0.45)
+
+		createBurstParticles(endPt, Color3.fromRGB(212, 122, 168), Color3.fromRGB(154, 114, 198), 32, 1.0)
+		createShockwaveRing(endPt, Color3.fromRGB(212, 122, 168), 18)
+		playWorldSound(endPt, SFX.MAGIC, 0.75, if isGiant then 0.8 else 1.45)
+
+		smoothScaleCharacter(player, 1.0, safeScale, 0.42)
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "CHARACTER_SCALE",
+			label = if isGiant then "Rayo Majin: Gigante" else "Rayo Majin: Mini",
+			duration = safeDuration,
+			color = { 212, 122, 168 },
+		})
+
+		task.delay(safeDuration, function()
+			if scaleTokenByPlayer[player] ~= token then
+				return
 			end
-		end
-		if not restored then
-			pcall(function()
-				currentChar:ScaleTo(1)
-			end)
-		end
+			smoothScaleCharacter(player, safeScale, 1.0, 0.38)
+		end)
 	end)
 end
 
+-- 3C. HAKU — Jutsu de Hielo y Espejos Cristalinos (SLIPPERY_FLOOR)
 function EffectsManager.applySlipperyFloor(player: Player, duration: number): ()
 	local _, _, hrp = getCharacterParts(player)
 	if not hrp then
@@ -934,76 +1244,95 @@ function EffectsManager.applySlipperyFloor(player: Player, duration: number): ()
 	iceFloorTokenByPlayer[player] = token
 	local safeDuration = math.clamp(duration, 3, 35)
 
-	-- Partículas de escarcha en los pies del jugador objetivo
-	local frost = Instance.new("ParticleEmitter")
-	frost.Name = "TikSyncIceAura"
-	frost.Color = ColorSequence.new(Color3.fromRGB(186, 230, 253), Color3.fromRGB(56, 189, 248))
-	frost.Rate = 30
-	frost.Lifetime = NumberRange.new(0.4, 0.9)
-	frost.Speed = NumberRange.new(2, 6)
-	frost.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
-	frost.Parent = hrp
+	-- FASE 1: Haku aparece con sus espejos de hielo y barre los brazos congelando el suelo
+	local hakuCF = computeSideCFrame(hrp, 11, -4.5, 2.0)
+	local haku = AnimeRigs.spawn("HAKU", hakuCF, Workspace, 1.0)
+	animateRigEntrance(haku, hakuCF, 2.0)
 
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "SLIPPERY_FLOOR",
-		label = "Jutsu de Hielo",
-		duration = safeDuration,
-		color = { 125, 211, 252 },
-	})
-	emitClientEffect(player, { type = "SCREEN_FLASH", color = { 125, 211, 252 }, duration = 0.5 })
+	AnimeRigs.tweenPose(haku, {
+		LeftShoulder = CFrame.Angles(math.rad(72), math.rad(25), math.rad(-25)),
+		RightShoulder = CFrame.Angles(math.rad(72), math.rad(-25), math.rad(25)),
+	}, 0.35)
+	playWorldSound(hakuCF.Position, SFX.CHIME, 0.7, 1.5)
 
-	local touchedParts: { [BasePart]: PhysicalProperties? } = {}
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	-- FASE 2: Onda de escarcha envuelve los pies del jugador y vuelve resbaloso el suelo
+	task.delay(0.4, function()
+		if iceFloorTokenByPlayer[player] ~= token then
+			return
+		end
+		local _, _, currentHrp = getCharacterParts(player)
+		if not currentHrp then
+			return
+		end
 
-	local startClock = os.clock()
-	local conn: RBXScriptConnection
-	conn = RunService.Heartbeat:Connect(function()
-		if iceFloorTokenByPlayer[player] ~= token or os.clock() - startClock >= safeDuration then
-			conn:Disconnect()
-			if frost.Parent then
-				frost:Destroy()
+		createShockwaveRing(currentHrp.Position - Vector3.new(0, 2.4, 0), Color3.fromRGB(162, 214, 236), 24)
+
+		local frost = Instance.new("ParticleEmitter")
+		frost.Name = "TikSyncIceAura"
+		frost.Color = ColorSequence.new(Color3.fromRGB(196, 230, 246), Color3.fromRGB(122, 186, 224))
+		frost.Rate = 30
+		frost.Lifetime = NumberRange.new(0.4, 0.85)
+		frost.Speed = NumberRange.new(2, 6)
+		frost.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(1, 0) })
+		frost.Parent = currentHrp
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "SLIPPERY_FLOOR",
+			label = "Jutsu de Hielo (Haku)",
+			duration = safeDuration,
+			color = { 142, 202, 228 },
+		})
+		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 162, 214, 236 }, duration = 0.4 })
+
+		local touchedParts: { [BasePart]: PhysicalProperties? } = {}
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+		local startClock = os.clock()
+		local conn: RBXScriptConnection
+		conn = RunService.Heartbeat:Connect(function()
+			if iceFloorTokenByPlayer[player] ~= token or os.clock() - startClock >= safeDuration then
+				conn:Disconnect()
+				if frost.Parent then
+					frost:Destroy()
+				end
+				for part, originalProps in pairs(touchedParts) do
+					if part.Parent then
+						part.CustomPhysicalProperties = originalProps
+					end
+				end
+				return
 			end
-			for part, originalProps in pairs(touchedParts) do
-				if part.Parent then
-					part.CustomPhysicalProperties = originalProps
+
+			local char, _, loopHrp = getCharacterParts(player)
+			if not char or not loopHrp then
+				return
+			end
+
+			rayParams.FilterDescendantsInstances = { char }
+			local hit = Workspace:Raycast(loopHrp.Position, Vector3.new(0, -6, 0), rayParams)
+			if hit and hit.Instance and hit.Instance:IsA("BasePart") then
+				local ground = hit.Instance
+				if touchedParts[ground] == nil and ground:GetAttribute("IsKillBrick") ~= true then
+					touchedParts[ground] = ground.CustomPhysicalProperties
+					ground.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.01, 0.1, 100, 1)
+				end
+				local vel = loopHrp.AssemblyLinearVelocity
+				local horiz = Vector3.new(vel.X, 0, vel.Z)
+				if horiz.Magnitude > 5 then
+					loopHrp.AssemblyLinearVelocity = Vector3.new(vel.X * 1.032, vel.Y, vel.Z * 1.032)
 				end
 			end
-			return
-		end
-
-		local char, _, currentHrp = getCharacterParts(player)
-		if not char or not currentHrp then
-			return
-		end
-
-		rayParams.FilterDescendantsInstances = { char }
-		local hit = Workspace:Raycast(currentHrp.Position, Vector3.new(0, -6, 0), rayParams)
-		if hit and hit.Instance and hit.Instance:IsA("BasePart") then
-			local ground = hit.Instance
-			if touchedParts[ground] == nil and ground:GetAttribute("IsKillBrick") ~= true then
-				touchedParts[ground] = ground.CustomPhysicalProperties
-				ground.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.01, 0.1, 100, 1)
-			end
-			-- Ligero deslizamiento lateral al correr sobre hielo
-			local vel = currentHrp.AssemblyLinearVelocity
-			local horiz = Vector3.new(vel.X, 0, vel.Z)
-			if horiz.Magnitude > 5 then
-				currentHrp.AssemblyLinearVelocity = Vector3.new(
-					vel.X * 1.035,
-					vel.Y,
-					vel.Z * 1.035
-				)
-			end
-		end
+		end)
 	end)
 end
 
 -- ============================================================================
--- 4. Ayudas Visuales Anime
+-- 4. Ayudas con Coreografías Sincronizadas en 2 Fases
 -- ============================================================================
 
+-- 4A. GOKU — Bendición Aura Super Saiyajin (SUPER_SPEED)
 function EffectsManager.applySuperSpeed(
 	player: Player,
 	walkSpeed: number,
@@ -1022,73 +1351,96 @@ function EffectsManager.applySuperSpeed(
 	local safeJump = math.clamp(jumpPower, 55, 130)
 	local safeDuration = math.clamp(duration, 3, 45)
 
-	humanoid.UseJumpPower = true
-	humanoid.WalkSpeed = safeSpeed
-	humanoid.JumpPower = safeJump
+	-- FASE 1: Goku aparece junto al jugador cargando su aura dorada con las Esferas del Dragón
+	local gokuCF = computeSideCFrame(hrp, 7.5, -5.0, 2.0)
+	local goku = AnimeRigs.spawn("GOKU", gokuCF, Workspace, 1.0)
+	animateRigEntrance(goku, gokuCF, 2.0)
 
-	-- Limpiar aura previa si existe
-	local oldAura = hrp:FindFirstChild("TikSyncSSJAura")
-	if oldAura then
-		oldAura:Destroy()
-	end
-	local oldLight = hrp:FindFirstChild("TikSyncSSJLight")
-	if oldLight then
-		oldLight:Destroy()
-	end
+	AnimeRigs.tweenPose(goku, {
+		LeftShoulder = CFrame.Angles(math.rad(-25), 0, math.rad(-35)),
+		RightShoulder = CFrame.Angles(math.rad(-25), 0, math.rad(35)),
+		LeftElbow = CFrame.Angles(math.rad(55), 0, 0),
+		RightElbow = CFrame.Angles(math.rad(55), 0, 0),
+		Neck = CFrame.Angles(math.rad(-18), 0, 0),
+	}, 0.35)
+	playWorldSound(gokuCF.Position, SFX.POWERUP, 0.72, 1.1)
 
-	local aura = Instance.new("ParticleEmitter")
-	aura.Name = "TikSyncSSJAura"
-	aura.Color = ColorSequence.new(Color3.fromRGB(250, 204, 21), Color3.fromRGB(254, 240, 138))
-	aura.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.8),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	aura.Rate = 55
-	aura.Lifetime = NumberRange.new(0.35, 0.7)
-	aura.Speed = NumberRange.new(6, 14)
-	aura.SpreadAngle = Vector2.new(35, 35)
-	aura.LightEmission = 1
-	aura.Parent = hrp
-
-	local light = Instance.new("PointLight")
-	light.Name = "TikSyncSSJLight"
-	light.Color = Color3.fromRGB(250, 204, 21)
-	light.Brightness = 3.2
-	light.Range = 22
-	light.Parent = hrp
-
-	createShockwaveRing(hrp.Position, Color3.fromRGB(250, 204, 21), 18)
-
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "SUPER_SPEED",
-		label = "Aura Super Saiyajin",
-		duration = safeDuration,
-		color = { 250, 204, 21 },
-	})
-
-	task.delay(safeDuration, function()
+	-- FASE 2: Goku transfiere el ki -> aura dorada + chispas eléctricas + impulso en el jugador
+	task.delay(0.4, function()
 		if speedTokenByPlayer[player] ~= token then
 			return
 		end
 		local _, currentHum, currentHrp = getCharacterParts(player)
-		if currentHum then
-			currentHum.WalkSpeed = DEFAULT_WALK_SPEED
-			currentHum.JumpPower = DEFAULT_JUMP_POWER
+		if not currentHum or not currentHrp then
+			return
 		end
-		if currentHrp then
-			local a = currentHrp:FindFirstChild("TikSyncSSJAura")
-			if a then
-				a:Destroy()
-			end
-			local l = currentHrp:FindFirstChild("TikSyncSSJLight")
-			if l then
-				l:Destroy()
-			end
+
+		if goku.model.Parent then
+			AnimeRigs.tweenPose(goku, {
+				LeftShoulder = CFrame.Angles(math.rad(90), 0, math.rad(10)),
+				RightShoulder = CFrame.Angles(math.rad(90), 0, math.rad(-10)),
+				Neck = CFrame.Angles(0, 0, 0),
+			}, 0.2)
 		end
+
+		currentHum.UseJumpPower = true
+		currentHum.WalkSpeed = safeSpeed
+		currentHum.JumpPower = safeJump
+		currentHrp.AssemblyLinearVelocity = Vector3.new(
+			currentHrp.AssemblyLinearVelocity.X,
+			math.max(currentHrp.AssemblyLinearVelocity.Y, 26),
+			currentHrp.AssemblyLinearVelocity.Z
+		)
+
+		local oldLight = currentHrp:FindFirstChild("TikSyncSSJLight")
+		if oldLight then
+			oldLight:Destroy()
+		end
+		local light = Instance.new("PointLight")
+		light.Name = "TikSyncSSJLight"
+		light.Color = Color3.fromRGB(238, 194, 72)
+		light.Brightness = 2.6
+		light.Range = 22
+		light.Parent = currentHrp
+
+		attachTemporaryBodyAura(
+			currentHrp,
+			"TikSyncSSJAura",
+			Color3.fromRGB(238, 194, 72),
+			Color3.fromRGB(252, 240, 178),
+			safeDuration
+		)
+		createShockwaveRing(currentHrp.Position, Color3.fromRGB(238, 194, 72), 20)
+		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 238, 194, 72 }, duration = 0.32 })
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "SUPER_SPEED",
+			label = "Aura Super Saiyajin",
+			duration = safeDuration,
+			color = { 218, 174, 72 },
+		})
+
+		task.delay(safeDuration, function()
+			if speedTokenByPlayer[player] ~= token then
+				return
+			end
+			local _, endHum, endHrp = getCharacterParts(player)
+			if endHum then
+				endHum.WalkSpeed = DEFAULT_WALK_SPEED
+				endHum.JumpPower = DEFAULT_JUMP_POWER
+			end
+			if endHrp then
+				local l = endHrp:FindFirstChild("TikSyncSSJLight")
+				if l then
+					l:Destroy()
+				end
+			end
+		end)
 	end)
 end
 
+-- 4B. SASUKE — Puente de Energía Susanoo (SPAWN_BRIDGE)
 function EffectsManager.spawnSusanooBridge(
 	player: Player,
 	length: number,
@@ -1099,135 +1451,295 @@ function EffectsManager.spawnSusanooBridge(
 		return
 	end
 
-	local safeLength = math.clamp(length, 16, 65)
+	local safeLength = math.clamp(length, 18, 68)
 	local safeDuration = math.clamp(duration, 4, 40)
 
-	local forward = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
-	if forward.Magnitude < 0.1 then
-		forward = Vector3.new(0, 0, -1)
-	else
-		forward = forward.Unit
-	end
+	-- FASE 1: Sasuke aparece al costado invocando el Susanoo con el brazo extendido
+	local sasukeCF = computeSideCFrame(hrp, 7.0, 5.5, 2.0)
+	local sasuke = AnimeRigs.spawn("SASUKE", sasukeCF, Workspace, 1.05)
+	animateRigEntrance(sasuke, sasukeCF, 2.0)
 
-	local startPos = hrp.Position + Vector3.new(0, -3.4, 0) + forward * 3
-	local centerPos = startPos + forward * (safeLength * 0.5)
-	local bridgeCF = CFrame.lookAt(centerPos, centerPos + forward)
+	AnimeRigs.tweenPose(sasuke, {
+		RightShoulder = CFrame.Angles(math.rad(95), 0, math.rad(-12)),
+		LeftShoulder = CFrame.Angles(math.rad(-15), 0, math.rad(-18)),
+		Root = CFrame.Angles(0, math.rad(-15), 0),
+	}, 0.35)
+	playWorldSound(sasukeCF.Position, SFX.MAGIC, 0.7, 0.9)
 
-	local bridge = Instance.new("Part")
-	bridge.Name = "SusanooBridge_" .. player.Name
-	bridge.Size = Vector3.new(8.5, 1.2, 2)
-	bridge.CFrame = CFrame.lookAt(startPos, startPos + forward)
-	bridge.Color = Color3.fromRGB(168, 85, 247)
-	bridge.Material = Enum.Material.Neon
-	bridge.Transparency = 0.25
-	bridge.Anchored = true
-	bridge.CanCollide = true
-	bridge.Parent = Workspace
-
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(168, 85, 247)
-	light.Brightness = 3
-	light.Range = 28
-	light.Parent = bridge
-
-	TweenService:Create(
-		bridge,
-		TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{
-			Size = Vector3.new(8.5, 1.2, safeLength),
-			CFrame = bridgeCF,
-		}
-	):Play()
-
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "SUSANOO_BRIDGE",
-		label = "Puente Susanoo",
-		duration = safeDuration,
-		color = { 168, 85, 247 },
-	})
-
-	task.delay(math.max(1, safeDuration - 1.2), function()
-		if bridge.Parent then
-			TweenService:Create(
-				bridge,
-				TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{ Transparency = 0.95 }
-			):Play()
+	-- FASE 2: El puente Susanoo se despliega bajo los pies del jugador con chispas violeta
+	task.delay(0.38, function()
+		local _, _, currentHrp = getCharacterParts(player)
+		if not currentHrp then
+			return
 		end
-	end)
 
-	Debris:AddItem(bridge, safeDuration)
+		local forward = Vector3.new(currentHrp.CFrame.LookVector.X, 0, currentHrp.CFrame.LookVector.Z)
+		if forward.Magnitude < 0.1 then
+			forward = Vector3.new(0, 0, -1)
+		else
+			forward = forward.Unit
+		end
+
+		local startPos = currentHrp.Position + Vector3.new(0, -3.4, 0) + forward * 2.5
+		local centerPos = startPos + forward * (safeLength * 0.5)
+		local bridgeCF = CFrame.lookAt(centerPos, centerPos + forward)
+
+		local bridge = Instance.new("Part")
+		bridge.Name = "SusanooBridge_" .. player.Name
+		bridge.Size = Vector3.new(8.8, 1.2, 2)
+		bridge.CFrame = CFrame.lookAt(startPos, startPos + forward)
+		bridge.Color = Color3.fromRGB(138, 106, 204)
+		bridge.Material = Enum.Material.ForceField
+		bridge.Transparency = 0.2
+		bridge.Anchored = true
+		bridge.CanCollide = true
+		bridge.Parent = Workspace
+
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(138, 106, 204)
+		light.Brightness = 2.2
+		light.Range = 24
+		light.Parent = bridge
+
+		TweenService:Create(
+			bridge,
+			TweenInfo.new(0.48, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Size = Vector3.new(8.8, 1.2, safeLength),
+				CFrame = bridgeCF,
+			}
+		):Play()
+
+		attachTemporaryBodyAura(
+			currentHrp,
+			"SusanooStepAura",
+			Color3.fromRGB(138, 106, 204),
+			Color3.fromRGB(224, 228, 236),
+			1.5
+		)
+		createShockwaveRing(startPos, Color3.fromRGB(138, 106, 204), 16)
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "SUSANOO_BRIDGE",
+			label = "Puente Susanoo",
+			duration = safeDuration,
+			color = { 138, 106, 204 },
+		})
+
+		task.delay(math.max(1, safeDuration - 1.2), function()
+			if bridge.Parent then
+				TweenService:Create(
+					bridge,
+					TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ Transparency = 0.95 }
+				):Play()
+			end
+		end)
+
+		Debris:AddItem(bridge, safeDuration)
+	end)
 end
 
+-- 4C. GOKU + NUBE VOLADORA (SKIP_STAGE -> Siguiente Checkpoint)
 function EffectsManager.flyOnNimbusToCFrame(player: Player, destinationCF: CFrame): ()
 	local _, _, hrp = getCharacterParts(player)
 	if not hrp then
 		return
 	end
 
-	local cloud = Instance.new("Part")
-	cloud.Name = "KintoUnNimbus"
-	cloud.Shape = Enum.PartType.Ball
-	cloud.Size = Vector3.new(7.5, 2.6, 7.5)
-	cloud.Color = Color3.fromRGB(250, 204, 21)
-	cloud.Material = Enum.Material.Neon
-	cloud.Anchored = true
-	cloud.CanCollide = false
-	cloud.CFrame = CFrame.new(hrp.Position + Vector3.new(0, -3.2, 0))
-	cloud.Parent = Workspace
+	-- FASE 1: Goku aparece junto al jugador sobre la Nube Voladora llamando a otra nube
+	local gokuCF = computeSideCFrame(hrp, 6.5, 5.2, 3.0)
+	local goku = AnimeRigs.spawn("GOKU", gokuCF, Workspace, 0.95)
+	local gokuCloud = AnimeRigs.buildNimbusCloud(gokuCF.Position - Vector3.new(0, 3.0, 0), Workspace)
+	animateRigEntrance(goku, gokuCF, 1.9)
+	Debris:AddItem(gokuCloud, 1.9)
 
-	local trail = Instance.new("ParticleEmitter")
-	trail.Color = ColorSequence.new(Color3.fromRGB(250, 204, 21), Color3.fromRGB(255, 255, 255))
-	trail.Rate = 45
-	trail.Lifetime = NumberRange.new(0.4, 0.8)
-	trail.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
-	trail.LightEmission = 1
-	trail.Parent = cloud
+	AnimeRigs.tweenPose(goku, {
+		RightShoulder = CFrame.Angles(math.rad(152), 0, math.rad(18)),
+		RightElbow = CFrame.Angles(math.rad(15), 0, 0),
+	}, 0.32)
+	playWorldSound(hrp.Position, SFX.MAGIC, 0.72, 1.25)
 
-	hrp.Anchored = true
-	local destPos = destinationCF.Position + Vector3.new(0, 2.5, 0)
-	local flightTime = 1.15
-
-	TweenService:Create(
-		hrp,
-		TweenInfo.new(flightTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-		{ CFrame = CFrame.new(destPos) }
-	):Play()
-
-	TweenService:Create(
-		cloud,
-		TweenInfo.new(flightTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-		{ CFrame = CFrame.new(destPos + Vector3.new(0, -3.2, 0)) }
-	):Play()
-
-	task.delay(flightTime + 0.05, function()
-		if hrp.Parent then
-			hrp.Anchored = false
-			hrp.AssemblyLinearVelocity = Vector3.zero
+	-- FASE 2: La Nube Voladora aparece bajo el jugador y lo transporta en arco suave
+	task.delay(0.36, function()
+		local _, _, currentHrp = getCharacterParts(player)
+		if not currentHrp then
+			return
 		end
-		createBurstParticles(destPos, Color3.fromRGB(250, 204, 21), Color3.fromRGB(255, 255, 255), 30, 1.0)
-		Debris:AddItem(cloud, 0.35)
+
+		local startPos = currentHrp.Position
+		local destPos = destinationCF.Position + Vector3.new(0, 2.5, 0)
+		local playerCloud, cloudCore = AnimeRigs.buildNimbusCloud(startPos - Vector3.new(0, 3.2, 0), Workspace)
+
+		currentHrp.Anchored = true
+		local flightTime = 1.25
+		local arcHeight = math.min(24, math.max(10, (destPos - startPos).Magnitude * 0.16))
+		local t0 = os.clock()
+
+		local conn: RBXScriptConnection
+		conn = RunService.Heartbeat:Connect(function()
+			local alpha = math.clamp((os.clock() - t0) / flightTime, 0, 1)
+			-- Curva suave easeInOutSine + arco parabólico ascendente
+			local smooth = -(math.cos(math.pi * alpha) - 1) * 0.5
+			local arcY = math.sin(math.pi * alpha) * arcHeight
+			local pos = startPos:Lerp(destPos, smooth) + Vector3.new(0, arcY, 0)
+
+			if currentHrp.Parent then
+				local flatTarget = Vector3.new(destPos.X, pos.Y, destPos.Z)
+				if (flatTarget - pos).Magnitude > 0.25 then
+					currentHrp.CFrame = CFrame.lookAt(pos, flatTarget)
+				else
+					currentHrp.CFrame = CFrame.new(pos)
+				end
+			end
+			if cloudCore.Parent then
+				cloudCore.CFrame = CFrame.new(pos - Vector3.new(0, 3.2, 0))
+			end
+
+			if alpha >= 1 then
+				conn:Disconnect()
+				if currentHrp.Parent then
+					currentHrp.Anchored = false
+					currentHrp.AssemblyLinearVelocity = Vector3.zero
+				end
+				createBurstParticles(destPos, Color3.fromRGB(242, 202, 82), Color3.fromRGB(248, 250, 252), 30, 1.0)
+				playWorldSound(destPos, SFX.CHIME, 0.65, 1.2)
+				Debris:AddItem(playerCloud, 0.4)
+			end
+		end)
 	end)
 end
 
+-- 4D. KRILLIN — Semilla del Ermitaño (HEAL_AND_CHECKPOINT)
 function EffectsManager.applySenzuHeal(player: Player): CFrame?
 	local _, humanoid, hrp = getCharacterParts(player)
 	if not humanoid or not hrp then
 		return nil
 	end
 
-	humanoid.Health = humanoid.MaxHealth
-	createShockwaveRing(hrp.Position, Color3.fromRGB(52, 211, 153), 20)
-	createBurstParticles(
-		hrp.Position,
-		Color3.fromRGB(52, 211, 153),
-		Color3.fromRGB(167, 243, 208),
-		35,
-		1.2
-	)
-	emitClientEffect(player, { type = "SCREEN_FLASH", color = { 52, 211, 153 }, duration = 0.45 })
-	return hrp.CFrame + Vector3.new(0, 2.5, 0)
+	local savedCF = hrp.CFrame + Vector3.new(0, 2.5, 0)
+
+	-- FASE 1: Krillin aparece y lanza una Semilla del Ermitaño brillante al jugador
+	local krillinCF = computeSideCFrame(hrp, 8.5, -4.5, 1.6)
+	local krillin = AnimeRigs.spawn("KRILLIN", krillinCF, Workspace, 0.92)
+	animateRigEntrance(krillin, krillinCF, 1.8)
+
+	AnimeRigs.tweenPose(krillin, {
+		RightShoulder = CFrame.Angles(math.rad(135), 0, math.rad(12)),
+		LeftShoulder = CFrame.Angles(math.rad(-12), 0, math.rad(-14)),
+	}, 0.28)
+
+	local bean = Instance.new("Part")
+	bean.Name = "SenzuBean"
+	bean.Shape = Enum.PartType.Ball
+	bean.Size = Vector3.new(1.1, 0.85, 1.1)
+	bean.CFrame = krillinCF * CFrame.new(0.9, 1.2, -1.2)
+	bean.Color = Color3.fromRGB(94, 172, 128)
+	bean.Material = Enum.Material.Neon
+	bean.Anchored = true
+	bean.CanCollide = false
+	bean.Parent = Workspace
+	Debris:AddItem(bean, 0.6)
+
+	playWorldSound(krillinCF.Position, SFX.WHOOSH, 0.6, 1.4)
+
+	TweenService:Create(
+		bean,
+		TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ CFrame = CFrame.new(hrp.Position + Vector3.new(0, 1.0, 0)) }
+	):Play()
+
+	-- FASE 2: Al recibir la semilla, curación 100%, aura esmeralda y salto celebratorio
+	task.delay(0.38, function()
+		if bean.Parent then
+			bean:Destroy()
+		end
+		local _, currentHum, currentHrp = getCharacterParts(player)
+		if not currentHum or not currentHrp then
+			return
+		end
+		currentHum.Health = currentHum.MaxHealth
+		currentHrp.AssemblyLinearVelocity = Vector3.new(
+			currentHrp.AssemblyLinearVelocity.X,
+			math.max(currentHrp.AssemblyLinearVelocity.Y, 24),
+			currentHrp.AssemblyLinearVelocity.Z
+		)
+		createShockwaveRing(currentHrp.Position, Color3.fromRGB(94, 172, 128), 20)
+		createBurstParticles(
+			currentHrp.Position,
+			Color3.fromRGB(94, 172, 128),
+			Color3.fromRGB(204, 240, 218),
+			34,
+			1.1
+		)
+		attachTemporaryBodyAura(
+			currentHrp,
+			"SenzuHealAura",
+			Color3.fromRGB(94, 172, 128),
+			Color3.fromRGB(241, 245, 249),
+			2.0
+		)
+		playWorldSound(currentHrp.Position, SFX.POWERUP, 0.72, 1.25)
+		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 94, 172, 128 }, duration = 0.4 })
+	end)
+
+	return savedCF
+end
+
+-- 4E. NARUTO + ESFERA KURAMA SALVAVIDAS (SPAWN_PET_HELPER)
+local function buildKuramaFoxOrb(position: Vector3): (Model, BasePart)
+	local model = Instance.new("Model")
+	model.Name = "KuramaFoxOrb"
+
+	local core = Instance.new("Part")
+	core.Name = "OrbCore"
+	core.Shape = Enum.PartType.Ball
+	core.Size = Vector3.new(2.1, 2.1, 2.1)
+	core.Color = Color3.fromRGB(232, 126, 48)
+	core.Material = Enum.Material.Neon
+	core.Anchored = true
+	core.CanCollide = false
+	core.CFrame = CFrame.new(position)
+	core.Parent = model
+
+	-- Orejitas estilizadas de zorro Kurama soldadas al orbe
+	for _, xSide in ipairs({ -0.65, 0.65 }) do
+		local ear = Instance.new("Part")
+		ear.Name = "FoxEar"
+		ear.Size = Vector3.new(0.45, 0.95, 0.45)
+		ear.Color = Color3.fromRGB(238, 152, 62)
+		ear.Material = Enum.Material.Neon
+		ear.Anchored = false
+		ear.CanCollide = false
+		ear.Massless = true
+		ear.CFrame = core.CFrame * CFrame.new(xSide, 1.05, 0) * CFrame.Angles(0, 0, math.rad(-xSide * 24))
+		ear.Parent = model
+
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = core
+		w.Part1 = ear
+		w.Parent = ear
+	end
+
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(232, 126, 48)
+	light.Brightness = 2.6
+	light.Range = 16
+	light.Parent = core
+
+	local particles = Instance.new("ParticleEmitter")
+	particles.Color = ColorSequence.new(Color3.fromRGB(232, 126, 48), Color3.fromRGB(242, 202, 82))
+	particles.Rate = 26
+	particles.Lifetime = NumberRange.new(0.35, 0.7)
+	particles.Speed = NumberRange.new(1, 4)
+	particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(1, 0) })
+	particles.LightEmission = 0.85
+	particles.Parent = core
+
+	model.PrimaryPart = core
+	model.Parent = Workspace
+	return model, core
 end
 
 function EffectsManager.grantKuramaHelper(
@@ -1240,107 +1752,113 @@ function EffectsManager.grantKuramaHelper(
 		return
 	end
 
-	-- Reemplazar esfera anterior si ya tenía una
 	local prev = petByPlayer[player]
 	if prev then
 		prev.active = false
 		prev.conn:Disconnect()
-		if prev.orb.Parent then
-			prev.orb:Destroy()
+		if prev.model.Parent then
+			prev.model:Destroy()
 		end
 	end
 
-	local orb = Instance.new("Part")
-	orb.Name = "KuramaHelperOrb_" .. player.Name
-	orb.Shape = Enum.PartType.Ball
-	orb.Size = Vector3.new(2.2, 2.2, 2.2)
-	orb.Color = Color3.fromRGB(249, 115, 22)
-	orb.Material = Enum.Material.Neon
-	orb.Anchored = true
-	orb.CanCollide = false
-	orb.CFrame = CFrame.new(hrp.Position + Vector3.new(3, 3, 0))
-	orb.Parent = Workspace
+	-- FASE 1: Naruto realiza sello de manos invocando el orbe salvavidas de Kurama
+	local narutoCF = computeSideCFrame(hrp, 7.8, 4.8, 1.8)
+	local naruto = AnimeRigs.spawn("NARUTO", narutoCF, Workspace, 1.0)
+	animateRigEntrance(naruto, narutoCF, 1.9)
 
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(249, 115, 22)
-	light.Brightness = 3.2
-	light.Range = 18
-	light.Parent = orb
+	AnimeRigs.tweenPose(naruto, {
+		LeftShoulder = CFrame.Angles(math.rad(68), math.rad(34), math.rad(20)),
+		RightShoulder = CFrame.Angles(math.rad(68), math.rad(-34), math.rad(-20)),
+		LeftElbow = CFrame.Angles(math.rad(48), 0, 0),
+		RightElbow = CFrame.Angles(math.rad(48), 0, 0),
+	}, 0.35)
+	playWorldSound(narutoCF.Position, SFX.POWERUP, 0.7, 1.1)
 
-	local particles = Instance.new("ParticleEmitter")
-	particles.Color = ColorSequence.new(Color3.fromRGB(249, 115, 22), Color3.fromRGB(250, 204, 21))
-	particles.Rate = 28
-	particles.Lifetime = NumberRange.new(0.35, 0.7)
-	particles.Speed = NumberRange.new(1, 4)
-	particles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
-	particles.LightEmission = 1
-	particles.Parent = orb
-
-	createBillboardTag(orb, "KURAMA (SALVAVIDAS)", Color3.fromRGB(249, 115, 22), 2.1)
-
-	local angle = 0
-	local state: PetState
-	local conn = RunService.Heartbeat:Connect(function(dt: number)
-		if not state or not state.active or not orb.Parent then
-			return
-		end
+	-- FASE 2: El orbe Kurama pasa a orbitar al jugador y lo rescata si cae al vacío
+	task.delay(0.4, function()
 		local _, _, currentHrp = getCharacterParts(player)
 		if not currentHrp then
 			return
 		end
 
-		angle += dt * 2.8
-		local orbitOffset = Vector3.new(math.cos(angle) * 3.4, 2.6 + math.sin(angle * 2) * 0.5, math.sin(angle) * 3.4)
-		local targetPos = currentHrp.Position + orbitOffset
-		orb.CFrame = orb.CFrame:Lerp(CFrame.new(targetPos), math.min(1, dt * 10))
+		local petModel, petCore = buildKuramaFoxOrb(narutoCF.Position + Vector3.new(0, 1.5, -1.8))
+		attachTemporaryBodyAura(
+			currentHrp,
+			"KuramaBindAura",
+			Color3.fromRGB(232, 126, 48),
+			Color3.fromRGB(242, 202, 82),
+			1.4
+		)
 
-		-- Detectar caída al vacío y rescatar (1 uso)
-		local safeY = state.getSafeY()
-		if currentHrp.Position.Y < safeY - 22 then
-			state.active = false
-			state.conn:Disconnect()
-			petByPlayer[player] = nil
-
-			local rescueCF = state.getFallbackCFrame()
-			createBurstParticles(
-				currentHrp.Position,
-				Color3.fromRGB(249, 115, 22),
-				Color3.fromRGB(250, 204, 21),
-				45,
-				1.3
-			)
-			currentHrp.CFrame = rescueCF + Vector3.new(0, 6, 0)
-			currentHrp.AssemblyLinearVelocity = Vector3.new(0, 48, 0)
-			createShockwaveRing(rescueCF.Position, Color3.fromRGB(249, 115, 22), 22)
-
-			emitClientEffect(player, {
-				type = "SHIELD_BLOCKED",
-				message = "¡Kurama te salvó de caer al vacío!",
-				remainingCharges = 0,
-			})
-
-			if orb.Parent then
-				orb:Destroy()
+		local angle = 0
+		local state: PetState
+		local conn = RunService.Heartbeat:Connect(function(dt: number)
+			if not state or not state.active or not petCore.Parent then
+				return
 			end
-		end
+			local _, _, loopHrp = getCharacterParts(player)
+			if not loopHrp then
+				return
+			end
+
+			angle += dt * 2.6
+			local orbitOffset = Vector3.new(
+				math.cos(angle) * 3.4,
+				2.6 + math.sin(angle * 2) * 0.45,
+				math.sin(angle) * 3.4
+			)
+			local targetPos = loopHrp.Position + orbitOffset
+			petCore.CFrame = petCore.CFrame:Lerp(CFrame.new(targetPos) * CFrame.Angles(0, -angle, 0), math.min(1, dt * 10))
+
+			local safeY = state.getSafeY()
+			if loopHrp.Position.Y < safeY - 22 then
+				state.active = false
+				state.conn:Disconnect()
+				petByPlayer[player] = nil
+
+				local rescueCF = state.getFallbackCFrame()
+				createBurstParticles(
+					loopHrp.Position,
+					Color3.fromRGB(232, 126, 48),
+					Color3.fromRGB(242, 202, 82),
+					45,
+					1.3
+				)
+				loopHrp.CFrame = rescueCF + Vector3.new(0, 6, 0)
+				loopHrp.AssemblyLinearVelocity = Vector3.new(0, 48, 0)
+				createShockwaveRing(rescueCF.Position, Color3.fromRGB(232, 126, 48), 22)
+				playWorldSound(rescueCF.Position, SFX.POWERUP, 0.8, 1.25)
+
+				emitClientEffect(player, {
+					type = "SHIELD_BLOCKED",
+					message = "¡Kurama te rescató del vacío!",
+					remainingCharges = 0,
+				})
+
+				if petModel.Parent then
+					petModel:Destroy()
+				end
+			end
+		end)
+
+		state = {
+			model = petModel,
+			core = petCore,
+			conn = conn,
+			active = true,
+			getSafeY = getSafeY,
+			getFallbackCFrame = getFallbackCFrame,
+		}
+		petByPlayer[player] = state
+
+		emitClientEffect(player, {
+			type = "ACTIVE_EFFECT",
+			id = "KURAMA_HELPER",
+			label = "Kurama Salvavidas (1 uso)",
+			duration = 120,
+			color = { 232, 126, 48 },
+		})
 	end)
-
-	state = {
-		orb = orb,
-		conn = conn,
-		active = true,
-		getSafeY = getSafeY,
-		getFallbackCFrame = getFallbackCFrame,
-	}
-	petByPlayer[player] = state
-
-	emitClientEffect(player, {
-		type = "ACTIVE_EFFECT",
-		id = "KURAMA_HELPER",
-		label = "Kurama Salvavidas (1 uso)",
-		duration = 120,
-		color = { 249, 115, 22 },
-	})
 end
 
 function EffectsManager.cleanupPlayer(player: Player): ()
@@ -1354,8 +1872,8 @@ function EffectsManager.cleanupPlayer(player: Player): ()
 	if pet then
 		pet.active = false
 		pet.conn:Disconnect()
-		if pet.orb.Parent then
-			pet.orb:Destroy()
+		if pet.model.Parent then
+			pet.model:Destroy()
 		end
 		petByPlayer[player] = nil
 	end

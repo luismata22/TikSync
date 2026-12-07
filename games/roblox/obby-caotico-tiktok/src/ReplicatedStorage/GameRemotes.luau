@@ -10,11 +10,11 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "ObbyTikSyncRemotes"
 
 local REMOTE_NAMES = {
-	"ConfigSyncEvent",  -- Server -> Client: títulos personalizados y regalos configurados en la web
-	"AlertEvent",       -- Server -> Client: banner animado de alerta en vivo y marcador de bandos
-	"EffectsEvent",     -- Server -> Client: CameraShake, efecto borroso/invertido, barra de efectos activos
-	"HudEvent",         -- Server -> Client: etapa actual, total de etapas, cronómetro, victoria
-	"StreamerControl",  -- Client -> Server: cambiar etapas (10/15/25/50), forzar sync web, reiniciar run
+	"ConfigSyncEvent", -- Server -> Client: títulos personalizados y regalos configurados en la web
+	"AlertEvent",      -- Server -> Client: banner animado de alerta en vivo, meta de wins y marcador
+	"EffectsEvent",    -- Server -> Client: CameraShake, flash, blur, sonidos y barra de efectos activos
+	"HudEvent",        -- Server -> Client: wins, targetWins, checkpoint actual, totalCheckpoints, cronómetro
+	"StreamerControl", -- Client -> Server: configurar checkpointCount/targetWins, forzar sync web, reiniciar
 }
 
 export type RemotesTable = {
