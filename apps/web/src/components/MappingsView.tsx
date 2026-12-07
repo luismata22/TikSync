@@ -7,6 +7,7 @@ import {
   Gift,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   Search,
   Shield,
@@ -16,6 +17,7 @@ import {
 import { api, type EventMappingWithAction } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
+import { GiftPicker } from './GiftPicker';
 import { ConfirmModal } from './ConfirmModal';
 import { ParamEditor } from './ParamEditor';
 
@@ -80,6 +82,8 @@ export function MappingsView() {
 
   // Filtro de catálogo visual y modal de regla
   const [giftSearch, setGiftSearch] = useState('');
+  const [visibleCatalogLimit, setVisibleCatalogLimit] = useState(60);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<MappingFormState>(EMPTY_FORM);
   const [isSavingMapping, setIsSavingMapping] = useState(false);
@@ -106,9 +110,38 @@ export function MappingsView() {
     const q = giftSearch.trim().toLowerCase();
     if (!q) return gifts;
     return gifts.filter(
-      (g) => g.name.toLowerCase().includes(q) || String(g.giftId).includes(q),
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        String(g.diamondCount).includes(q) ||
+        String(g.giftId).includes(q),
     );
   }, [gifts, giftSearch]);
+
+  const visibleCatalogGifts = useMemo(
+    () => filteredGifts.slice(0, visibleCatalogLimit),
+    [filteredGifts, visibleCatalogLimit],
+  );
+
+  const handleSyncCatalogGifts = async (): Promise<void> => {
+    setIsSyncingCatalog(true);
+    try {
+      const res = await api.syncTikTokGifts({
+        countryCode: giftsCountryCode,
+        force: true,
+      });
+      await refreshGifts(res.countryCode);
+      if (selectedGameId) {
+        await refreshSelectedGame(selectedGameId);
+      }
+      pushToast('success', res.message);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'No se pudo sincronizar el catálogo de TikTok.';
+      pushToast('error', msg);
+    } finally {
+      setIsSyncingCatalog(false);
+    }
+  };
 
   const actions = selectedGameDetail?.actions ?? [];
   const mappings = selectedGameDetail?.mappings ?? [];
@@ -716,17 +749,34 @@ export function MappingsView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
                 value={giftSearch}
-                onChange={(e) => setGiftSearch(e.target.value)}
-                placeholder="Buscar regalo o ID..."
-                className="w-48 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                onChange={(e) => {
+                  setGiftSearch(e.target.value);
+                  setVisibleCatalogLimit(60);
+                }}
+                placeholder="Buscar por nombre, monedas o ID..."
+                className="w-56 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
               />
             </div>
+
+            <button
+              type="button"
+              disabled={isSyncingCatalog}
+              onClick={() => void handleSyncCatalogGifts()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-1.5 text-xs font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:opacity-50"
+            >
+              {isSyncingCatalog ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Sincronizar TikTok
+            </button>
 
             <button
               type="button"
@@ -739,32 +789,65 @@ export function MappingsView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {filteredGifts.map((gift) => (
-            <button
-              key={gift.id}
-              type="button"
-              onClick={() => openCreateModal(gift)}
-              className="group flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 text-center transition hover:border-fuchsia-500/60 hover:bg-zinc-900"
-            >
-              <GiftAvatar
-                name={gift.name}
-                imageUrl={gift.imageUrl}
-                diamondCount={gift.diamondCount}
-                size="lg"
-              />
-              <div className="w-full">
-                <p className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
-                  {gift.name}
-                </p>
-                <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-300">
-                  <Coins className="h-3 w-3" />
-                  {gift.diamondCount.toLocaleString()}
-                </p>
+        {visibleCatalogGifts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 py-10 text-center text-xs text-zinc-500">
+            No se encontraron regalos que coincidan con "{giftSearch}".
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {visibleCatalogGifts.map((gift) => (
+                <button
+                  key={gift.id}
+                  type="button"
+                  onClick={() => openCreateModal(gift)}
+                  title={`${gift.name} — ${gift.diamondCount.toLocaleString()} monedas (ID ${gift.giftId})`}
+                  className="group flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 text-center transition hover:border-fuchsia-500/60 hover:bg-zinc-900"
+                >
+                  <GiftAvatar
+                    name={gift.name}
+                    imageUrl={gift.imageUrl}
+                    diamondCount={gift.diamondCount}
+                    size="lg"
+                  />
+                  <div className="w-full">
+                    <p className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
+                      {gift.name}
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-300">
+                      <Coins className="h-3 w-3" />
+                      {gift.diamondCount.toLocaleString()}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {filteredGifts.length > visibleCatalogLimit && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
+                <span className="text-xs text-zinc-400">
+                  Mostrando {visibleCatalogGifts.length} de {filteredGifts.length} regalos
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit((prev) => prev + 60)}
+                    className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-fuchsia-500/60 hover:text-white"
+                  >
+                    Cargar más (+60)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit(filteredGifts.length)}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
+                  >
+                    Ver todos ({filteredGifts.length})
+                  </button>
+                </div>
               </div>
-            </button>
-          ))}
-        </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Modal Crear / Editar Regla */}
@@ -860,36 +943,17 @@ export function MappingsView() {
 
               {form.eventType === 'GIFT' && (
                 <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                  <div className="flex items-center gap-3">
-                    <GiftAvatar
-                      name={form.tiktokGiftName || 'Regalo'}
-                      imageUrl={form.giftImageUrl || null}
-                      diamondCount={Number(form.giftCoinValue) || 1}
-                      size="md"
-                    />
-                    <div className="flex-1">
-                      <label className="text-xs font-medium text-zinc-300">
-                        Elegir rápido del catálogo ({giftsCountryCode})
-                      </label>
-                      <select
-                        value={form.tiktokGiftId}
-                        onChange={(e) => {
-                          const found = gifts.find((g) => String(g.giftId) === e.target.value);
-                          if (found) handleSelectGiftInForm(found);
-                        }}
-                        className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-                      >
-                        <option value="">-- Seleccionar regalo --</option>
-                        {gifts.map((g) => (
-                          <option key={g.id} value={String(g.giftId)}>
-                            {g.name} ({g.diamondCount} diamantes — ID {g.giftId})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  <GiftPicker
+                    gifts={gifts}
+                    countryCode={giftsCountryCode}
+                    selectedGiftId={form.tiktokGiftId}
+                    selectedGiftName={form.tiktokGiftName}
+                    selectedGiftCoins={form.giftCoinValue}
+                    selectedGiftImageUrl={form.giftImageUrl}
+                    onSelectGift={handleSelectGiftInForm}
+                  />
 
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 border-t border-zinc-800/70 pt-3 sm:grid-cols-3">
                     <div className="space-y-1">
                       <label className="text-[11px] text-zinc-400">Gift ID</label>
                       <input
@@ -913,7 +977,7 @@ export function MappingsView() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Diamantes</label>
+                      <label className="text-[11px] text-zinc-400">Monedas</label>
                       <input
                         type="number"
                         value={form.giftCoinValue}

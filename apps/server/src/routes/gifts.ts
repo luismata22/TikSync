@@ -1,8 +1,13 @@
 import { Router } from 'express';
-import { CreateGiftCatalogItemSchema, resolveDefaultRobloxAssetId } from '@tiksync/shared';
+import {
+  CreateGiftCatalogItemSchema,
+  SyncGiftsInputSchema,
+  resolveDefaultRobloxAssetId,
+} from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { giftCatalogService, normalizeCountryCode } from '../services/giftCatalogService.js';
+import { tiktokManager } from '../services/tiktokManager.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const giftsRouter = Router();
@@ -24,7 +29,41 @@ giftsRouter.get(
     const countryCode = normalizeCountryCode(rawCountry);
     const gifts = await giftCatalogService.listGifts(countryCode, rawQuery);
 
-    res.json({ countryCode, gifts });
+    res.json({ countryCode, total: gifts.length, gifts });
+  }),
+);
+
+/**
+ * POST /api/gifts/sync
+ * Sincroniza el catálogo completo de regalos de TikTok (imágenes y costos en monedas)
+ * usando `tiktok-live-connector`. Acepta opcionalmente `username` (@usuario en vivo) y `countryCode`.
+ */
+giftsRouter.post(
+  '/sync',
+  asyncHandler(async (req, res) => {
+    const user = getAuthUser(res);
+    const input = SyncGiftsInputSchema.parse(req.body ?? {});
+
+    const targetCountry = normalizeCountryCode(input.countryCode ?? user.countryCode);
+    const activeConnection = tiktokManager.getActiveConnection(user.id);
+    const regionalActiveConnection = tiktokManager.findActiveConnectionByCountry(targetCountry);
+
+    const result = await giftCatalogService.syncGiftsForUser({
+      user,
+      explicitUsername: input.username,
+      explicitCountryCode: targetCountry,
+      activeConnection,
+      regionalActiveConnection,
+      force: input.force,
+    });
+
+    const gifts = await giftCatalogService.listGifts(result.countryCode);
+
+    res.json({
+      ...result,
+      total: gifts.length,
+      gifts,
+    });
   }),
 );
 

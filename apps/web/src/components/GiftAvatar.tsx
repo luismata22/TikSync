@@ -28,15 +28,16 @@ function getTierGradient(diamonds?: number | null): string {
  */
 export function GiftAvatar({ name, imageUrl, diamondCount, size = 'md' }: GiftAvatarProps) {
   const [hasError, setHasError] = useState(false);
+  const cleanUrl = imageUrl?.trim() || null;
 
   useEffect(() => {
     setHasError(false);
-  }, [imageUrl]);
+  }, [cleanUrl]);
 
   const sizeClass = SIZE_CLASSES[size];
   const tierClass = getTierGradient(diamondCount);
 
-  if (!imageUrl || hasError) {
+  if (!cleanUrl || hasError) {
     const initials = name
       .trim()
       .split(/\s+/)
@@ -63,7 +64,7 @@ export function GiftAvatar({ name, imageUrl, diamondCount, size = 'md' }: GiftAv
       title={name}
     >
       <img
-        src={imageUrl}
+        src={cleanUrl}
         alt={name}
         loading="lazy"
         referrerPolicy="no-referrer"

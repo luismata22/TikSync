@@ -38,6 +38,7 @@ tiktokRouter.post(
 
     res.json({
       ...result,
+      total: gifts.length,
       gifts,
     });
   }),

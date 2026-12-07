@@ -842,16 +842,18 @@ export const api = {
   async getGifts(params?: {
     countryCode?: string;
     q?: string;
-  }): Promise<{ countryCode: string; gifts: GiftCatalogItem[] }> {
+  }): Promise<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }> {
     const search = new URLSearchParams();
     if (params?.countryCode) search.set('countryCode', params.countryCode);
     if (params?.q?.trim()) search.set('q', params.q.trim());
     const qs = search.toString() ? `?${search.toString()}` : '';
-    return request<{ countryCode: string; gifts: GiftCatalogItem[] }>(`/api/gifts${qs}`);
+    return request<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }>(
+      `/api/gifts${qs}`,
+    );
   },
 
   async syncTikTokGifts(input?: Partial<SyncGiftsInput>): Promise<SyncGiftsFullResponse> {
-    return request<SyncGiftsFullResponse>('/api/tiktok/sync-gifts', {
+    return request<SyncGiftsFullResponse>('/api/gifts/sync', {
       method: 'POST',
       body: JSON.stringify({ force: true, ...(input ?? {}) }),
     });
@@ -873,12 +875,21 @@ export const api = {
   async adminListGifts(params?: {
     countryCode?: string;
     q?: string;
-  }): Promise<{ countryCode: string; gifts: GiftCatalogItem[] }> {
+  }): Promise<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }> {
     const search = new URLSearchParams();
     if (params?.countryCode) search.set('countryCode', params.countryCode);
     if (params?.q?.trim()) search.set('q', params.q.trim());
     const qs = search.toString() ? `?${search.toString()}` : '';
-    return request<{ countryCode: string; gifts: GiftCatalogItem[] }>(`/api/admin/gifts${qs}`);
+    return request<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }>(
+      `/api/admin/gifts${qs}`,
+    );
+  },
+
+  async adminSyncGifts(input?: Partial<SyncGiftsInput>): Promise<SyncGiftsFullResponse> {
+    return request<SyncGiftsFullResponse>('/api/admin/gifts/sync', {
+      method: 'POST',
+      body: JSON.stringify({ force: true, ...(input ?? {}) }),
+    });
   },
 
   async adminUpdateGift(

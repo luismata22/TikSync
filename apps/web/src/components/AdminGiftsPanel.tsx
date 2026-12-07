@@ -1,41 +1,92 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SUPPORTED_COUNTRIES, type GiftCatalogItem } from '@tiksync/shared';
-import { Coins, Gift, Loader2, RefreshCw, Save, Search } from 'lucide-react';
+import {
+  AtSign,
+  CloudDownload,
+  Coins,
+  Gift,
+  Image as ImageIcon,
+  Loader2,
+  RefreshCw,
+  Save,
+  Search,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
+
+const INITIAL_ADMIN_LIMIT = 50;
 
 export function AdminGiftsPanel() {
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
   const [countryCode, setCountryCode] = useState<string>('VE');
   const [search, setSearch] = useState<string>('');
+  const [syncUsername, setSyncUsername] = useState<string>('');
   const [gifts, setGifts] = useState<GiftCatalogItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [draftAssets, setDraftAssets] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_ADMIN_LIMIT);
+
+  const applyGiftsResponse = useCallback((items: GiftCatalogItem[]) => {
+    setGifts(items);
+    const nextDrafts: Record<string, string> = {};
+    for (const g of items) {
+      nextDrafts[g.id] = g.robloxAssetId ?? '';
+    }
+    setDraftAssets(nextDrafts);
+  }, []);
 
   const loadGifts = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await api.adminListGifts({ countryCode });
-      setGifts(res.gifts);
-      const nextDrafts: Record<string, string> = {};
-      for (const g of res.gifts) {
-        nextDrafts[g.id] = g.robloxAssetId ?? '';
-      }
-      setDraftAssets(nextDrafts);
+      applyGiftsResponse(res.gifts);
+      setVisibleLimit(INITIAL_ADMIN_LIMIT);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo cargar el catálogo de regalos.';
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
     }
-  }, [countryCode, pushToast]);
+  }, [countryCode, applyGiftsResponse, pushToast]);
 
   useEffect(() => {
     void loadGifts();
   }, [loadGifts]);
+
+  const handleSyncFromTikTok = async (): Promise<void> => {
+    setIsSyncing(true);
+    setSyncMessage(null);
+    try {
+      const cleanUser = syncUsername.trim().replace(/^@+/, '');
+      const res = await api.adminSyncGifts({
+        countryCode,
+        username: cleanUser || undefined,
+        force: true,
+      });
+      applyGiftsResponse(res.gifts);
+      setVisibleLimit(INITIAL_ADMIN_LIMIT);
+      setSyncMessage(res.message);
+      pushToast('success', res.message);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo sincronizar el catálogo oficial de TikTok.';
+      pushToast('error', msg);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const withTikTokImageCount = useMemo(
+    () => gifts.filter((g) => Boolean(g.imageUrl?.trim())).length,
+    [gifts],
+  );
 
   const filteredGifts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -44,9 +95,15 @@ export function AdminGiftsPanel() {
       (g) =>
         g.name.toLowerCase().includes(q) ||
         String(g.giftId).includes(q) ||
+        String(g.diamondCount).includes(q) ||
         (g.robloxAssetId ?? '').toLowerCase().includes(q),
     );
   }, [gifts, search]);
+
+  const visibleGifts = useMemo(
+    () => filteredGifts.slice(0, visibleLimit),
+    [filteredGifts, visibleLimit],
+  );
 
   const handleSaveAssetId = async (gift: GiftCatalogItem): Promise<void> => {
     const rawValue = (draftAssets[gift.id] ?? '').trim();
@@ -57,7 +114,9 @@ export function AdminGiftsPanel() {
         applyAllRegions: true,
       });
       setGifts((prev) =>
-        prev.map((item) => (item.id === gift.id ? { ...item, robloxAssetId: updated.robloxAssetId } : item)),
+        prev.map((item) =>
+          item.id === gift.id ? { ...item, robloxAssetId: updated.robloxAssetId } : item,
+        ),
       );
       setDraftAssets((prev) => ({
         ...prev,
@@ -74,19 +133,25 @@ export function AdminGiftsPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h2 className="flex items-center gap-2 text-lg font-bold text-white">
+            <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-white">
               <Gift className="h-5 w-5 text-fuchsia-400" />
-              Catálogo Global de Regalos (Imágenes Roblox)
+              Catálogo Global de Regalos TikTok
+              <span className="rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-0.5 text-xs font-semibold text-fuchsia-200">
+                {gifts.length.toLocaleString()} sincronizados
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                <ImageIcon className="h-3 w-3" />
+                {withTikTokImageCount.toLocaleString()} con imagen TikTok
+              </span>
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              Asigna o personaliza el <code className="text-fuchsia-300">robloxAssetId</code>{' '}
-              (<code className="text-zinc-300">rbxassetid://...</code>) que Roblox usa
-              automáticamente en las columnas overlay cuando los streamers pulsan{' '}
-              <strong className="text-zinc-200">Sincronizar Web</strong>. Los streamers nunca
-              necesitan ingresar IDs técnicos.
+              Sincroniza el catálogo oficial de regalos desde TikTok (con imágenes reales y costos
+              en monedas) y vincula su <code className="text-fuchsia-300">robloxAssetId</code>{' '}
+              (<code className="text-zinc-300">rbxassetid://...</code>) para las columnas 3D /
+              Overlay en Roblox sin sobrescribir IDs ya asignados.
             </p>
           </div>
 
@@ -108,16 +173,19 @@ export function AdminGiftsPanel() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar regalo o ID..."
-                className="w-52 rounded-xl border border-zinc-800 bg-zinc-950 py-2 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setVisibleLimit(INITIAL_ADMIN_LIMIT);
+                }}
+                placeholder="Buscar nombre, monedas, ID..."
+                className="w-56 rounded-xl border border-zinc-800 bg-zinc-950 py-2 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
               />
             </div>
 
             <button
               type="button"
               onClick={() => void loadGifts()}
-              disabled={isLoading}
+              disabled={isLoading || isSyncing}
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-fuchsia-500/60 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -125,6 +193,38 @@ export function AdminGiftsPanel() {
             </button>
           </div>
         </div>
+
+        {/* Barra de sincronización real desde TikTok */}
+        <div className="flex flex-col gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <AtSign className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              value={syncUsername}
+              onChange={(e) => setSyncUsername(e.target.value)}
+              placeholder="Opcional: @usuario_tiktok en vivo (si omites, sincroniza el catálogo oficial global)"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-fuchsia-500 focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={() => void handleSyncFromTikTok()}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500 disabled:opacity-50"
+          >
+            {isSyncing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CloudDownload className="h-4 w-4" />
+            )}
+            {isSyncing ? 'Sincronizando TikTok...' : `Sincronizar Catálogo (${countryCode})`}
+          </button>
+        </div>
+
+        {syncMessage && (
+          <p className="text-xs font-medium text-emerald-400">{syncMessage}</p>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
@@ -138,80 +238,107 @@ export function AdminGiftsPanel() {
             No se encontraron regalos para los filtros aplicados.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] tracking-wider text-zinc-400 uppercase">
-                <tr>
-                  <th className="px-4 py-3">Regalo TikTok</th>
-                  <th className="px-4 py-3">Gift ID</th>
-                  <th className="px-4 py-3">Monedas</th>
-                  <th className="px-4 py-3">Roblox Asset ID (Overlay en Juego)</th>
-                  <th className="px-4 py-3 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/70">
-                {filteredGifts.map((gift) => {
-                  const draft = draftAssets[gift.id] ?? '';
-                  const isDirty = draft.trim() !== (gift.robloxAssetId ?? '').trim();
-                  const isSaving = savingId === gift.id;
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] tracking-wider text-zinc-400 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Regalo TikTok</th>
+                    <th className="px-4 py-3">Gift ID</th>
+                    <th className="px-4 py-3">Monedas</th>
+                    <th className="px-4 py-3">Roblox Asset ID (Overlay en Juego)</th>
+                    <th className="px-4 py-3 text-right">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {visibleGifts.map((gift) => {
+                    const draft = draftAssets[gift.id] ?? '';
+                    const isDirty = draft.trim() !== (gift.robloxAssetId ?? '').trim();
+                    const isSaving = savingId === gift.id;
 
-                  return (
-                    <tr key={gift.id} className="hover:bg-zinc-900/70">
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-3">
-                          <GiftAvatar
-                            name={gift.name}
-                            imageUrl={gift.imageUrl}
-                            diamondCount={gift.diamondCount}
-                            size="sm"
-                          />
-                          <div>
-                            <p className="font-semibold text-zinc-100">{gift.name}</p>
-                            {gift.isCustom && (
-                              <span className="text-[10px] text-fuchsia-400">Personalizado</span>
-                            )}
+                    return (
+                      <tr key={gift.id} className="hover:bg-zinc-900/70">
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-3">
+                            <GiftAvatar
+                              name={gift.name}
+                              imageUrl={gift.imageUrl}
+                              diamondCount={gift.diamondCount}
+                              size="sm"
+                            />
+                            <div>
+                              <p className="font-semibold text-zinc-100">{gift.name}</p>
+                              {gift.isCustom && (
+                                <span className="text-[10px] text-fuchsia-400">Personalizado</span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-zinc-400">{gift.giftId}</td>
-                      <td className="px-4 py-2.5">
-                        <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
-                          <Coins className="h-3.5 w-3.5" />
-                          {gift.diamondCount.toLocaleString()}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <input
-                          type="text"
-                          value={draft}
-                          onChange={(e) =>
-                            setDraftAssets((prev) => ({ ...prev, [gift.id]: e.target.value }))
-                          }
-                          placeholder="rbxassetid://123456789"
-                          className="w-full min-w-[240px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
-                        />
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          disabled={!isDirty || isSaving}
-                          onClick={() => void handleSaveAssetId(gift)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-fuchsia-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-fuchsia-500 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
-                        >
-                          {isSaving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" />
-                          )}
-                          Guardar
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-zinc-400">{gift.giftId}</td>
+                        <td className="px-4 py-2.5">
+                          <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                            <Coins className="h-3.5 w-3.5" />
+                            {gift.diamondCount.toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <input
+                            type="text"
+                            value={draft}
+                            onChange={(e) =>
+                              setDraftAssets((prev) => ({ ...prev, [gift.id]: e.target.value }))
+                            }
+                            placeholder="rbxassetid://123456789"
+                            className="w-full min-w-[240px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                          />
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            disabled={!isDirty || isSaving}
+                            onClick={() => void handleSaveAssetId(gift)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-fuchsia-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-fuchsia-500 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                          >
+                            {isSaving ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Save className="h-3.5 w-3.5" />
+                            )}
+                            Guardar
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredGifts.length > visibleLimit && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-950/50 px-4 py-3">
+                <span className="text-xs text-zinc-400">
+                  Mostrando {visibleGifts.length.toLocaleString()} de{' '}
+                  {filteredGifts.length.toLocaleString()} regalos
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((prev) => prev + 50)}
+                    className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-fuchsia-500/60 hover:text-white"
+                  >
+                    Mostrar más (+50)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(filteredGifts.length)}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
+                  >
+                    Ver todos ({filteredGifts.length.toLocaleString()})
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

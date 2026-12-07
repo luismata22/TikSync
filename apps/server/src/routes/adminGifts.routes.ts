@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
   AdminUpdateGiftCatalogItemSchema,
+  SyncGiftsInputSchema,
   resolveDefaultRobloxAssetId,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
+import { getAuthUser } from '../middleware/auth.js';
 import { giftCatalogService, normalizeCountryCode } from '../services/giftCatalogService.js';
+import { tiktokManager } from '../services/tiktokManager.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const adminGiftsRouter = Router();
@@ -24,6 +27,49 @@ adminGiftsRouter.get(
     const gifts = await giftCatalogService.listGifts(countryCode, rawQuery);
     res.json({
       countryCode,
+      total: gifts.length,
+      gifts: gifts.map((gift) => ({
+        ...gift,
+        robloxAssetId:
+          gift.robloxAssetId ?? resolveDefaultRobloxAssetId(gift.giftId, gift.name),
+      })),
+    });
+  }),
+);
+
+/**
+ * POST /api/admin/gifts/sync
+ * Permite al Administrador sincronizar manualmente el catálogo completo oficial de regalos
+ * desde TikTok (`tiktok-live-connector`), preservando todos los `robloxAssetId` asignados.
+ * Acepta opcionalmente `username` (un `@usuario` de TikTok en vivo) y `countryCode`.
+ */
+adminGiftsRouter.post(
+  '/sync',
+  asyncHandler(async (req, res) => {
+    const user = getAuthUser(res);
+    const input = SyncGiftsInputSchema.parse({
+      force: true,
+      ...(req.body ?? {}),
+    });
+
+    const targetCountry = normalizeCountryCode(input.countryCode ?? 'VE');
+    const activeConnection = tiktokManager.getActiveConnection(user.id);
+    const regionalActiveConnection = tiktokManager.findActiveConnectionByCountry(targetCountry);
+
+    const result = await giftCatalogService.syncGiftsForUser({
+      user,
+      explicitUsername: input.username,
+      explicitCountryCode: targetCountry,
+      activeConnection,
+      regionalActiveConnection,
+      force: true,
+    });
+
+    const gifts = await giftCatalogService.listGifts(result.countryCode);
+
+    res.json({
+      ...result,
+      total: gifts.length,
       gifts: gifts.map((gift) => ({
         ...gift,
         robloxAssetId:
