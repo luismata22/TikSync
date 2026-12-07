@@ -31,7 +31,7 @@ import {
   Timer,
   Webhook,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { API_BASE_URL, api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { AdminEmailTemplatesSection } from './AdminEmailTemplatesSection';
 
@@ -382,8 +382,9 @@ export function AdminPlatformPanel({
   }
 
   const meta = SECTION_META[section];
-  const originUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://tu-dominio.com';
+  const backendOriginUrl =
+    API_BASE_URL ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://tu-dominio.com');
 
   return (
     <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
@@ -806,7 +807,9 @@ export function AdminPlatformPanel({
 
                 <p className="text-[11px] text-zinc-500">
                   Callback URI:{' '}
-                  <code className="text-zinc-400">/api/auth/oauth/google/callback</code>
+                  <code className="break-all text-zinc-400">
+                    {backendOriginUrl}/api/auth/oauth/google/callback
+                  </code>
                 </p>
               </div>
 
@@ -885,7 +888,9 @@ export function AdminPlatformPanel({
 
                 <p className="text-[11px] text-zinc-500">
                   Callback URI:{' '}
-                  <code className="text-zinc-400">/api/auth/oauth/discord/callback</code>
+                  <code className="break-all text-zinc-400">
+                    {backendOriginUrl}/api/auth/oauth/discord/callback
+                  </code>
                 </p>
               </div>
             </div>
@@ -1333,7 +1338,7 @@ export function AdminPlatformPanel({
                 { key: 'paypal', label: 'Webhook PayPal', path: '/api/webhooks/paypal' },
                 { key: 'binance', label: 'Webhook Binance Pay', path: '/api/webhooks/binance-pay' },
               ].map((wh) => {
-                const fullUrl = `${originUrl}${wh.path}`;
+                const fullUrl = `${backendOriginUrl}${wh.path}`;
                 return (
                   <div
                     key={wh.key}
