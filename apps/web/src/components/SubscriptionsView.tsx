@@ -30,6 +30,7 @@ import { api } from '../lib/api';
 import { renderPaymentIcon } from '../pages/AdminPaymentMethodsPage';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
+import { TutorialButton } from './TutorialButton';
 
 interface BinanceCheckoutModalState {
   subscriptionId: string;
@@ -422,14 +423,17 @@ export function SubscriptionsView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Actualizar
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <TutorialButton section="subscriptions" />
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Actualizar
+          </button>
+        </div>
       </div>
 
       {/* Banner de procesamiento al regresar de PayPal / Binance Pay */}

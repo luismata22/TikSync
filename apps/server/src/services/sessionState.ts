@@ -6,7 +6,21 @@ import type {
 import { realtimeHub } from '../realtime/socket.js';
 import { eventQueueService } from './eventQueue.js';
 
-type InternalUserSession = Omit<LiveSessionState, 'queueSize' | 'userId'>;
+type InternalUserSession = Omit<LiveSessionState, 'queueSize' | 'userId'> & {
+  sessionEventsCount: number;
+  connectedSince: string | null;
+};
+
+export interface LiveSessionRuntimeSnapshot {
+  userId: string;
+  activeGameId: string | null;
+  tiktokUsername: string;
+  robloxUsername: string | null;
+  viewerCount: number;
+  totalLikes: number;
+  sessionEventsCount: number;
+  connectedSince: string | null;
+}
 
 function createDefaultSession(): InternalUserSession {
   return {
@@ -18,6 +32,8 @@ function createDefaultSession(): InternalUserSession {
     viewerCount: 0,
     totalLikes: 0,
     lastError: null,
+    sessionEventsCount: 0,
+    connectedSince: null,
   };
 }
 
@@ -43,7 +59,14 @@ export class SessionStateService {
 
     return {
       userId,
-      ...state,
+      activeGameId: state.activeGameId,
+      tiktokUsername: state.tiktokUsername,
+      robloxUsername: state.robloxUsername,
+      connectionStatus: state.connectionStatus,
+      interactionState: state.interactionState,
+      viewerCount: state.viewerCount,
+      totalLikes: state.totalLikes,
+      lastError: state.lastError,
       queueSize,
     };
   }
@@ -72,11 +95,51 @@ export class SessionStateService {
     }>,
   ): LiveSessionState {
     const current = this.getOrCreate(userId);
+    const nextStatus = patch.connectionStatus ?? current.connectionStatus;
+    let sessionEventsCount = current.sessionEventsCount;
+    let connectedSince = current.connectedSince;
+
+    if (patch.connectionStatus === 'CONNECTED' && current.connectionStatus !== 'CONNECTED') {
+      sessionEventsCount = 0;
+      connectedSince = new Date().toISOString();
+    } else if (patch.connectionStatus === 'DISCONNECTED' || patch.connectionStatus === 'ERROR') {
+      sessionEventsCount = 0;
+      connectedSince = null;
+    }
+
     this.sessions.set(userId, {
       ...current,
       ...patch,
+      connectionStatus: nextStatus,
+      sessionEventsCount,
+      connectedSince,
     });
     return this.broadcast(userId);
+  }
+
+  public incrementSessionEvents(userId: string): void {
+    const current = this.sessions.get(userId);
+    if (!current) return;
+    current.sessionEventsCount += 1;
+  }
+
+  public getLiveSessionsSnapshot(): LiveSessionRuntimeSnapshot[] {
+    const list: LiveSessionRuntimeSnapshot[] = [];
+    for (const [userId, state] of this.sessions.entries()) {
+      if (state.connectionStatus === 'CONNECTED' && state.tiktokUsername) {
+        list.push({
+          userId,
+          activeGameId: state.activeGameId,
+          tiktokUsername: state.tiktokUsername,
+          robloxUsername: state.robloxUsername ?? null,
+          viewerCount: state.viewerCount,
+          totalLikes: state.totalLikes,
+          sessionEventsCount: state.sessionEventsCount,
+          connectedSince: state.connectedSince,
+        });
+      }
+    }
+    return list;
   }
 
   public notifyQueueChanged(userId: string, gameId: string): void {

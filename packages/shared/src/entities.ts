@@ -173,6 +173,7 @@ export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
 export const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
   password: z.string().min(1, 'Debes ingresar tu contraseña'),
+  rememberMe: z.boolean().optional().default(false),
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 

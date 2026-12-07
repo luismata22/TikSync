@@ -23,6 +23,7 @@ import {
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
+import { TutorialButton } from './TutorialButton';
 
 const CONNECTION_BADGE: Record<TikTokConnectionStatus, { label: string; className: string }> = {
   DISCONNECTED: {
@@ -228,7 +229,8 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TutorialButton section="live" />
           <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
           <select
             value={selectedGameId ?? ''}

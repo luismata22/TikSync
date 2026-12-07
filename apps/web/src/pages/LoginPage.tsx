@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Loader2, Lock, LogIn, Mail, MailCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, Lock, LogIn, Mail, MailCheck } from 'lucide-react';
 import { AuthBackground } from '../components/AuthBackground';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { Logo } from '../components/Logo';
@@ -8,20 +8,39 @@ import { OAuthButtons } from '../components/OAuthButtons';
 import { ApiError } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
+const REMEMBERED_EMAIL_KEY = 'tiksync_remembered_email';
+
+function readRememberedEmail(): string {
+  try {
+    return window.localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const login = useTikSyncStore((s) => s.login);
   const completeOAuthLogin = useTikSyncStore((s) => s.completeOAuthLogin);
   const pushToast = useTikSyncStore((s) => s.pushToast);
+  const sessionExpiredMessage = useTikSyncStore((s) => s.sessionExpiredMessage);
+  const clearSessionExpiredMessage = useTikSyncStore((s) => s.clearSessionExpiredMessage);
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState<string>(() => readRememberedEmail());
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState<boolean>(() => Boolean(readRememberedEmail()));
+  const [hasOAuthProviders, setHasOAuthProviders] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+
+  const handleOAuthVisibility = useCallback((visible: boolean) => {
+    setHasOAuthProviders(visible);
+  }, []);
 
   // Procesar retorno de OAuth 2.0 (Google / Discord) si viene en la URL
   useEffect(() => {
@@ -57,10 +76,23 @@ export function LoginPage() {
     setError(null);
     setSuccessMessage(null);
     setUnverifiedEmail(null);
+    clearSessionExpiredMessage();
     setIsSubmitting(true);
 
     try {
-      const user = await login({ email: email.trim(), password });
+      const normalizedEmail = email.trim();
+      const user = await login({ email: normalizedEmail, password, rememberMe });
+
+      try {
+        if (rememberMe) {
+          window.localStorage.setItem(REMEMBERED_EMAIL_KEY, normalizedEmail);
+        } else {
+          window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+        }
+      } catch {
+        // Ignorar si localStorage no está disponible
+      }
+
       pushToast('success', `Bienvenido de nuevo, @${user.username}.`);
       navigate(user.role === 'ADMIN' ? '/admin' : '/dashboard', { replace: true });
     } catch (err: unknown) {
@@ -95,6 +127,13 @@ export function LoginPage() {
             </p>
           </div>
 
+          {sessionExpiredMessage && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/50 px-3.5 py-2.5 text-xs text-amber-200">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <p>{sessionExpiredMessage}</p>
+            </div>
+          )}
+
           {successMessage && (
             <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-3.5 py-2.5 text-xs text-emerald-200">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -120,16 +159,18 @@ export function LoginPage() {
             </div>
           )}
 
-          {/* OAuth 2.0 (Google y Discord) */}
-          <OAuthButtons mode="login" />
+          {/* OAuth 2.0 (Google y Discord, se ocultan automáticamente si están deshabilitados) */}
+          <OAuthButtons mode="login" onVisibilityChange={handleOAuthVisibility} />
 
-          <div className="relative flex items-center py-0.5">
-            <div className="flex-grow border-t border-zinc-800" />
-            <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
-              o con tu correo
-            </span>
-            <div className="flex-grow border-t border-zinc-800" />
-          </div>
+          {hasOAuthProviders && (
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-zinc-800" />
+              <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
+                o con tu correo
+              </span>
+              <div className="flex-grow border-t border-zinc-800" />
+            </div>
+          )}
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div className="space-y-1.5">
@@ -168,7 +209,18 @@ export function LoginPage() {
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                 />
               </div>
-              <div className="flex justify-end pt-0.5">
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300 select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="h-4 w-4 rounded accent-cyan-400"
+                  />
+                  <span>Recordar mi sesión</span>
+                </label>
+
                 <button
                   type="button"
                   onClick={() => {

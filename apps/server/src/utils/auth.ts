@@ -46,20 +46,33 @@ function parseSubscriptionStatus(raw: string | null | undefined): SubscriptionSt
 }
 
 /**
- * Firma un token JWT con la identidad y rol del usuario.
+ * Duración de sesión extendida cuando el usuario marca "Recordar mi sesión" (30 días).
  */
-export function signJwtToken(user: Pick<User, 'id' | 'email' | 'role'>): string {
+export const REMEMBER_ME_EXPIRES_IN_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * Firma un token JWT con la identidad y rol del usuario.
+ * Permite especificar una expiración exacta en segundos (p. ej. `sessionExpirationMinutes * 60`
+ * o `30 días` si `rememberMe` está activado).
+ */
+export function signJwtToken(
+  user: Pick<User, 'id' | 'email' | 'role'>,
+  options?: { expiresInSeconds?: number },
+): string {
   const payload: JwtPayload = {
     sub: user.id,
     email: user.email,
     role: user.role,
   };
 
-  const options: SignOptions = {
-    expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
+  const signOptions: SignOptions = {
+    expiresIn:
+      options?.expiresInSeconds !== undefined
+        ? options.expiresInSeconds
+        : (env.JWT_EXPIRES_IN as SignOptions['expiresIn']),
   };
 
-  return jwt.sign(payload, env.JWT_SECRET, options);
+  return jwt.sign(payload, env.JWT_SECRET, signOptions);
 }
 
 /**

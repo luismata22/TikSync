@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SUPPORTED_COUNTRIES } from '@tiksync/shared';
 import {
@@ -41,6 +41,11 @@ export function RegisterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [hasOAuthProviders, setHasOAuthProviders] = useState(false);
+
+  const handleOAuthVisibility = useCallback((visible: boolean) => {
+    setHasOAuthProviders(visible);
+  }, []);
 
   // Validación reactiva del alias único contra el backend (con debounce)
   useEffect(() => {
@@ -151,16 +156,18 @@ export function RegisterPage() {
             </div>
           )}
 
-          {/* OAuth 2.0 (Google y Discord) */}
-          <OAuthButtons mode="register" />
+          {/* OAuth 2.0 (Google y Discord, se ocultan automáticamente si están deshabilitados) */}
+          <OAuthButtons mode="register" onVisibilityChange={handleOAuthVisibility} />
 
-          <div className="relative flex items-center py-0.5">
-            <div className="flex-grow border-t border-zinc-800" />
-            <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
-              o regístrate con correo
-            </span>
-            <div className="flex-grow border-t border-zinc-800" />
-          </div>
+          {hasOAuthProviders && (
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-zinc-800" />
+              <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
+                o regístrate con correo
+              </span>
+              <div className="flex-grow border-t border-zinc-800" />
+            </div>
+          )}
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">

@@ -103,7 +103,7 @@ export function GiftPicker({
           </div>
           <p className="mt-0.5 text-[11px] text-zinc-400">
             {selectedGiftId
-              ? `Gift ID #${selectedGiftId} · Catálogo ${countryCode} (${gifts.length} regalos)`
+              ? `Regalo oficial seleccionado · Catálogo ${countryCode} (${gifts.length} regalos)`
               : `Busca por nombre o monedas entre los ${gifts.length} regalos disponibles (${countryCode})`}
           </p>
         </div>
@@ -120,7 +120,7 @@ export function GiftPicker({
               setQuery(e.target.value);
               setVisibleLimit(INITIAL_VISIBLE_LIMIT);
             }}
-            placeholder="Buscar regalo por nombre, monedas (ej: 1, 100, 1000) o ID..."
+            placeholder="Buscar regalo por nombre o monedas (ej: Rosa, 1, 100)..."
             className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pr-8 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-fuchsia-500 focus:outline-none"
           />
           {query && (
@@ -175,7 +175,7 @@ export function GiftPicker({
                     key={gift.id}
                     type="button"
                     onClick={() => onSelectGift(gift)}
-                    title={`${gift.name} — ${gift.diamondCount.toLocaleString()} monedas (ID ${gift.giftId})`}
+                    title={`${gift.name} — ${gift.diamondCount.toLocaleString()} monedas`}
                     className={`relative flex items-center gap-2 rounded-lg border p-2 text-left transition ${
                       isSelected
                         ? 'border-fuchsia-500 bg-fuchsia-500/15 ring-1 ring-fuchsia-500/40'

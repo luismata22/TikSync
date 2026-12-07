@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GameFeedbackModal, type FeedbackTargetGame } from './GameFeedbackModal';
+import { TutorialButton } from './TutorialButton';
 
 interface GamesCatalogViewProps {
   onOpenLive?: () => void;
@@ -49,11 +50,16 @@ export function GamesCatalogView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">Juegos Disponibles</h2>
-        <p className="mt-1 text-sm text-zinc-400">
-          Elige el juego interactivo de Roblox con el que conectarás tu transmisión de TikTok Live.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Juegos Disponibles</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Elige el juego interactivo de Roblox con el que conectarás tu transmisión de TikTok
+            Live.
+          </p>
+        </div>
+
+        <TutorialButton section="games" />
       </div>
 
       {games.length === 0 ? (

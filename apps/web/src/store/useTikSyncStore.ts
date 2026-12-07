@@ -31,6 +31,7 @@ interface TikSyncStoreState {
   token: string | null;
   user: PublicUser | null;
   isCheckingAuth: boolean;
+  sessionExpiredMessage: string | null;
 
   // Datos del panel Streamer
   socketConnected: boolean;
@@ -71,6 +72,7 @@ interface TikSyncStoreState {
   completeOAuthLogin: (token: string) => Promise<PublicUser>;
   logout: (silent?: boolean) => void;
   setUser: (user: PublicUser) => void;
+  clearSessionExpiredMessage: () => void;
 
   // Acciones del panel Streamer
   initializeStreamerData: () => Promise<void>;
@@ -99,6 +101,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   token: getStoredToken(),
   user: null,
   isCheckingAuth: true,
+  sessionExpiredMessage: null,
 
   socketConnected: false,
   isLoadingStreamerData: false,
@@ -155,9 +158,20 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
 
   clearFeed: () => set({ feed: [] }),
 
+  clearSessionExpiredMessage: () => set({ sessionExpiredMessage: null }),
+
   bootstrapAuth: async () => {
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((reason) => {
+      const hadSession = Boolean(get().token || get().user);
       get().logout(true);
+      if (hadSession) {
+        const notice =
+          reason === 'disabled'
+            ? 'Tu cuenta ha sido inhabilitada por un administrador.'
+            : 'Tu sesión ha expirado, inicia sesión nuevamente.';
+        set({ sessionExpiredMessage: notice });
+        get().pushToast('warning', notice);
+      }
     });
 
     const stored = getStoredToken();
@@ -174,11 +188,17 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         token: stored,
         giftsCountryCode: user.countryCode ?? 'VE',
         isCheckingAuth: false,
+        sessionExpiredMessage: null,
       });
     } catch {
       setStoredToken(null);
       disconnectSocket();
-      set({ token: null, user: null, isCheckingAuth: false });
+      set({
+        token: null,
+        user: null,
+        isCheckingAuth: false,
+        sessionExpiredMessage: 'Tu sesión ha expirado, inicia sesión nuevamente.',
+      });
     }
   },
 
@@ -191,6 +211,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       giftsCountryCode: auth.user.countryCode ?? 'VE',
       feed: [],
       sessionState: DEFAULT_SESSION_STATE,
+      sessionExpiredMessage: null,
     });
     return auth.user;
   },

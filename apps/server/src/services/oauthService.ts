@@ -35,9 +35,14 @@ class OAuthService {
   public async getProvidersStatus(): Promise<OAuthProvidersStatus> {
     const cfg = await platformService.getRuntimeOAuthConfig();
     return {
-      google: cfg.google.isConfigured,
-      discord: cfg.discord.isConfigured,
+      google: cfg.google.isEnabled && cfg.google.isConfigured,
+      discord: cfg.discord.isEnabled && cfg.discord.isConfigured,
     };
+  }
+
+  public async isProviderEnabled(provider: OAuthProvider): Promise<boolean> {
+    const cfg = await platformService.getRuntimeOAuthConfig();
+    return provider === 'google' ? cfg.google.isEnabled : cfg.discord.isEnabled;
   }
 
   public async isProviderConfigured(provider: OAuthProvider): Promise<boolean> {
@@ -48,11 +53,20 @@ class OAuthService {
   public async createAuthorizationUrl(provider: OAuthProvider): Promise<string> {
     const cfg = await platformService.getRuntimeOAuthConfig();
     const providerCfg = provider === 'google' ? cfg.google : cfg.discord;
+    const providerLabel = provider === 'google' ? 'Google' : 'Discord';
+
+    if (!providerCfg.isEnabled) {
+      throw new AppError(
+        403,
+        `El inicio de sesión con ${providerLabel} está deshabilitado por el administrador.`,
+        'OAUTH_DISABLED',
+      );
+    }
 
     if (!providerCfg.isConfigured) {
       throw new AppError(
         503,
-        `El inicio de sesión con ${provider === 'google' ? 'Google' : 'Discord'} aún no está configurado en Configuración de Plataforma.`,
+        `El inicio de sesión con ${providerLabel} aún no está configurado en Configuración de Plataforma.`,
         'OAUTH_NOT_CONFIGURED',
       );
     }
@@ -102,6 +116,14 @@ class OAuthService {
   ): Promise<OAuthUserProfile> {
     const cfg = await platformService.getRuntimeOAuthConfig();
     const providerCfg = provider === 'google' ? cfg.google : cfg.discord;
+
+    if (!providerCfg.isEnabled) {
+      throw new AppError(
+        403,
+        `El inicio de sesión con ${provider === 'google' ? 'Google' : 'Discord'} está deshabilitado por el administrador.`,
+        'OAUTH_DISABLED',
+      );
+    }
 
     if (!providerCfg.isConfigured) {
       throw new AppError(

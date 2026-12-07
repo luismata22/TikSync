@@ -11,11 +11,26 @@ interface ParamRow {
   value: string;
 }
 
+const PRESET_PARAMS: ReadonlyArray<{
+  key: string;
+  label: string;
+  type: ParamValueType;
+  defaultValue: string;
+}> = [
+  { key: 'duration', label: '+ Duración (s)', type: 'number', defaultValue: '10' },
+  { key: 'intensity', label: '+ Intensidad', type: 'number', defaultValue: '2' },
+  { key: 'speed', label: '+ Velocidad', type: 'number', defaultValue: '32' },
+  { key: 'amount', label: '+ Cantidad', type: 'number', defaultValue: '3' },
+  { key: 'power', label: '+ Fuerza', type: 'number', defaultValue: '50' },
+  { key: 'radius', label: '+ Radio', type: 'number', defaultValue: '15' },
+];
+
 interface ParamEditorProps {
   label: string;
   valueJson: string;
   onChangeJson: (nextJson: string) => void;
   helperText?: string;
+  showPresets?: boolean;
 }
 
 function toRows(params: ActionParams): ParamRow[] {
@@ -59,7 +74,13 @@ function rowsToJson(rows: ParamRow[]): string {
 /**
  * Editor visual de parámetros JSON clave-valor con pestaña de edición JSON directa.
  */
-export function ParamEditor({ label, valueJson, onChangeJson, helperText }: ParamEditorProps) {
+export function ParamEditor({
+  label,
+  valueJson,
+  onChangeJson,
+  helperText,
+  showPresets = false,
+}: ParamEditorProps) {
   const [mode, setMode] = useState<'visual' | 'json'>('visual');
   const [rows, setRows] = useState<ParamRow[]>(() => toRows(parseActionParamsJson(valueJson)));
   const [rawText, setRawText] = useState(valueJson || '{}');
@@ -86,6 +107,20 @@ export function ParamEditor({ label, valueJson, onChangeJson, helperText }: Para
         key: '',
         type: 'number',
         value: '1',
+      },
+    ]);
+  };
+
+  const handleAddPreset = (preset: (typeof PRESET_PARAMS)[number]): void => {
+    const existingIndex = rows.findIndex((r) => r.key.trim().toLowerCase() === preset.key);
+    if (existingIndex >= 0) return;
+    updateRows([
+      ...rows,
+      {
+        id: `preset-${preset.key}-${Date.now()}`,
+        key: preset.key,
+        type: preset.type,
+        value: preset.defaultValue,
       },
     ]);
   };
@@ -212,14 +247,30 @@ export function ParamEditor({ label, valueJson, onChangeJson, helperText }: Para
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleAddRow}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-fuchsia-500/60 hover:text-fuchsia-300"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Agregar parámetro
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={handleAddRow}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-fuchsia-500/60 hover:text-fuchsia-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Agregar parámetro
+            </button>
+
+            {showPresets &&
+              PRESET_PARAMS.filter(
+                (p) => !rows.some((r) => r.key.trim().toLowerCase() === p.key),
+              ).map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => handleAddPreset(preset)}
+                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-cyan-300 transition hover:border-cyan-500/50 hover:bg-cyan-500/10"
+                >
+                  {preset.label}
+                </button>
+              ))}
+          </div>
         </div>
       ) : (
         <div className="space-y-1">

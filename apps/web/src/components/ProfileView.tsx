@@ -18,6 +18,7 @@ import {
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
+import { TutorialButton } from './TutorialButton';
 
 /**
  * Vista "Mi Perfil de Conexión" del Streamer:
@@ -186,12 +187,16 @@ export function ProfileView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">Mi Perfil de Conexión</h2>
-        <p className="mt-1 text-sm text-zinc-400">
-          Vincula tu cuenta de TikTok Live con tu usuario exacto de Roblox para que el servidor del
-          juego dirija los regalos y acciones únicamente a tu personaje.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Mi Perfil de Conexión</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Vincula tu cuenta de TikTok Live con tu usuario exacto de Roblox para que el servidor
+            del juego dirija los regalos y acciones únicamente a tu personaje.
+          </p>
+        </div>
+
+        <TutorialButton section="profile" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

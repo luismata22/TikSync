@@ -153,11 +153,14 @@ model PlatformSetting {
   smtpPass               String?
   smtpFrom               String?
   adminNotificationEmail String?
-  trialWarningDaysBefore Int      @default(2)
-  googleClientId         String?
-  googleClientSecret     String?
-  discordClientId        String?
-  discordClientSecret    String?
+  trialWarningDaysBefore   Int      @default(2)
+  enableGoogleAuth         Boolean  @default(true)
+  enableDiscordAuth        Boolean  @default(true)
+  sessionExpirationMinutes Int      @default(120)
+  googleClientId           String?
+  googleClientSecret       String?
+  discordClientId          String?
+  discordClientSecret      String?
   paypalClientId         String?
   paypalClientSecret     String?
   paypalMode             String   @default("SANDBOX")

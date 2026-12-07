@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { adminDashboardRouter } from './adminDashboard.routes.js';
 import { adminGamesRouter } from './adminGames.routes.js';
 import { adminGiftsRouter } from './adminGifts.routes.js';
 import { adminPlatformRouter } from './adminPlatform.routes.js';
@@ -17,6 +18,7 @@ export const adminRouter = Router();
 // Todas las rutas de /api/admin requieren sesión activa y rol ADMIN
 adminRouter.use(requireAuth, requireAdmin);
 
+adminRouter.use('/dashboard-stats', adminDashboardRouter);
 adminRouter.use('/users', adminUsersRouter);
 adminRouter.use('/games', adminGamesRouter);
 adminRouter.use('/gifts', adminGiftsRouter);

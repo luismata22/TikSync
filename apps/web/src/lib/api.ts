@@ -1,10 +1,12 @@
 import type {
   AdminAssignSubscriptionInput,
   AdminCreateUserInput,
+  AdminDashboardStats,
   AdminFeedbackCounts,
   AdminUpdateGiftCatalogItemInput,
   AdminUpdateUserInput,
   AnnouncementCategory,
+  AuthPublicConfig,
   AuthResponse,
   CapturePayPalOrderInput,
   CreateAnnouncementInput,
@@ -100,8 +102,10 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
-let unauthorizedHandler: (() => void) | null = null;
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
+let unauthorizedHandler: ((reason: 'expired' | 'disabled') => void) | null = null;
+export function setUnauthorizedHandler(
+  handler: ((reason: 'expired' | 'disabled') => void) | null,
+): void {
   unauthorizedHandler = handler;
 }
 
@@ -264,7 +268,7 @@ async function request<T>(
       (response.status === 401 || code === 'ACCOUNT_DISABLED') &&
       unauthorizedHandler
     ) {
-      unauthorizedHandler();
+      unauthorizedHandler(code === 'ACCOUNT_DISABLED' ? 'disabled' : 'expired');
     }
 
     throw new ApiError(response.status, message, code);
@@ -280,6 +284,10 @@ export const api = {
   },
 
   // --- Autenticación, OAuth, Verificación de Correo y Perfil ---
+  async getAuthConfig(): Promise<AuthPublicConfig> {
+    return request<AuthPublicConfig>('/api/auth/config', undefined, { skipAuth: true });
+  },
+
   async getOAuthProviders(): Promise<OAuthProvidersStatus> {
     const res = await request<{ providers: OAuthProvidersStatus }>(
       '/api/auth/oauth/providers',
@@ -623,6 +631,10 @@ export const api = {
 
   async adminDeletePlan(planId: string): Promise<void> {
     await request<void>(`/api/admin/plans/${planId}`, { method: 'DELETE' });
+  },
+
+  async adminGetDashboardStats(): Promise<AdminDashboardStats> {
+    return request<AdminDashboardStats>('/api/admin/dashboard-stats');
   },
 
   async adminGetPaymentMethods(): Promise<PaymentMethodDto[]> {

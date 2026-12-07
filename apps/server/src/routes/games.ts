@@ -270,19 +270,33 @@ gamesRouter.post(
     }
 
     let autoRobloxAssetId: string | null = null;
-    if (input.eventType === 'GIFT') {
-      const catalogMatch = input.tiktokGiftId
-        ? await prisma.giftCatalog.findFirst({
-            where: {
-              giftId: input.tiktokGiftId,
-              robloxAssetId: { not: null },
-            },
-            orderBy: { updatedAt: 'desc' },
-            select: { robloxAssetId: true },
-          })
-        : null;
-      autoRobloxAssetId = catalogMatch?.robloxAssetId ?? null;
+    let resolvedGiftName = input.tiktokGiftName ?? null;
+    let resolvedGiftCoins = input.giftCoinValue ?? null;
+    let resolvedGiftImage = input.giftImageUrl ?? null;
+
+    if (input.eventType === 'GIFT' && input.tiktokGiftId) {
+      const catalogMatch = await prisma.giftCatalog.findFirst({
+        where: { giftId: input.tiktokGiftId },
+        orderBy: [{ robloxAssetId: 'desc' }, { updatedAt: 'desc' }],
+        select: {
+          name: true,
+          diamondCount: true,
+          imageUrl: true,
+          robloxAssetId: true,
+        },
+      });
+      if (catalogMatch) {
+        resolvedGiftName = catalogMatch.name;
+        resolvedGiftCoins = catalogMatch.diamondCount;
+        resolvedGiftImage = catalogMatch.imageUrl ?? resolvedGiftImage;
+        autoRobloxAssetId = catalogMatch.robloxAssetId ?? null;
+      }
     }
+
+    const normalizedOverride =
+      input.paramsOverrideJson && input.paramsOverrideJson.trim() !== '{}'
+        ? input.paramsOverrideJson.trim()
+        : null;
 
     const mapping = await prisma.eventMapping.create({
       data: {
@@ -290,14 +304,14 @@ gamesRouter.post(
         gameId,
         gameActionId: input.gameActionId,
         eventType: input.eventType,
-        tiktokGiftId: input.tiktokGiftId ?? null,
-        tiktokGiftName: input.tiktokGiftName ?? null,
-        giftCoinValue: input.giftCoinValue ?? null,
-        giftImageUrl: input.giftImageUrl ?? null,
-        robloxAssetId: autoRobloxAssetId,
-        threshold: input.threshold ?? null,
-        chatKeyword: input.chatKeyword ?? null,
-        paramsOverrideJson: input.paramsOverrideJson ?? null,
+        tiktokGiftId: input.eventType === 'GIFT' ? (input.tiktokGiftId ?? null) : null,
+        tiktokGiftName: input.eventType === 'GIFT' ? resolvedGiftName : null,
+        giftCoinValue: input.eventType === 'GIFT' ? resolvedGiftCoins : null,
+        giftImageUrl: input.eventType === 'GIFT' ? resolvedGiftImage : null,
+        robloxAssetId: input.eventType === 'GIFT' ? autoRobloxAssetId : null,
+        threshold: input.eventType === 'LIKE_THRESHOLD' ? (input.threshold ?? null) : null,
+        chatKeyword: input.eventType === 'CHAT_COMMAND' ? (input.chatKeyword ?? null) : null,
+        paramsOverrideJson: normalizedOverride,
         cooldownMs: input.cooldownMs,
         priority: input.priority,
         isEnabled: input.isEnabled,
@@ -343,6 +357,10 @@ gamesRouter.patch(
     const nextGiftId =
       input.tiktokGiftId !== undefined ? input.tiktokGiftId : existing.tiktokGiftId;
     let resolvedRobloxAssetId: string | null | undefined = undefined;
+    let resolvedGiftName: string | null | undefined = input.tiktokGiftName;
+    let resolvedGiftCoins: number | null | undefined = input.giftCoinValue;
+    let resolvedGiftImage: string | null | undefined = input.giftImageUrl;
+
     if (
       input.eventType !== undefined ||
       input.tiktokGiftId !== undefined ||
@@ -351,19 +369,35 @@ gamesRouter.patch(
       if (nextEventType === 'GIFT') {
         const catalogMatch = nextGiftId
           ? await prisma.giftCatalog.findFirst({
-              where: {
-                giftId: nextGiftId,
-                robloxAssetId: { not: null },
+              where: { giftId: nextGiftId },
+              orderBy: [{ robloxAssetId: 'desc' }, { updatedAt: 'desc' }],
+              select: {
+                name: true,
+                diamondCount: true,
+                imageUrl: true,
+                robloxAssetId: true,
               },
-              orderBy: { updatedAt: 'desc' },
-              select: { robloxAssetId: true },
             })
           : null;
-        resolvedRobloxAssetId = catalogMatch?.robloxAssetId ?? null;
+        if (catalogMatch) {
+          resolvedGiftName = catalogMatch.name;
+          resolvedGiftCoins = catalogMatch.diamondCount;
+          resolvedGiftImage = catalogMatch.imageUrl ?? resolvedGiftImage ?? null;
+          resolvedRobloxAssetId = catalogMatch.robloxAssetId ?? null;
+        } else {
+          resolvedRobloxAssetId = null;
+        }
       } else {
         resolvedRobloxAssetId = null;
       }
     }
+
+    const normalizedOverride =
+      input.paramsOverrideJson === undefined
+        ? undefined
+        : input.paramsOverrideJson && input.paramsOverrideJson.trim() !== '{}'
+          ? input.paramsOverrideJson.trim()
+          : null;
 
     const mapping = await prisma.eventMapping.update({
       where: { id: mappingId },
@@ -371,15 +405,13 @@ gamesRouter.patch(
         ...(input.gameActionId !== undefined ? { gameActionId: input.gameActionId } : {}),
         ...(input.eventType !== undefined ? { eventType: input.eventType } : {}),
         ...(input.tiktokGiftId !== undefined ? { tiktokGiftId: input.tiktokGiftId } : {}),
-        ...(input.tiktokGiftName !== undefined ? { tiktokGiftName: input.tiktokGiftName } : {}),
-        ...(input.giftCoinValue !== undefined ? { giftCoinValue: input.giftCoinValue } : {}),
-        ...(input.giftImageUrl !== undefined ? { giftImageUrl: input.giftImageUrl } : {}),
+        ...(resolvedGiftName !== undefined ? { tiktokGiftName: resolvedGiftName } : {}),
+        ...(resolvedGiftCoins !== undefined ? { giftCoinValue: resolvedGiftCoins } : {}),
+        ...(resolvedGiftImage !== undefined ? { giftImageUrl: resolvedGiftImage } : {}),
         ...(resolvedRobloxAssetId !== undefined ? { robloxAssetId: resolvedRobloxAssetId } : {}),
         ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
         ...(input.chatKeyword !== undefined ? { chatKeyword: input.chatKeyword } : {}),
-        ...(input.paramsOverrideJson !== undefined
-          ? { paramsOverrideJson: input.paramsOverrideJson }
-          : {}),
+        ...(normalizedOverride !== undefined ? { paramsOverrideJson: normalizedOverride } : {}),
         ...(input.cooldownMs !== undefined ? { cooldownMs: input.cooldownMs } : {}),
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         ...(input.isEnabled !== undefined ? { isEnabled: input.isEnabled } : {}),

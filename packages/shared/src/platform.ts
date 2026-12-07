@@ -98,6 +98,9 @@ export const PlatformAdminConfigSchema = PlatformPublicConfigSchema.extend({
   smtpFrom: z.string().nullable(),
   adminNotificationEmail: z.string().nullable(),
   trialWarningDaysBefore: z.number().int().min(1).max(30),
+  enableGoogleAuth: z.boolean(),
+  enableDiscordAuth: z.boolean(),
+  sessionExpirationMinutes: z.number().int().min(5).max(43200),
   googleClientId: z.string().nullable(),
   hasGoogleClientSecret: z.boolean(),
   discordClientId: z.string().nullable(),
@@ -118,8 +121,9 @@ export const UpdatePlatformSettingsSchema = z.object({
     .string()
     .trim()
     .min(10, 'Los Términos y Condiciones deben tener al menos 10 caracteres')
-    .max(50_000, 'El texto de Términos y Condiciones es demasiado extenso'),
-  socialLinks: z.array(SocialLinkItemSchema).min(1).max(10),
+    .max(50_000, 'El texto de Términos y Condiciones es demasiado extenso')
+    .optional(),
+  socialLinks: z.array(SocialLinkItemSchema).min(1).max(10).optional(),
 
   // SMTP y Notificaciones
   smtpHost: OptionalTrimmedStringSchema,
@@ -136,7 +140,15 @@ export const UpdatePlatformSettingsSchema = z.object({
     .max(30, 'Los días de anticipación no pueden superar 30')
     .optional(),
 
-  // OAuth 2.0 (Google y Discord)
+  // Autenticación, OAuth 2.0 y Sesiones
+  enableGoogleAuth: z.boolean().optional(),
+  enableDiscordAuth: z.boolean().optional(),
+  sessionExpirationMinutes: z
+    .coerce.number()
+    .int('El tiempo de expiración debe ser un número entero en minutos')
+    .min(5, 'El tiempo mínimo de sesión es de 5 minutos')
+    .max(43200, 'El tiempo máximo de sesión estándar es de 30 días (43200 minutos)')
+    .optional(),
   googleClientId: OptionalTrimmedStringSchema,
   googleClientSecret: z.string().max(500).nullable().optional(),
   discordClientId: OptionalTrimmedStringSchema,
@@ -171,6 +183,14 @@ export const OAuthProvidersStatusSchema = z.object({
   discord: z.boolean(),
 });
 export type OAuthProvidersStatus = z.infer<typeof OAuthProvidersStatusSchema>;
+
+export const AuthPublicConfigSchema = z.object({
+  enableGoogleAuth: z.boolean(),
+  enableDiscordAuth: z.boolean(),
+  googleConfigured: z.boolean().optional(),
+  discordConfigured: z.boolean().optional(),
+});
+export type AuthPublicConfig = z.infer<typeof AuthPublicConfigSchema>;
 
 export interface MenuPermissionDefinition {
   key: MenuKey;

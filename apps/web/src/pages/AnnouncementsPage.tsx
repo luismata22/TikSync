@@ -8,27 +8,36 @@ import type {
 import {
   ArrowLeft,
   CalendarDays,
+  CloudUpload,
   CreditCard,
   Crown,
   FlaskConical,
   Gamepad2,
+  Gift,
   Globe2,
+  KeyRound,
   Layers,
+  LayoutDashboard,
   Loader2,
+  Mail,
   Megaphone,
   MessageSquareWarning,
   PartyPopper,
   Radio,
   Receipt,
   RefreshCw,
+  Settings,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Tag,
   UserCog,
   Users,
+  Webhook,
   Wrench,
 } from 'lucide-react';
-import { AppShell, type ShellNavItem } from '../components/AppShell';
+import { AppShell, type ShellNavGroup, type ShellNavItem } from '../components/AppShell';
+import { TutorialButton } from '../components/TutorialButton';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -100,54 +109,64 @@ const STREAMER_NAV_ITEMS: Array<ShellNavItem & { id: MenuKey }> = [
   },
 ];
 
-const ADMIN_NAV_ITEMS: ShellNavItem[] = [
+const ADMIN_TOP_NAV_ITEMS: ShellNavItem[] = [
   {
-    id: 'users',
-    label: 'Usuarios y Permisos',
-    description: 'Altas, roles y menús',
-    icon: Users,
+    id: 'dashboard',
+    label: 'Dashboard',
+    description: 'Métricas ejecutivas en vivo',
+    icon: LayoutDashboard,
+  },
+];
+
+const ADMIN_NAV_GROUPS: ShellNavGroup[] = [
+  {
+    id: 'security-users',
+    label: 'Seguridad y Usuarios',
+    icon: ShieldCheck,
+    items: [
+      { id: 'users', label: 'Usuarios', icon: Users },
+      { id: 'roles-permissions', label: 'Roles y Permisos', icon: KeyRound },
+    ],
   },
   {
-    id: 'games',
-    label: 'Juegos y Acciones',
-    description: 'Catálogo global, Beta y Keys',
+    id: 'games-gifts',
+    label: 'Juegos y Regalos',
     icon: Gamepad2,
+    items: [
+      { id: 'games', label: 'Juegos y Acciones', icon: Gamepad2 },
+      { id: 'gifts', label: 'Catálogo de Regalos TikTok', icon: Gift },
+    ],
   },
   {
-    id: 'plans',
-    label: 'Planes de Suscripción',
-    description: 'Precios, promos y juegos',
+    id: 'billing-plans',
+    label: 'Facturación y Planes',
     icon: Crown,
+    items: [
+      { id: 'plans', label: 'Planes de Suscripción', icon: Crown },
+      { id: 'payment-methods', label: 'Formas de Pago', icon: CreditCard },
+      { id: 'subscriptions', label: 'Suscripciones y Pagos', icon: Receipt },
+    ],
   },
   {
-    id: 'payment-methods',
-    label: 'Formas de Pago',
-    description: 'Binance, PayPal y manuales',
-    icon: CreditCard,
-  },
-  {
-    id: 'subscriptions',
-    label: 'Suscripciones y Pagos',
-    description: 'Aprobar comprobantes',
-    icon: Receipt,
-  },
-  {
-    id: 'feedback',
-    label: 'Mejoras y Errores',
-    description: 'Reportes de juegos',
-    icon: MessageSquareWarning,
-  },
-  {
-    id: 'announcements',
-    label: 'Novedades',
-    description: 'Changelog y anuncios',
+    id: 'community-news',
+    label: 'Comunidad y Novedades',
     icon: Megaphone,
+    items: [
+      { id: 'feedback', label: 'Mejoras y Errores', icon: MessageSquareWarning },
+      { id: 'announcements', label: 'Novedades / Anuncios', icon: Megaphone },
+    ],
   },
   {
-    id: 'platform',
+    id: 'platform-settings',
     label: 'Configuración de Plataforma',
-    description: 'SMTP, OAuth, pagos y legal',
-    icon: Globe2,
+    icon: Settings,
+    items: [
+      { id: 'platform-general', label: 'General y Marca', icon: Globe2 },
+      { id: 'platform-auth', label: 'Autenticación y Sesiones', icon: KeyRound },
+      { id: 'platform-email', label: 'Correo (SMTP y Plantillas)', icon: Mail },
+      { id: 'platform-roblox', label: 'Integración Roblox (Open Cloud)', icon: CloudUpload },
+      { id: 'platform-payments', label: 'Pasarelas y Webhooks', icon: Webhook },
+    ],
   },
 ];
 
@@ -184,7 +203,7 @@ export function AnnouncementsPage() {
 
   const navItems = useMemo<ShellNavItem[]>(() => {
     if (cameFromAdmin) {
-      return ADMIN_NAV_ITEMS;
+      return ADMIN_TOP_NAV_ITEMS;
     }
     const allowedSet = new Set<MenuKey>(user?.allowedMenus ?? []);
     return STREAMER_NAV_ITEMS.filter((item) => allowedSet.has(item.id));
@@ -222,6 +241,7 @@ export function AnnouncementsPage() {
     <AppShell
       sectionTitle={cameFromAdmin ? 'Panel Administrador' : 'Panel de Streamer'}
       navItems={navItems}
+      navGroups={cameFromAdmin ? ADMIN_NAV_GROUPS : undefined}
       activeNavId=""
       onSelectNav={handleSelectNav}
     >
@@ -252,14 +272,17 @@ export function AnnouncementsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadAnnouncements(selectedCategory)}
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-700 hover:text-white"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Actualizar
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!cameFromAdmin && <TutorialButton section="announcements" />}
+            <button
+              type="button"
+              onClick={() => void loadAnnouncements(selectedCategory)}
+              className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-700 hover:text-white"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+          </div>
         </div>
 
         {/* Filtros por categoría */}

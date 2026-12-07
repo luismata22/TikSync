@@ -21,14 +21,22 @@ import { SocialLinksBar } from './SocialLinksBar';
 export interface ShellNavItem {
   id: string;
   label: string;
-  description: string;
+  description?: string;
   icon: LucideIcon;
   badgeCount?: number;
+}
+
+export interface ShellNavGroup {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: ShellNavItem[];
 }
 
 interface AppShellProps {
   sectionTitle: string;
   navItems: ShellNavItem[];
+  navGroups?: ShellNavGroup[];
   activeNavId: string;
   onSelectNav: (id: string) => void;
   showLiveStatus?: boolean;
@@ -68,6 +76,7 @@ const SUBSCRIPTION_STYLES = {
 export function AppShell({
   sectionTitle,
   navItems,
+  navGroups,
   activeNavId,
   onSelectNav,
   children,
@@ -88,6 +97,27 @@ export function AppShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const group of navGroups ?? []) {
+      if (group.items.some((item) => item.id === activeNavId)) {
+        initial[group.id] = true;
+      }
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    if (!navGroups) return;
+    const activeGroup = navGroups.find((g) => g.items.some((item) => item.id === activeNavId));
+    if (activeGroup) {
+      setOpenGroups((prev) => (prev[activeGroup.id] ? prev : { ...prev, [activeGroup.id]: true }));
+    }
+  }, [activeNavId, navGroups]);
+
+  const toggleGroup = (groupId: string): void => {
+    setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   useEffect(() => {
     if (!platformConfig) {
@@ -179,7 +209,9 @@ export function AppShell({
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium leading-tight">{item.label}</div>
-                <div className="truncate text-[11px] text-zinc-500">{item.description}</div>
+                {item.description && (
+                  <div className="truncate text-[11px] text-zinc-500">{item.description}</div>
+                )}
               </div>
               {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
                 <span className="inline-flex min-w-[22px] shrink-0 items-center justify-center rounded-full border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-200">
@@ -189,6 +221,94 @@ export function AppShell({
             </button>
           );
         })}
+
+        {navGroups && navGroups.length > 0 && (
+          <div className="space-y-1 pt-1">
+            {navGroups.map((group) => {
+              const GroupIcon = group.icon;
+              const isOpen = Boolean(openGroups[group.id]);
+              const hasActiveChild = group.items.some((item) => item.id === activeNavId);
+              const groupBadgeTotal = group.items.reduce(
+                (acc, item) => acc + (item.badgeCount ?? 0),
+                0,
+              );
+
+              return (
+                <div
+                  key={group.id}
+                  className={`rounded-xl border transition ${
+                    hasActiveChild
+                      ? 'border-zinc-800/90 bg-zinc-900/55'
+                      : 'border-transparent bg-transparent'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={isOpen}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left transition ${
+                      hasActiveChild
+                        ? 'text-white'
+                        : 'text-zinc-300 hover:bg-zinc-900/80 hover:text-white'
+                    }`}
+                  >
+                    <GroupIcon
+                      className={`h-4 w-4 shrink-0 ${
+                        hasActiveChild ? 'text-fuchsia-400' : 'text-zinc-500'
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-xs font-bold tracking-wide">
+                      {group.label}
+                    </span>
+                    {groupBadgeTotal > 0 && !isOpen && (
+                      <span className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-200">
+                        {groupBadgeTotal > 99 ? '99+' : groupBadgeTotal}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-zinc-300' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="space-y-0.5 px-2 pb-2 pt-0.5">
+                      {group.items.map((item) => {
+                        const ChildIcon = item.icon;
+                        const isActive = activeNavId === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleNavClick(item.id)}
+                            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs transition ${
+                              isActive
+                                ? 'border border-fuchsia-500/40 bg-gradient-to-r from-fuchsia-500/20 via-violet-500/10 to-transparent font-semibold text-white'
+                                : 'border border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                            }`}
+                          >
+                            <ChildIcon
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isActive ? 'text-cyan-300' : 'text-zinc-500'
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                            {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                              <span className="inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-200">
+                                {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* Sección inferior: Redes Sociales Oficiales de TikSync */}

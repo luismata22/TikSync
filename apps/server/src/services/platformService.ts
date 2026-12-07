@@ -3,6 +3,7 @@ import {
   DEFAULT_SOCIAL_LINKS,
   SOCIAL_PLATFORM_ORDER,
   SocialLinkItemSchema,
+  type AuthPublicConfig,
   type PayPalMode,
   type PlatformAdminConfig,
   type PlatformPublicConfig,
@@ -35,11 +36,13 @@ export interface RuntimeOAuthConfig {
   google: {
     clientId: string;
     clientSecret: string;
+    isEnabled: boolean;
     isConfigured: boolean;
   };
   discord: {
     clientId: string;
     clientSecret: string;
+    isEnabled: boolean;
     isConfigured: boolean;
   };
 }
@@ -137,6 +140,9 @@ function serializeAdminConfig(record: PlatformSetting): PlatformAdminConfig {
     smtpFrom: record.smtpFrom ?? null,
     adminNotificationEmail: record.adminNotificationEmail ?? null,
     trialWarningDaysBefore: record.trialWarningDaysBefore ?? 2,
+    enableGoogleAuth: record.enableGoogleAuth ?? true,
+    enableDiscordAuth: record.enableDiscordAuth ?? true,
+    sessionExpirationMinutes: record.sessionExpirationMinutes ?? 120,
     googleClientId: record.googleClientId ?? null,
     hasGoogleClientSecret: Boolean(
       record.googleClientSecret && record.googleClientSecret.trim().length > 0,
@@ -213,16 +219,25 @@ class PlatformService {
    */
   public async updateSettings(input: UpdatePlatformSettingsInput): Promise<PlatformAdminConfig> {
     const current = await this.ensureSettingRecord();
-    const termsChanged = current.termsAndConditions.trim() !== input.termsAndConditions.trim();
+    const termsChanged =
+      input.termsAndConditions !== undefined &&
+      current.termsAndConditions.trim() !== input.termsAndConditions.trim();
 
-    const normalizedSocials = parseSocialLinks(JSON.stringify(input.socialLinks));
+    const normalizedSocials =
+      input.socialLinks !== undefined
+        ? parseSocialLinks(JSON.stringify(input.socialLinks))
+        : undefined;
 
     const updated = await prisma.platformSetting.update({
       where: { id: DEFAULT_SETTING_ID },
       data: {
-        termsAndConditions: input.termsAndConditions,
+        ...(input.termsAndConditions !== undefined
+          ? { termsAndConditions: input.termsAndConditions }
+          : {}),
         ...(termsChanged ? { termsUpdatedAt: new Date() } : {}),
-        socialLinksJson: JSON.stringify(normalizedSocials),
+        ...(normalizedSocials !== undefined
+          ? { socialLinksJson: JSON.stringify(normalizedSocials) }
+          : {}),
 
         // SMTP y Notificaciones
         ...(input.smtpHost !== undefined ? { smtpHost: input.smtpHost } : {}),
@@ -238,7 +253,16 @@ class PlatformService {
           ? { trialWarningDaysBefore: input.trialWarningDaysBefore }
           : {}),
 
-        // OAuth 2.0 (Google y Discord)
+        // Autenticación, OAuth 2.0 y Sesiones
+        ...(input.enableGoogleAuth !== undefined
+          ? { enableGoogleAuth: input.enableGoogleAuth }
+          : {}),
+        ...(input.enableDiscordAuth !== undefined
+          ? { enableDiscordAuth: input.enableDiscordAuth }
+          : {}),
+        ...(input.sessionExpirationMinutes !== undefined
+          ? { sessionExpirationMinutes: input.sessionExpirationMinutes }
+          : {}),
         ...(input.googleClientId !== undefined ? { googleClientId: input.googleClientId } : {}),
         googleClientSecret: resolveSecretUpdate(
           input.googleClientSecret,
@@ -355,14 +379,41 @@ class PlatformService {
       google: {
         clientId: googleClientId,
         clientSecret: googleClientSecret,
+        isEnabled: record.enableGoogleAuth ?? true,
         isConfigured: googleClientId.length > 0 && googleClientSecret.length > 0,
       },
       discord: {
         clientId: discordClientId,
         clientSecret: discordClientSecret,
+        isEnabled: record.enableDiscordAuth ?? true,
         isConfigured: discordClientId.length > 0 && discordClientSecret.length > 0,
       },
     };
+  }
+
+  /**
+   * Devuelve la configuración pública de autenticación (interruptores OAuth Google/Discord).
+   */
+  public async getAuthPublicConfig(): Promise<AuthPublicConfig> {
+    const cfg = await this.getRuntimeOAuthConfig();
+    return {
+      enableGoogleAuth: cfg.google.isEnabled,
+      enableDiscordAuth: cfg.discord.isEnabled,
+      googleConfigured: cfg.google.isConfigured,
+      discordConfigured: cfg.discord.isConfigured,
+    };
+  }
+
+  /**
+   * Devuelve el tiempo de expiración estándar de sesión configurado en minutos (defecto: 120 min).
+   */
+  public async getSessionExpirationMinutes(): Promise<number> {
+    const record = await this.ensureSettingRecord();
+    const minutes = record.sessionExpirationMinutes;
+    if (!Number.isInteger(minutes) || minutes < 5) {
+      return 120;
+    }
+    return Math.min(43200, minutes);
   }
 
   /**

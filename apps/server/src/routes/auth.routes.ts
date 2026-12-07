@@ -22,10 +22,16 @@ import { emailService } from '../services/emailService.js';
 import { sendTemplatedEmail } from '../services/email/mailer.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { normalizeCountryCode } from '../services/giftCatalogService.js';
+import { platformService } from '../services/platformService.js';
 import { sessionStateService } from '../services/sessionState.js';
 import { subscriptionService } from '../services/subscriptionService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
-import { generateVerificationCode, signJwtToken, toPublicUser } from '../utils/auth.js';
+import {
+  REMEMBER_ME_EXPIRES_IN_SECONDS,
+  generateVerificationCode,
+  signJwtToken,
+  toPublicUser,
+} from '../utils/auth.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 import { oauthRouter } from './oauth.routes.js';
 
@@ -54,6 +60,18 @@ async function isUsernameTaken(username: string, excludeUserId?: string): Promis
 
 // Montar rutas OAuth 2.0 (Google / Discord) bajo /api/auth/oauth
 authRouter.use('/oauth', oauthRouter);
+
+/**
+ * GET /api/auth/config
+ * Endpoint público ligero que expone qué proveedores OAuth están habilitados por el Administrador.
+ */
+authRouter.get(
+  '/config',
+  asyncHandler(async (_req, res) => {
+    const config = await platformService.getAuthPublicConfig();
+    res.json(config);
+  }),
+);
 
 /**
  * GET /api/auth/check-username?username=mi_alias
@@ -173,7 +191,8 @@ authRouter.post(
     }
 
     if (user.emailVerified) {
-      const token = signJwtToken(user);
+      const sessionMinutes = await platformService.getSessionExpirationMinutes();
+      const token = signJwtToken(user, { expiresInSeconds: sessionMinutes * 60 });
       res.json({ token, user: toPublicUser(user) });
       return;
     }
@@ -215,7 +234,8 @@ authRouter.post(
         console.error('[Auth] Error enviando correo de bienvenida tras verificación:', err);
       });
 
-    const token = signJwtToken(verifiedUser);
+    const sessionMinutes = await platformService.getSessionExpirationMinutes();
+    const token = signJwtToken(verifiedUser, { expiresInSeconds: sessionMinutes * 60 });
     res.json({
       token,
       user: toPublicUser(verifiedUser),
@@ -311,10 +331,15 @@ authRouter.post(
       );
     }
 
-    const token = signJwtToken(user);
+    const expiresInSeconds = input.rememberMe
+      ? REMEMBER_ME_EXPIRES_IN_SECONDS
+      : (await platformService.getSessionExpirationMinutes()) * 60;
+
+    const token = signJwtToken(user, { expiresInSeconds });
     res.json({
       token,
       user: toPublicUser(user),
+      expiresInSeconds,
     });
   }),
 );

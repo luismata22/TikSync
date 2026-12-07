@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { DeliveryMode, GameAction } from '@tiksync/shared';
+import { parseActionParamsJson, type DeliveryMode, type GameAction } from '@tiksync/shared';
 import {
   Check,
   Code2,
@@ -524,6 +524,9 @@ export function AdminGamesPanel() {
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {selectedDetail.actions.map((action) => {
                       const isSabotage = action.category.toLowerCase().includes('sabot');
+                      const paramEntries = Object.entries(
+                        parseActionParamsJson(action.defaultParamsJson),
+                      );
                       return (
                         <div
                           key={action.id}
@@ -555,15 +558,30 @@ export function AdminGamesPanel() {
                             {action.description && (
                               <p className="mt-1 text-[11px] text-zinc-400">{action.description}</p>
                             )}
-                            <p className="mt-1 truncate font-mono text-[10px] text-zinc-500">
-                              {action.defaultParamsJson}
-                            </p>
+                            {paramEntries.length > 0 ? (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {paramEntries.map(([k, v]) => (
+                                  <span
+                                    key={k}
+                                    className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300"
+                                  >
+                                    <span className="text-zinc-400">{k}:</span>
+                                    <span>{String(v)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-1.5 text-[10px] text-zinc-500">
+                                Sin parámetros técnicos configurados
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex shrink-0 flex-col gap-1">
                             <button
                               type="button"
                               onClick={() => openEditActionModal(action)}
+                              title="Editar acción y parámetros técnicos"
                               className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -571,6 +589,7 @@ export function AdminGamesPanel() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteAction(action)}
+                              title="Eliminar acción"
                               className="rounded-lg p-1 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -825,9 +844,11 @@ export function AdminGamesPanel() {
               </div>
 
               <ParamEditor
-                label="Parámetros por defecto"
+                label="Parámetros técnicos globales de la acción (duración, intensidad, velocidad, etc.)"
+                helperText="Estos valores los controla únicamente el Administrador y son heredados automáticamente por todas las reglas de los streamers."
                 valueJson={actionForm.defaultParamsJson}
                 onChangeJson={(next) => setActionForm((p) => ({ ...p, defaultParamsJson: next }))}
+                showPresets
               />
 
               <div className="flex justify-end gap-2 pt-2">
