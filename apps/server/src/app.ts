@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express, { type Express } from 'express';
+import { createCorsOptions } from './config/cors.js';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
 import { adminRouter } from './routes/admin.routes.js';
@@ -23,13 +24,10 @@ import { asyncHandler, errorHandler } from './utils/errors.js';
  */
 export function createApp(): Express {
   const app = express();
+  const corsOptions = createCorsOptions(env.corsOrigins);
 
-  app.use(
-    cors({
-      origin: env.corsOrigins.length > 0 ? env.corsOrigins : true,
-      credentials: true,
-    }),
-  );
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
   app.use(
     express.json({
       limit: '1mb',
