@@ -429,6 +429,31 @@ export const EventLogQuerySchema = z.object({
 });
 export type EventLogQuery = z.infer<typeof EventLogQuerySchema>;
 
+export const RobloxAssetIdSchema = z
+  .string()
+  .trim()
+  .max(200, 'El Asset ID de Roblox es demasiado largo')
+  .transform((val) => {
+    if (!val) return null;
+    if (/^\d+$/.test(val)) {
+      return `rbxassetid://${val}`;
+    }
+    return val;
+  })
+  .refine(
+    (val) =>
+      val === null ||
+      val.startsWith('rbxassetid://') ||
+      val.startsWith('rbxthumb://') ||
+      val.startsWith('rbxasset://'),
+    {
+      message:
+        'Debe ser un asset válido de Roblox (ej: rbxassetid://123456789 o rbxthumb://...)',
+    },
+  )
+  .nullable()
+  .optional();
+
 // ============================================================================
 // 6. GiftCatalog (Caché regional de regalos por país)
 // ============================================================================
@@ -439,6 +464,7 @@ export const GiftCatalogItemSchema = z.object({
   name: z.string().min(1).max(100),
   diamondCount: z.number().int().nonnegative(),
   imageUrl: z.string().nullable(),
+  robloxAssetId: z.string().nullable().optional(),
   countryCode: CountryCodeSchema,
   isCustom: z.boolean(),
   createdAt: z.string().datetime(),
@@ -451,10 +477,19 @@ export const CreateGiftCatalogItemSchema = z.object({
   name: z.string().trim().min(1, 'El nombre del regalo es obligatorio').max(100),
   diamondCount: z.number().int().nonnegative().default(1),
   imageUrl: z.string().trim().url('URL de imagen inválida').nullable().optional(),
+  robloxAssetId: RobloxAssetIdSchema,
   countryCode: CountryCodeSchema.default('VE'),
   isCustom: z.boolean().default(true),
 });
 export type CreateGiftCatalogItemInput = z.infer<typeof CreateGiftCatalogItemSchema>;
+
+export const AdminUpdateGiftCatalogItemSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre del regalo es obligatorio').max(100).optional(),
+  diamondCount: z.number().int().nonnegative().optional(),
+  imageUrl: z.string().trim().url('URL de imagen inválida').nullable().optional(),
+  robloxAssetId: RobloxAssetIdSchema,
+});
+export type AdminUpdateGiftCatalogItemInput = z.infer<typeof AdminUpdateGiftCatalogItemSchema>;
 
 // Alias de compatibilidad para el catálogo de respaldo
 export type DefaultGiftSeedItem = {
@@ -462,6 +497,7 @@ export type DefaultGiftSeedItem = {
   name: string;
   diamondCount: number;
   imageUrl: string;
+  robloxAssetId: string;
   isCustom: boolean;
 };
 

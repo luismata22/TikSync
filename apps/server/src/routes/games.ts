@@ -4,6 +4,7 @@ import {
   UpdateEventMappingSchema,
   UpdateStreamerGameConfigSchema,
   calculateDiscountedPrice,
+  resolveDefaultRobloxAssetId,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
@@ -269,6 +270,23 @@ gamesRouter.post(
       );
     }
 
+    let autoRobloxAssetId: string | null = null;
+    if (input.eventType === 'GIFT') {
+      const catalogMatch = input.tiktokGiftId
+        ? await prisma.giftCatalog.findFirst({
+            where: {
+              giftId: input.tiktokGiftId,
+              robloxAssetId: { not: null },
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: { robloxAssetId: true },
+          })
+        : null;
+      autoRobloxAssetId =
+        catalogMatch?.robloxAssetId ??
+        resolveDefaultRobloxAssetId(input.tiktokGiftId, input.tiktokGiftName);
+    }
+
     const mapping = await prisma.eventMapping.create({
       data: {
         userId: user.id,
@@ -279,6 +297,7 @@ gamesRouter.post(
         tiktokGiftName: input.tiktokGiftName ?? null,
         giftCoinValue: input.giftCoinValue ?? null,
         giftImageUrl: input.giftImageUrl ?? null,
+        robloxAssetId: autoRobloxAssetId,
         threshold: input.threshold ?? null,
         chatKeyword: input.chatKeyword ?? null,
         paramsOverrideJson: input.paramsOverrideJson ?? null,
@@ -323,6 +342,35 @@ gamesRouter.patch(
       }
     }
 
+    const nextEventType = input.eventType ?? existing.eventType;
+    const nextGiftId =
+      input.tiktokGiftId !== undefined ? input.tiktokGiftId : existing.tiktokGiftId;
+    const nextGiftName =
+      input.tiktokGiftName !== undefined ? input.tiktokGiftName : existing.tiktokGiftName;
+    let resolvedRobloxAssetId: string | null | undefined = undefined;
+    if (
+      input.eventType !== undefined ||
+      input.tiktokGiftId !== undefined ||
+      input.tiktokGiftName !== undefined
+    ) {
+      if (nextEventType === 'GIFT') {
+        const catalogMatch = nextGiftId
+          ? await prisma.giftCatalog.findFirst({
+              where: {
+                giftId: nextGiftId,
+                robloxAssetId: { not: null },
+              },
+              orderBy: { updatedAt: 'desc' },
+              select: { robloxAssetId: true },
+            })
+          : null;
+        resolvedRobloxAssetId =
+          catalogMatch?.robloxAssetId ?? resolveDefaultRobloxAssetId(nextGiftId, nextGiftName);
+      } else {
+        resolvedRobloxAssetId = null;
+      }
+    }
+
     const mapping = await prisma.eventMapping.update({
       where: { id: mappingId },
       data: {
@@ -332,6 +380,7 @@ gamesRouter.patch(
         ...(input.tiktokGiftName !== undefined ? { tiktokGiftName: input.tiktokGiftName } : {}),
         ...(input.giftCoinValue !== undefined ? { giftCoinValue: input.giftCoinValue } : {}),
         ...(input.giftImageUrl !== undefined ? { giftImageUrl: input.giftImageUrl } : {}),
+        ...(resolvedRobloxAssetId !== undefined ? { robloxAssetId: resolvedRobloxAssetId } : {}),
         ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
         ...(input.chatKeyword !== undefined ? { chatKeyword: input.chatKeyword } : {}),
         ...(input.paramsOverrideJson !== undefined

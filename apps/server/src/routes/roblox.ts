@@ -3,7 +3,9 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import {
   mergeActionParams,
+  resolveDefaultRobloxAssetId,
   RobloxAckPayloadSchema,
+  type ActionParams,
   type RobloxConfigResponse,
   type RobloxPollResponse,
   type RobloxStreamerConfigItem,
@@ -125,10 +127,109 @@ robloxRouter.get(
 );
 
 /**
+ * Determina el tipo normalizado de acción ('SABOTAGE' | 'HELP') a partir de la categoría y clave.
+ */
+function resolveActionType(category: string, actionKey: string): 'SABOTAGE' | 'HELP' {
+  const catLower = category.toLowerCase();
+  if (catLower.includes('sabot')) {
+    return 'SABOTAGE';
+  }
+  const sabotageKeys = new Set([
+    'SPAWN_TNT',
+    'METEOR_SHOWER',
+    'LOW_GRAVITY',
+    'HIGH_GRAVITY',
+    'GIANT_OR_TINY',
+    'SLIPPERY_FLOOR',
+    'PUSH_BACK',
+    'PUSH_PLAYER',
+    'SPAWN_BOULDER',
+  ]);
+  return sabotageKeys.has(actionKey) ? 'SABOTAGE' : 'HELP';
+}
+
+/**
+ * Construye una etiqueta corta y llamativa con el efecto/valor de la acción para el overlay de Roblox.
+ */
+function buildActionShortDetail(
+  actionKey: string,
+  displayName: string,
+  params: ActionParams,
+): string {
+  const readNum = (key: string): number | null => {
+    const raw = params[key];
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+  };
+  const readStr = (key: string): string => {
+    const raw = params[key];
+    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  };
+
+  switch (actionKey) {
+    case 'SPAWN_TNT': {
+      const amount = readNum('amount') ?? 3;
+      return `TNT x${Math.max(1, Math.floor(amount))}`;
+    }
+    case 'METEOR_SHOWER': {
+      const count = readNum('meteorCount') ?? 7;
+      return `Meteoros x${Math.max(1, Math.floor(count))}`;
+    }
+    case 'LOW_GRAVITY':
+    case 'HIGH_GRAVITY': {
+      const mode = readStr('mode');
+      const dur = readNum('duration') ?? 10;
+      const label = actionKey === 'HIGH_GRAVITY' || mode === 'high' ? 'Grav. Pesada' : 'Grav. Baja';
+      return `${label} ${Math.floor(dur)}s`;
+    }
+    case 'GIANT_OR_TINY': {
+      const mode = readStr('mode');
+      if (mode === 'giant') return 'Gigante';
+      if (mode === 'tiny') return 'Miniatura';
+      return 'Gigante / Mini';
+    }
+    case 'SLIPPERY_FLOOR': {
+      const dur = readNum('duration') ?? 10;
+      return `Hielo ${Math.floor(dur)}s`;
+    }
+    case 'PUSH_BACK':
+    case 'PUSH_PLAYER': {
+      const char = readStr('character');
+      const rollback = readNum('rollbackStages') ?? 0;
+      const name = char === 'goku' ? 'Kamehameha' : char === 'naruto' ? 'Rasengan' : 'Empujón Anime';
+      return rollback >= 1 ? `${name} (-${Math.floor(rollback)})` : name;
+    }
+    case 'SPAWN_BRIDGE': {
+      const dur = readNum('duration') ?? 14;
+      return `Puente ${Math.floor(dur)}s`;
+    }
+    case 'SUPER_SPEED': {
+      const dur = readNum('duration') ?? 12;
+      return `Super Saiyajin ${Math.floor(dur)}s`;
+    }
+    case 'GIVE_SHIELD': {
+      const charges = readNum('charges') ?? 2;
+      return `Escudo Gojo x${Math.max(1, Math.floor(charges))}`;
+    }
+    case 'SKIP_STAGE': {
+      const stages = Math.max(1, Math.floor(readNum('stages') ?? 1));
+      return `+${stages} Checkpoint`;
+    }
+    case 'HEAL_AND_CHECKPOINT':
+      return 'Curar + Save';
+    case 'SPAWN_PET_HELPER':
+      return 'Kurama Rescate';
+    default:
+      return displayName.length > 22 ? `${displayName.slice(0, 21)}…` : displayName;
+  }
+}
+
+/**
  * GET /api/roblox/config?players=user1,user2,...
  * Sincronización de configuración por lote:
  * Devuelve los títulos personalizados (`sabotageColumnTitle`, `helpColumnTitle`) y las reglas
- * de regalos/acciones activas de cada streamer conectado en el servidor de Roblox.
+ * de regalos/acciones activas de cada streamer conectado en el servidor de Roblox,
+ * asignando automáticamente el `robloxAssetId` gráfico por debajo desde `GiftCatalog` o
+ * el diccionario interno sin exigir IDs al streamer.
  */
 robloxRouter.get(
   '/config',
@@ -142,31 +243,66 @@ robloxRouter.get(
       requestedByLower.set(player.toLowerCase(), player);
     }
 
-    const activeUsersWithRoblox = await prisma.user.findMany({
-      where: {
-        isActive: true,
-        robloxUsername: { not: null },
-      },
-      select: {
-        id: true,
-        robloxUsername: true,
-        tiktokUsername: true,
-        gameConfigs: {
-          where: { gameId: game.id },
-          take: 1,
+    const [activeUsersWithRoblox, catalogWithAssets] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          isActive: true,
+          robloxUsername: { not: null },
         },
-        mappings: {
-          where: {
-            gameId: game.id,
-            isEnabled: true,
+        select: {
+          id: true,
+          robloxUsername: true,
+          tiktokUsername: true,
+          countryCode: true,
+          gameConfigs: {
+            where: { gameId: game.id },
+            take: 1,
           },
-          include: {
-            gameAction: true,
+          mappings: {
+            where: {
+              gameId: game.id,
+              isEnabled: true,
+            },
+            include: {
+              gameAction: true,
+            },
+            orderBy: [{ priority: 'desc' }, { giftCoinValue: 'asc' }],
           },
-          orderBy: [{ priority: 'desc' }, { giftCoinValue: 'asc' }],
         },
-      },
-    });
+      }),
+      prisma.giftCatalog.findMany({
+        where: {
+          robloxAssetId: { not: null },
+        },
+        select: {
+          giftId: true,
+          name: true,
+          countryCode: true,
+          robloxAssetId: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+
+    // Índices rápidos del catálogo en BD para respetar ediciones del Admin en robloxAssetId
+    const assetByCountryAndGiftId = new Map<string, string>();
+    const assetByGiftId = new Map<number, string>();
+    const assetByLowerName = new Map<string, string>();
+
+    for (const item of catalogWithAssets) {
+      if (!item.robloxAssetId) continue;
+      const countryKey = `${item.countryCode.toUpperCase()}:${item.giftId}`;
+      if (!assetByCountryAndGiftId.has(countryKey)) {
+        assetByCountryAndGiftId.set(countryKey, item.robloxAssetId);
+      }
+      if (!assetByGiftId.has(item.giftId)) {
+        assetByGiftId.set(item.giftId, item.robloxAssetId);
+      }
+      const lowerName = item.name.trim().toLowerCase();
+      if (lowerName && !assetByLowerName.has(lowerName)) {
+        assetByLowerName.set(lowerName, item.robloxAssetId);
+      }
+    }
 
     const streamers: Record<string, RobloxStreamerConfigItem> = {};
 
@@ -182,6 +318,7 @@ robloxRouter.get(
 
       const keyName = requestedByLower.get(lower) ?? rbxName;
       const customConfig = user.gameConfigs[0];
+      const userCountry = (user.countryCode ?? 'VE').trim().toUpperCase();
 
       streamers[keyName] = {
         userId: user.id,
@@ -189,23 +326,64 @@ robloxRouter.get(
         tiktokUsername: user.tiktokUsername,
         sabotageColumnTitle: customConfig?.sabotageColumnTitle ?? 'SABOTAJES',
         helpColumnTitle: customConfig?.helpColumnTitle ?? 'AYUDAS',
-        mappings: user.mappings.map((mapping) => ({
-          id: mapping.id,
-          eventType: mapping.eventType,
-          tiktokGiftId: mapping.tiktokGiftId,
-          tiktokGiftName: mapping.tiktokGiftName,
-          giftCoinValue: mapping.giftCoinValue,
-          giftImageUrl: mapping.giftImageUrl,
-          threshold: mapping.threshold,
-          chatKeyword: mapping.chatKeyword,
-          actionKey: mapping.gameAction.actionKey,
-          actionDisplayName: mapping.gameAction.displayName,
-          category: mapping.gameAction.category,
-          params: mergeActionParams(
+        mappings: user.mappings.map((mapping) => {
+          const mergedParams = mergeActionParams(
             mapping.gameAction.defaultParamsJson,
             mapping.paramsOverrideJson,
-          ),
-        })),
+          );
+          const actionType = resolveActionType(
+            mapping.gameAction.category,
+            mapping.gameAction.actionKey,
+          );
+          const actionShortDetail = buildActionShortDetail(
+            mapping.gameAction.actionKey,
+            mapping.gameAction.displayName,
+            mergedParams,
+          );
+
+          // Resolución automática de robloxAssetId (sin requerir intervención del streamer):
+          // 1) Catálogo del país / global editado por Admin en GiftCatalog
+          // 2) robloxAssetId guardado en EventMapping
+          // 3) Diccionario interno de regalos TikTok -> rbxassetid://...
+          let resolvedRobloxAssetId: string | null = null;
+          if (mapping.eventType === 'GIFT') {
+            const byCountry =
+              mapping.tiktokGiftId !== null
+                ? assetByCountryAndGiftId.get(`${userCountry}:${mapping.tiktokGiftId}`)
+                : undefined;
+            const byId =
+              mapping.tiktokGiftId !== null ? assetByGiftId.get(mapping.tiktokGiftId) : undefined;
+            const byName = mapping.tiktokGiftName
+              ? assetByLowerName.get(mapping.tiktokGiftName.trim().toLowerCase())
+              : undefined;
+
+            resolvedRobloxAssetId =
+              byCountry ??
+              byId ??
+              byName ??
+              mapping.robloxAssetId ??
+              resolveDefaultRobloxAssetId(mapping.tiktokGiftId, mapping.tiktokGiftName);
+          }
+
+          return {
+            id: mapping.id,
+            eventType: mapping.eventType,
+            tiktokGiftId: mapping.tiktokGiftId,
+            tiktokGiftName: mapping.tiktokGiftName,
+            giftName: mapping.tiktokGiftName,
+            giftCoinValue: mapping.giftCoinValue,
+            giftImageUrl: mapping.giftImageUrl,
+            robloxAssetId: resolvedRobloxAssetId,
+            threshold: mapping.threshold,
+            chatKeyword: mapping.chatKeyword,
+            actionKey: mapping.gameAction.actionKey,
+            actionDisplayName: mapping.gameAction.displayName,
+            actionType,
+            actionShortDetail,
+            category: mapping.gameAction.category,
+            params: mergedParams,
+          };
+        }),
       };
     }
 

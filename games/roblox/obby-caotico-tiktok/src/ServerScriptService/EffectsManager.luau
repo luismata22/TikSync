@@ -28,15 +28,239 @@ local AnimeRigs = require(script.Parent:WaitForChild("AnimeRigs") :: ModuleScrip
 local DEFAULT_WALK_SPEED = 16
 local DEFAULT_JUMP_POWER = 50
 
--- Sonidos clásicos públicos de Roblox (sin restricciones de permisos)
-local SFX = {
-	WHOOSH = "rbxassetid://12222216",
-	EXPLOSION = "rbxassetid://12222084",
-	IMPACT = "rbxassetid://12222030",
-	CHIME = "rbxassetid://12221967",
-	POWERUP = "rbxassetid://12222124",
-	MAGIC = "rbxassetid://12222253",
-	BOING = "rbxassetid://12222152",
+-- Diccionario de efectos de sonido (Sound) 3D únicos y representativos por personaje/acción
+-- Todos los IDs pertenecen a la biblioteca oficial/pública de Roblox (sin restricciones de permisos)
+export type CharacterSoundSpec = {
+	soundId: string,
+	volume: number,
+	playbackSpeed: number,
+	pitch: number?,
+	looped: boolean?,
+	duration: number?,
+	targetSpeed: number?,
+	reverb: boolean?,
+}
+
+local CHARACTER_SFX: { [string]: CharacterSoundSpec } = {
+	-- Entrada general de rig
+	RIG_APPEAR = {
+		soundId = "rbxassetid://12222216",
+		volume = 0.52,
+		playbackSpeed = 1.18,
+		pitch = 1.05,
+		duration = 1.4,
+	},
+
+	-- GOKU (Kamehameha / Super Saiyajin)
+	GOKU_KAME_CHARGE = {
+		soundId = "rbxassetid://12222124",
+		volume = 0.78,
+		playbackSpeed = 0.65,
+		targetSpeed = 1.65,
+		pitch = 1.08,
+		duration = 0.9,
+	},
+	GOKU_KAME_BEAM = {
+		soundId = "rbxassetid://12222076",
+		volume = 0.88,
+		playbackSpeed = 0.92,
+		pitch = 0.95,
+		duration = 1.8,
+	},
+	GOKU_KAME_BLAST = {
+		soundId = "rbxassetid://12222084",
+		volume = 0.9,
+		playbackSpeed = 1.05,
+		pitch = 0.92,
+		duration = 2.0,
+	},
+	GOKU_SSJ_CHARGE = {
+		soundId = "rbxassetid://12222124",
+		volume = 0.75,
+		playbackSpeed = 0.85,
+		targetSpeed = 1.45,
+		pitch = 1.12,
+		duration = 0.85,
+	},
+	GOKU_SSJ_ELECTRIC_AURA = {
+		soundId = "rbxassetid://12222058",
+		volume = 0.62,
+		playbackSpeed = 1.38,
+		pitch = 1.25,
+		looped = true,
+		duration = 2.1,
+	},
+
+	-- NARUTO (Rasengan / Clones de Sombra / Kurama)
+	NARUTO_SUMMON_POOF = {
+		soundId = "rbxassetid://12222216",
+		volume = 0.76,
+		playbackSpeed = 1.42,
+		pitch = 1.15,
+		duration = 1.1,
+	},
+	NARUTO_RASENGAN_SPIN = {
+		soundId = "rbxassetid://12222046",
+		volume = 0.68,
+		playbackSpeed = 1.55,
+		targetSpeed = 2.05,
+		pitch = 1.22,
+		looped = true,
+		duration = 0.95,
+	},
+	NARUTO_RASENGAN_IMPACT = {
+		soundId = "rbxassetid://12222030",
+		volume = 0.92,
+		playbackSpeed = 0.82,
+		pitch = 0.88,
+		duration = 1.8,
+	},
+
+	-- MADARA (Lluvia de Meteoritos Tengai Shinsei)
+	MADARA_SUMMON_SEAL = {
+		soundId = "rbxassetid://12222253",
+		volume = 0.76,
+		playbackSpeed = 0.66,
+		pitch = 0.78,
+		reverb = true,
+		duration = 2.2,
+	},
+	MADARA_METEOR_RUMBLE = {
+		soundId = "rbxassetid://12222005",
+		volume = 0.72,
+		playbackSpeed = 0.44,
+		pitch = 0.72,
+		looped = true,
+		reverb = true,
+		duration = 0.95,
+	},
+	MADARA_METEOR_IMPACT = {
+		soundId = "rbxassetid://12222084",
+		volume = 0.95,
+		playbackSpeed = 0.56,
+		pitch = 0.74,
+		reverb = true,
+		duration = 2.4,
+	},
+
+	-- GOJO (Infinito / Expansión de Dominio / Escudo / Gravedad)
+	GOJO_DOMAIN_EXPAND = {
+		soundId = "rbxassetid://12222253",
+		volume = 0.74,
+		playbackSpeed = 1.12,
+		pitch = 1.24,
+		reverb = true,
+		duration = 2.2,
+	},
+	GOJO_SHIELD_CRYSTAL = {
+		soundId = "rbxassetid://12221967",
+		volume = 0.72,
+		playbackSpeed = 1.32,
+		pitch = 1.28,
+		reverb = true,
+		duration = 1.8,
+	},
+	GOJO_SHIELD_BLOCK = {
+		soundId = "rbxassetid://12221967",
+		volume = 0.78,
+		playbackSpeed = 1.48,
+		pitch = 1.18,
+		reverb = true,
+		duration = 1.5,
+	},
+	GOJO_GRAVITY_LOW = {
+		soundId = "rbxassetid://12222253",
+		volume = 0.68,
+		playbackSpeed = 1.32,
+		pitch = 1.2,
+		reverb = true,
+		duration = 1.8,
+	},
+	GOJO_GRAVITY_HIGH = {
+		soundId = "rbxassetid://12222005",
+		volume = 0.74,
+		playbackSpeed = 0.58,
+		pitch = 0.76,
+		reverb = true,
+		duration = 1.8,
+	},
+
+	-- DEIDARA (Bombas de Arcilla / Explosivos TNT)
+	DEIDARA_THROW = {
+		soundId = "rbxassetid://12222216",
+		volume = 0.68,
+		playbackSpeed = 1.05,
+		duration = 1.2,
+	},
+	DEIDARA_FUSE_TICK = {
+		soundId = "rbxassetid://12221976",
+		volume = 0.66,
+		playbackSpeed = 1.35,
+		pitch = 1.18,
+		duration = 0.45,
+	},
+	DEIDARA_DETONATE = {
+		soundId = "rbxassetid://12222084",
+		volume = 0.88,
+		playbackSpeed = 1.12,
+		pitch = 1.0,
+		duration = 2.0,
+	},
+
+	-- CURACIÓN / IMPULSO (Semilla del Ermitaño, Nube Voladora, Puente Susanoo, Haku, Majin Buu)
+	HEAL_HARMONIC = {
+		soundId = "rbxassetid://12221967",
+		volume = 0.78,
+		playbackSpeed = 1.22,
+		pitch = 1.15,
+		reverb = true,
+		duration = 2.0,
+	},
+	HEAL_SPARKLE = {
+		soundId = "rbxassetid://12222225",
+		volume = 0.72,
+		playbackSpeed = 1.15,
+		pitch = 1.1,
+		duration = 2.0,
+	},
+	BOOST_ASCEND_WIND = {
+		soundId = "rbxassetid://12222216",
+		volume = 0.76,
+		playbackSpeed = 0.82,
+		targetSpeed = 1.68,
+		pitch = 1.16,
+		duration = 1.45,
+	},
+	SUSANOO_SUMMON = {
+		soundId = "rbxassetid://12222253",
+		volume = 0.72,
+		playbackSpeed = 0.9,
+		pitch = 0.95,
+		reverb = true,
+		duration = 1.8,
+	},
+	HAKU_ICE_CRYSTAL = {
+		soundId = "rbxassetid://12221967",
+		volume = 0.72,
+		playbackSpeed = 1.58,
+		pitch = 1.3,
+		reverb = true,
+		duration = 1.6,
+	},
+	BUU_APPEAR = {
+		soundId = "rbxassetid://12222152",
+		volume = 0.72,
+		playbackSpeed = 1.22,
+		pitch = 1.12,
+		duration = 1.4,
+	},
+	BUU_BEAM = {
+		soundId = "rbxassetid://12222076",
+		volume = 0.74,
+		playbackSpeed = 1.3,
+		pitch = 1.18,
+		duration = 1.4,
+	},
 }
 
 type ShieldState = {
@@ -65,7 +289,64 @@ local petByPlayer: { [Player]: PetState } = {}
 local iceFloorTokenByPlayer: { [Player]: number } = {}
 
 -- ============================================================================
--- Utilidades Internas de VFX, Audio y Reacciones en el Avatar del Jugador
+-- Utilidad Segura de Clonación de Modelos 3D Reales (`ReplicatedStorage.CustomModels`)
+-- ============================================================================
+
+local function normalizeCustomModelKey(raw: string): string
+	return (string.gsub(string.lower(raw), "[%s_%-%./]+", ""))
+end
+
+--[[
+	Busca un modelo por nombre (o lista de alias) dentro de `ReplicatedStorage.CustomModels`,
+	lo clona de forma segura:
+	  - Elimina cualquier `Script` o `LocalScript` interno proveniente del Toolbox.
+	  - Aplica `CanCollide = false` y `Massless = true` en todas sus piezas (`BasePart`).
+	  - Ancla únicamente su `PrimaryPart` / `HumanoidRootPart`, dejando las extremidades
+	    libres para animar con `Motor6D`.
+]]
+function EffectsManager.cloneCustomModel(
+	modelNameOrAliases: string | { string },
+	originCFrame: CFrame,
+	parent: Instance?,
+	scaleMultiplier: number?
+): (Model?, BasePart?)
+	local customFolder = ReplicatedStorage:FindFirstChild("CustomModels")
+	if not customFolder then
+		return nil, nil
+	end
+
+	local lookup: { [string]: boolean } = {}
+	if type(modelNameOrAliases) == "string" then
+		lookup[normalizeCustomModelKey(modelNameOrAliases)] = true
+	else
+		for _, alias in ipairs(modelNameOrAliases) do
+			lookup[normalizeCustomModelKey(alias)] = true
+		end
+	end
+
+	local template: Instance? = nil
+	for _, child in ipairs(customFolder:GetChildren()) do
+		if (child:IsA("Model") or child:IsA("BasePart")) and lookup[normalizeCustomModelKey(child.Name)] then
+			template = child
+			break
+		end
+	end
+
+	if not template then
+		return nil, nil
+	end
+
+	return AnimeRigs.prepareSafeCustomClone(
+		template,
+		originCFrame,
+		parent or Workspace,
+		scaleMultiplier,
+		"Custom_" .. template.Name
+	)
+end
+
+-- ============================================================================
+-- Utilidades Internas de Audio 3D Sincronizado (`pcall`), VFX y Reacciones Avatar
 -- ============================================================================
 
 local function getCharacterParts(player: Player): (Model?, Humanoid?, BasePart?)
@@ -88,27 +369,110 @@ local function emitClientEffect(player: Player, payload: { [string]: any }): ()
 	end)
 end
 
-local function playWorldSound(position: Vector3, soundId: string, volume: number?, pitch: number?): ()
-	local anchor = Instance.new("Part")
-	anchor.Name = "TikSyncSFX"
-	anchor.Size = Vector3.new(0.5, 0.5, 0.5)
-	anchor.CFrame = CFrame.new(position)
-	anchor.Anchored = true
-	anchor.CanCollide = false
-	anchor.Transparency = 1
-	anchor.Parent = Workspace
+--[[
+	Reproduce un efecto de sonido 3D directamente desde el `BasePart` del personaje invocado
+	(o un punto en el mundo), aplicando `Volume`, `PlaybackSpeed`, `PitchShiftSoundEffect`
+	y barrido suave opcional (`targetSpeed`), totalmente protegido con `pcall` para nunca
+	interrumpir la ejecución si un audio tarda en cargar.
+]]
+local function playCharacter3DSound(
+	source: BasePart | Vector3,
+	spec: CharacterSoundSpec,
+	overrides: { volume: number?, playbackSpeed: number?, duration: number?, targetSpeed: number? }?
+): Sound?
+	local ok, result = pcall(function(): Sound?
+		local hostPart: BasePart
+		local tempAnchor: Part? = nil
 
-	local sound = Instance.new("Sound")
-	sound.SoundId = soundId
-	sound.Volume = volume or 0.7
-	sound.PlaybackSpeed = pitch or 1.0
-	sound.RollOffMaxDistance = 120
-	sound.Parent = anchor
+		if typeof(source) == "Vector3" then
+			local anchor = Instance.new("Part")
+			anchor.Name = "TikSyncSFX3D"
+			anchor.Size = Vector3.new(0.4, 0.4, 0.4)
+			anchor.CFrame = CFrame.new(source)
+			anchor.Anchored = true
+			anchor.CanCollide = false
+			anchor.Massless = true
+			anchor.Transparency = 1
+			anchor.Parent = Workspace
+			hostPart = anchor
+			tempAnchor = anchor
+		elseif source:IsA("BasePart") and source.Parent then
+			hostPart = source
+		else
+			return nil
+		end
 
-	pcall(function()
+		local sound = Instance.new("Sound")
+		sound.Name = "TikSyncCharSFX"
+		sound.SoundId = spec.soundId
+		sound.Volume = if overrides and overrides.volume then overrides.volume else spec.volume
+		sound.PlaybackSpeed = if overrides and overrides.playbackSpeed
+			then overrides.playbackSpeed
+			else spec.playbackSpeed
+		sound.Looped = spec.looped == true
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 12
+		sound.RollOffMaxDistance = 150
+		sound.Parent = hostPart
+
+		if spec.pitch and math.abs(spec.pitch - 1.0) > 0.01 then
+			pcall(function()
+				local pitchEffect = Instance.new("PitchShiftSoundEffect")
+				pitchEffect.Octave = math.clamp(spec.pitch :: number, 0.5, 2.0)
+				pitchEffect.Parent = sound
+			end)
+		end
+
+		if spec.reverb then
+			pcall(function()
+				local reverb = Instance.new("ReverbSoundEffect")
+				reverb.DecayTime = 1.4
+				reverb.WetLevel = -8
+				reverb.Parent = sound
+			end)
+		end
+
+		local life = if overrides and overrides.duration
+			then overrides.duration
+			elseif spec.duration then spec.duration
+			else 2.2
+		local targetSpeed = if overrides and overrides.targetSpeed
+			then overrides.targetSpeed
+			else spec.targetSpeed
+
 		sound:Play()
+
+		if targetSpeed and math.abs(targetSpeed - sound.PlaybackSpeed) > 0.02 then
+			TweenService:Create(
+				sound,
+				TweenInfo.new(math.max(0.18, life * 0.85), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ PlaybackSpeed = targetSpeed }
+			):Play()
+		end
+
+		if sound.Looped then
+			task.delay(math.max(0.15, life - 0.25), function()
+				if sound.Parent then
+					pcall(function()
+						TweenService:Create(sound, TweenInfo.new(0.22), { Volume = 0 }):Play()
+					end)
+				end
+			end)
+		end
+
+		if tempAnchor then
+			Debris:AddItem(tempAnchor, life + 0.35)
+		else
+			Debris:AddItem(sound, life + 0.35)
+		end
+
+		return sound
 	end)
-	Debris:AddItem(anchor, 3.0)
+
+	if ok then
+		return result
+	end
+	return nil
 end
 
 local function createBurstParticles(
@@ -188,7 +552,7 @@ local function animateRigEntrance(rig: AnimeRigs.RigHandle, targetCF: CFrame, li
 
 	createShockwaveRing(targetCF.Position - Vector3.new(0, 1.5, 0), rig.accentColor, 14)
 	createBurstParticles(targetCF.Position, rig.accentColor, Color3.fromRGB(241, 245, 249), 20, 0.9)
-	playWorldSound(targetCF.Position, SFX.WHOOSH, 0.55, 1.15)
+	playCharacter3DSound(rig.root, CHARACTER_SFX.RIG_APPEAR)
 
 	-- Mantener los props en órbita (Esferas del Dragón, Orbes de Gojo, Espejos de Hielo) animados
 	if #rig.orbitProps > 0 then
@@ -340,7 +704,7 @@ function EffectsManager.grantGojoShield(player: Player, duration: number, charge
 		Neck = CFrame.Angles(math.rad(-8), math.rad(12), 0),
 	}, 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
-	playWorldSound(gojoCF.Position, SFX.MAGIC, 0.65, 1.2)
+	playCharacter3DSound(gojo.root, CHARACTER_SFX.GOJO_DOMAIN_EXPAND)
 	createShockwaveRing(gojoCF.Position + Vector3.new(0, 2.0, 0), Color3.fromRGB(96, 182, 228), 16)
 
 	-- FASE 2: Al clímax de su gesto, la cúpula del Infinito se expande adherida al torso del jugador
@@ -395,7 +759,7 @@ function EffectsManager.grantGojoShield(player: Player, duration: number, charge
 			currentHrp.AssemblyLinearVelocity.Z
 		)
 		createShockwaveRing(currentHrp.Position, Color3.fromRGB(96, 182, 228), 18)
-		playWorldSound(currentHrp.Position, SFX.POWERUP, 0.65, 1.15)
+		playCharacter3DSound(dome, CHARACTER_SFX.GOJO_SHIELD_CRYSTAL)
 		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 96, 182, 228 }, duration = 0.35 })
 
 		shieldByPlayer[player] = {
@@ -455,7 +819,7 @@ function EffectsManager.tryConsumeShield(player: Player, blockedActionLabel: str
 			28,
 			1.1
 		)
-		playWorldSound(hrp.Position, SFX.CHIME, 0.7, 1.25)
+		playCharacter3DSound(hrp, CHARACTER_SFX.GOJO_SHIELD_BLOCK)
 	end
 
 	emitClientEffect(player, {
@@ -530,7 +894,7 @@ function EffectsManager.spawnExplosiveSeals(
 		end
 
 		local launchOrigin = if birdBody.Parent then birdBody.Position + Vector3.new(0, 2, 0) else deidaraCF.Position
-		playWorldSound(launchOrigin, SFX.WHOOSH, 0.7, 0.95)
+		playCharacter3DSound(deidara.root, CHARACTER_SFX.DEIDARA_THROW)
 
 		for i = 1, count do
 			local angle = (math.pi * 2 / count) * i
@@ -560,7 +924,7 @@ function EffectsManager.spawnExplosiveSeals(
 				{ CFrame = CFrame.new(landPos) }
 			):Play()
 
-			-- Pulso de advertencia rojo antes de detonar
+			-- Pulso de advertencia rojo + tic-tac acelerado de mecha encendida antes de detonar
 			task.delay(0.45, function()
 				if bomb.Parent then
 					bomb.Color = Color3.fromRGB(205, 82, 78)
@@ -570,6 +934,24 @@ function EffectsManager.spawnExplosiveSeals(
 						TweenInfo.new(math.max(0.25, fuse - 0.5), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 						{ Size = Vector3.new(2.9, 2.9, 2.9) }
 					):Play()
+
+					-- Tic-tac de mecha encendida (acelera conforme se acerca la detonación)
+					if i == 1 then
+						task.spawn(function()
+							local remaining = math.max(0.2, fuse - 0.45)
+							local elapsedTick = 0
+							local tickStep = 0
+							while bomb.Parent and elapsedTick < remaining - 0.08 do
+								tickStep += 1
+								playCharacter3DSound(bomb, CHARACTER_SFX.DEIDARA_FUSE_TICK, {
+									playbackSpeed = 1.2 + tickStep * 0.14,
+								})
+								local intervalTick = math.max(0.14, 0.34 - tickStep * 0.04)
+								task.wait(intervalTick)
+								elapsedTick += intervalTick
+							end
+						end)
+					end
 				end
 			end)
 
@@ -589,7 +971,7 @@ function EffectsManager.spawnExplosiveSeals(
 					34,
 					1.2
 				)
-				playWorldSound(blastPos, SFX.EXPLOSION, 0.72, 1.05)
+				playCharacter3DSound(blastPos, CHARACTER_SFX.DEIDARA_DETONATE)
 
 				local _, _, hitHrp = getCharacterParts(player)
 				if hitHrp then
@@ -657,7 +1039,7 @@ function EffectsManager.spawnMadaraMeteorShower(
 		{ Size = Vector3.new(0.6, 36, 36) }
 	):Play()
 	Debris:AddItem(portal, safeDuration + 1.5)
-	playWorldSound(madaraCF.Position, SFX.MAGIC, 0.75, 0.72)
+	playCharacter3DSound(madara.root, CHARACTER_SFX.MADARA_SUMMON_SEAL)
 
 	emitClientEffect(player, {
 		type = "ACTIVE_EFFECT",
@@ -691,16 +1073,33 @@ function EffectsManager.spawnMadaraMeteorShower(
 				portal.CFrame = CFrame.new(currentHrp.Position + Vector3.new(0, 48, 0)) * CFrame.Angles(0, 0, math.rad(90))
 			end
 
-			local meteor = Instance.new("Part")
-			meteor.Name = "MadaraMeteor_" .. tostring(i)
-			meteor.Shape = Enum.PartType.Ball
-			meteor.Size = Vector3.new(8.2, 8.2, 8.2)
-			meteor.CFrame = CFrame.new(startPos)
-			meteor.Color = Color3.fromRGB(78, 46, 44)
-			meteor.Material = Enum.Material.CrackedLava
-			meteor.Anchored = true
-			meteor.CanCollide = false
-			meteor.Parent = Workspace
+			local meteorInstance: Instance
+			local meteorRoot: BasePart
+			local customMeteor, customMeteorRoot = EffectsManager.cloneCustomModel(
+				{ "Meteorito", "Meteor", "MadaraMeteor" },
+				CFrame.new(startPos),
+				Workspace,
+				1.0
+			)
+			if customMeteor and customMeteorRoot then
+				customMeteor.Name = "MadaraMeteor_" .. tostring(i)
+				meteorInstance = customMeteor
+				meteorRoot = customMeteorRoot
+			else
+				local meteor = Instance.new("Part")
+				meteor.Name = "MadaraMeteor_" .. tostring(i)
+				meteor.Shape = Enum.PartType.Ball
+				meteor.Size = Vector3.new(8.2, 8.2, 8.2)
+				meteor.CFrame = CFrame.new(startPos)
+				meteor.Color = Color3.fromRGB(78, 46, 44)
+				meteor.Material = Enum.Material.CrackedLava
+				meteor.Anchored = true
+				meteor.CanCollide = false
+				meteor.Massless = true
+				meteor.Parent = Workspace
+				meteorInstance = meteor
+				meteorRoot = meteor
+			end
 
 			local fire = Instance.new("ParticleEmitter")
 			fire.Color = ColorSequence.new(Color3.fromRGB(224, 134, 68), Color3.fromRGB(198, 72, 68))
@@ -709,18 +1108,22 @@ function EffectsManager.spawnMadaraMeteorShower(
 			fire.Speed = NumberRange.new(4, 12)
 			fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.8), NumberSequenceKeypoint.new(1, 0) })
 			fire.LightEmission = 0.85
-			fire.Parent = meteor
+			fire.Parent = meteorRoot
 
-			local fallTime = 0.7
+			-- Rugido sísmico profundo 3D mientras desciende el meteorito
+			local fallTime = 0.72
+			playCharacter3DSound(meteorRoot, CHARACTER_SFX.MADARA_METEOR_RUMBLE, {
+				duration = fallTime,
+			})
 			TweenService:Create(
-				meteor,
+				meteorRoot,
 				TweenInfo.new(fallTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 				{ CFrame = CFrame.new(targetPos) * CFrame.Angles(3, 2, 1) }
 			):Play()
 
 			task.delay(fallTime, function()
-				if meteor.Parent then
-					meteor:Destroy()
+				if meteorInstance.Parent then
+					meteorInstance:Destroy()
 				end
 				createShockwaveRing(targetPos, Color3.fromRGB(218, 118, 68), 26)
 				createBurstParticles(
@@ -730,7 +1133,7 @@ function EffectsManager.spawnMadaraMeteorShower(
 					38,
 					1.3
 				)
-				playWorldSound(targetPos, SFX.EXPLOSION, 0.75, 0.85)
+				playCharacter3DSound(targetPos, CHARACTER_SFX.MADARA_METEOR_IMPACT)
 				emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.35, duration = 0.4 })
 
 				local _, _, hitHrp = getCharacterParts(player)
@@ -795,7 +1198,8 @@ function EffectsManager.spawnGokuKamehameha(
 		TweenInfo.new(0.62, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 		{ Size = Vector3.new(4.4, 4.4, 4.4), CFrame = gokuCF * CFrame.new(0, 0.2, -2.5) }
 	):Play()
-	playWorldSound(gokuCF.Position, SFX.POWERUP, 0.75, 1.35)
+	-- FASE 1 Audio 3D: carga de energía creciente desde Goku
+	playCharacter3DSound(goku.root, CHARACTER_SFX.GOKU_KAME_CHARGE, { duration = 0.7 })
 
 	-- FASE 2: Goku empuja ambos brazos hacia adelante y dispara el rayo al jugador
 	task.delay(0.68, function()
@@ -843,7 +1247,9 @@ function EffectsManager.spawnGokuKamehameha(
 
 		createShockwaveRing(endPt, Color3.fromRGB(92, 196, 238), 26)
 		createBurstParticles(endPt, Color3.fromRGB(92, 196, 238), Color3.fromRGB(248, 250, 252), 45, 1.3)
-		playWorldSound(endPt, SFX.EXPLOSION, 0.85, 1.15)
+		-- FASE 2 Audio 3D: disparo del rayo desde Goku + explosión de ki al impactar
+		playCharacter3DSound(goku.root, CHARACTER_SFX.GOKU_KAME_BEAM)
+		playCharacter3DSound(endPt, CHARACTER_SFX.GOKU_KAME_BLAST)
 
 		local pushDir = if diff.Magnitude > 0.1 then diff.Unit else Vector3.new(0, 0, 1)
 		local safeForce = math.clamp(force, 55, 155)
@@ -885,19 +1291,20 @@ function EffectsManager.spawnNarutoRasengan(
 		return
 	end
 
-	-- FASE 1: Explosión de humo -> Naruto + 2 Clones de Sombra forman el Rasengan
+	-- FASE 1: Explosión de humo (*poof*) -> Naruto + 2 Clones de Sombra forman el Rasengan
 	local baseCF = computeSideCFrame(hrp, 15, 0, 2.2)
 	createBurstParticles(baseCF.Position, Color3.fromRGB(238, 242, 246), Color3.fromRGB(168, 178, 192), 26, 0.9)
-	playWorldSound(baseCF.Position, SFX.WHOOSH, 0.7, 1.3)
 
 	local naruto = AnimeRigs.spawn("NARUTO", baseCF, Workspace, 1.05)
 	animateRigEntrance(naruto, baseCF, 1.85)
+	playCharacter3DSound(naruto.root, CHARACTER_SFX.NARUTO_SUMMON_POOF)
 
-	-- Clones de sombra a los lados ayudando a formar la esfera
+	-- Clones de sombra a los lados ayudando a formar la esfera (con su propio *poof* 3D)
 	for _, sideOffset in ipairs({ -4.2, 4.2 }) do
 		local cloneCF = baseCF * CFrame.new(sideOffset, 0, 1.2)
 		createBurstParticles(cloneCF.Position, Color3.fromRGB(238, 242, 246), Color3.fromRGB(168, 178, 192), 18, 0.8)
 		local clone = AnimeRigs.spawn("NARUTO", cloneCF, Workspace, 1.0)
+		playCharacter3DSound(clone.root, CHARACTER_SFX.NARUTO_SUMMON_POOF, { volume = 0.55, playbackSpeed = 1.55 })
 		AnimeRigs.tweenPose(clone, {
 			RightShoulder = CFrame.Angles(math.rad(82), 0, math.rad(-20)),
 			LeftShoulder = CFrame.Angles(math.rad(82), 0, math.rad(20)),
@@ -927,6 +1334,8 @@ function EffectsManager.spawnNarutoRasengan(
 		TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 		{ Size = Vector3.new(3.3, 3.3, 3.3) }
 	):Play()
+	-- Zumbido giratorio 3D de chakra en la esfera del Rasengan
+	playCharacter3DSound(rasengan, CHARACTER_SFX.NARUTO_RASENGAN_SPIN, { duration = 0.78 })
 
 	-- FASE 2: Naruto embiste hacia el jugador estampando el Rasengan con stagger y blur
 	task.delay(0.52, function()
@@ -977,7 +1386,7 @@ function EffectsManager.spawnNarutoRasengan(
 				40,
 				1.25
 			)
-			playWorldSound(impactPos, SFX.IMPACT, 0.85, 0.9)
+			playCharacter3DSound(impactPos, CHARACTER_SFX.NARUTO_RASENGAN_IMPACT)
 			emitClientEffect(player, { type = "CAMERA_SHAKE", intensity = 1.55, duration = 0.52 })
 			emitClientEffect(player, { type = "SCREEN_BLUR", duration = 1.8 })
 
@@ -1037,7 +1446,10 @@ function EffectsManager.applyIndividualGravity(
 		TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 		{ Size = Vector3.new(2.8, 2.8, 2.8) }
 	):Play()
-	playWorldSound(gojoCF.Position, SFX.MAGIC, 0.65, if isLow then 1.3 else 0.78)
+	playCharacter3DSound(
+		gojo.root,
+		if isLow then CHARACTER_SFX.GOJO_GRAVITY_LOW else CHARACTER_SFX.GOJO_GRAVITY_HIGH
+	)
 
 	-- FASE 2: El pulso alcanza al jugador activando VectorForce y aura de gravedad
 	task.delay(0.42, function()
@@ -1180,7 +1592,7 @@ function EffectsManager.applyCharacterScale(
 		RightShoulder = CFrame.Angles(math.rad(135), 0, math.rad(28)),
 		Neck = CFrame.Angles(math.rad(22), 0, 0),
 	}, 0.35)
-	playWorldSound(buuCF.Position, SFX.BOING, 0.7, 1.2)
+	playCharacter3DSound(buu.root, CHARACTER_SFX.BUU_APPEAR)
 
 	-- FASE 2: Rayo impacta en el jugador y anima suavemente el cambio de escala
 	task.delay(0.4, function()
@@ -1212,7 +1624,9 @@ function EffectsManager.applyCharacterScale(
 
 		createBurstParticles(endPt, Color3.fromRGB(212, 122, 168), Color3.fromRGB(154, 114, 198), 32, 1.0)
 		createShockwaveRing(endPt, Color3.fromRGB(212, 122, 168), 18)
-		playWorldSound(endPt, SFX.MAGIC, 0.75, if isGiant then 0.8 else 1.45)
+		playCharacter3DSound(endPt, CHARACTER_SFX.BUU_BEAM, {
+			playbackSpeed = if isGiant then 0.82 else 1.48,
+		})
 
 		smoothScaleCharacter(player, 1.0, safeScale, 0.42)
 
@@ -1253,7 +1667,7 @@ function EffectsManager.applySlipperyFloor(player: Player, duration: number): ()
 		LeftShoulder = CFrame.Angles(math.rad(72), math.rad(25), math.rad(-25)),
 		RightShoulder = CFrame.Angles(math.rad(72), math.rad(-25), math.rad(25)),
 	}, 0.35)
-	playWorldSound(hakuCF.Position, SFX.CHIME, 0.7, 1.5)
+	playCharacter3DSound(haku.root, CHARACTER_SFX.HAKU_ICE_CRYSTAL)
 
 	-- FASE 2: Onda de escarcha envuelve los pies del jugador y vuelve resbaloso el suelo
 	task.delay(0.4, function()
@@ -1363,7 +1777,7 @@ function EffectsManager.applySuperSpeed(
 		RightElbow = CFrame.Angles(math.rad(55), 0, 0),
 		Neck = CFrame.Angles(math.rad(-18), 0, 0),
 	}, 0.35)
-	playWorldSound(gokuCF.Position, SFX.POWERUP, 0.72, 1.1)
+	playCharacter3DSound(goku.root, CHARACTER_SFX.GOKU_SSJ_CHARGE)
 
 	-- FASE 2: Goku transfiere el ki -> aura dorada + chispas eléctricas + impulso en el jugador
 	task.delay(0.4, function()
@@ -1411,6 +1825,9 @@ function EffectsManager.applySuperSpeed(
 			safeDuration
 		)
 		createShockwaveRing(currentHrp.Position, Color3.fromRGB(238, 194, 72), 20)
+		-- Sonido eléctrico de aura Super Saiyajin en 3D sobre el jugador
+		playCharacter3DSound(currentHrp, CHARACTER_SFX.GOKU_SSJ_ELECTRIC_AURA)
+		playCharacter3DSound(currentHrp, CHARACTER_SFX.BOOST_ASCEND_WIND, { volume = 0.58 })
 		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 238, 194, 72 }, duration = 0.32 })
 
 		emitClientEffect(player, {
@@ -1464,7 +1881,7 @@ function EffectsManager.spawnSusanooBridge(
 		LeftShoulder = CFrame.Angles(math.rad(-15), 0, math.rad(-18)),
 		Root = CFrame.Angles(0, math.rad(-15), 0),
 	}, 0.35)
-	playWorldSound(sasukeCF.Position, SFX.MAGIC, 0.7, 0.9)
+	playCharacter3DSound(sasuke.root, CHARACTER_SFX.SUSANOO_SUMMON)
 
 	-- FASE 2: El puente Susanoo se despliega bajo los pies del jugador con chispas violeta
 	task.delay(0.38, function()
@@ -1559,7 +1976,7 @@ function EffectsManager.flyOnNimbusToCFrame(player: Player, destinationCF: CFram
 		RightShoulder = CFrame.Angles(math.rad(152), 0, math.rad(18)),
 		RightElbow = CFrame.Angles(math.rad(15), 0, 0),
 	}, 0.32)
-	playWorldSound(hrp.Position, SFX.MAGIC, 0.72, 1.25)
+	playCharacter3DSound(goku.root, CHARACTER_SFX.BOOST_ASCEND_WIND, { duration = 1.6 })
 
 	-- FASE 2: La Nube Voladora aparece bajo el jugador y lo transporta en arco suave
 	task.delay(0.36, function()
@@ -1604,7 +2021,7 @@ function EffectsManager.flyOnNimbusToCFrame(player: Player, destinationCF: CFram
 					currentHrp.AssemblyLinearVelocity = Vector3.zero
 				end
 				createBurstParticles(destPos, Color3.fromRGB(242, 202, 82), Color3.fromRGB(248, 250, 252), 30, 1.0)
-				playWorldSound(destPos, SFX.CHIME, 0.65, 1.2)
+				playCharacter3DSound(destPos, CHARACTER_SFX.HEAL_SPARKLE)
 				Debris:AddItem(playerCloud, 0.4)
 			end
 		end)
@@ -1642,7 +2059,11 @@ function EffectsManager.applySenzuHeal(player: Player): CFrame?
 	bean.Parent = Workspace
 	Debris:AddItem(bean, 0.6)
 
-	playWorldSound(krillinCF.Position, SFX.WHOOSH, 0.6, 1.4)
+	playCharacter3DSound(krillin.root, CHARACTER_SFX.BOOST_ASCEND_WIND, {
+		volume = 0.55,
+		playbackSpeed = 1.25,
+		duration = 0.6,
+	})
 
 	TweenService:Create(
 		bean,
@@ -1680,7 +2101,8 @@ function EffectsManager.applySenzuHeal(player: Player): CFrame?
 			Color3.fromRGB(241, 245, 249),
 			2.0
 		)
-		playWorldSound(currentHrp.Position, SFX.POWERUP, 0.72, 1.25)
+		playCharacter3DSound(currentHrp, CHARACTER_SFX.HEAL_HARMONIC)
+		playCharacter3DSound(currentHrp, CHARACTER_SFX.HEAL_SPARKLE)
 		emitClientEffect(player, { type = "SCREEN_FLASH", color = { 94, 172, 128 }, duration = 0.4 })
 	end)
 
@@ -1772,7 +2194,7 @@ function EffectsManager.grantKuramaHelper(
 		LeftElbow = CFrame.Angles(math.rad(48), 0, 0),
 		RightElbow = CFrame.Angles(math.rad(48), 0, 0),
 	}, 0.35)
-	playWorldSound(narutoCF.Position, SFX.POWERUP, 0.7, 1.1)
+	playCharacter3DSound(naruto.root, CHARACTER_SFX.NARUTO_SUMMON_POOF)
 
 	-- FASE 2: El orbe Kurama pasa a orbitar al jugador y lo rescata si cae al vacío
 	task.delay(0.4, function()
@@ -1827,7 +2249,8 @@ function EffectsManager.grantKuramaHelper(
 				loopHrp.CFrame = rescueCF + Vector3.new(0, 6, 0)
 				loopHrp.AssemblyLinearVelocity = Vector3.new(0, 48, 0)
 				createShockwaveRing(rescueCF.Position, Color3.fromRGB(232, 126, 48), 22)
-				playWorldSound(rescueCF.Position, SFX.POWERUP, 0.8, 1.25)
+				playCharacter3DSound(rescueCF.Position, CHARACTER_SFX.BOOST_ASCEND_WIND)
+				playCharacter3DSound(rescueCF.Position, CHARACTER_SFX.HEAL_SPARKLE)
 
 				emitClientEffect(player, {
 					type = "SHIELD_BLOCKED",

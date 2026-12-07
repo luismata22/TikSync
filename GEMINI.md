@@ -71,11 +71,11 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 6. **`EventMapping`** (Reglas TikTok -> Acción aisladas por `userId` + `gameId`):
    - `id`, `userId` (FK), `gameId` (FK), `gameActionId` (FK).
    - `eventType` (`GIFT` | `LIKE_THRESHOLD` | `SHARE` | `FOLLOW` | `CHAT_COMMAND` | `JOIN`).
-   - `tiktokGiftId`, `tiktokGiftName`, `giftCoinValue`, `giftImageUrl`, `threshold`, `chatKeyword`.
+   - `tiktokGiftId`, `tiktokGiftName`, `giftCoinValue`, `giftImageUrl`, `robloxAssetId` (nullable, asignado automáticamente desde el catálogo interno sin pedir IDs al streamer), `threshold`, `chatKeyword`.
    - `paramsOverrideJson`, `cooldownMs`, `priority`, `isEnabled`, `streakMode` (`ON_REPEAT_END` | `PER_UNIT`).
 
 7. **`GiftCatalog`** (Caché regional de regalos por país):
-   - `id`, `giftId`, `name`, `diamondCount`, `imageUrl`, `countryCode`, `isCustom`, `updatedAt`.
+   - `id`, `giftId`, `name`, `diamondCount`, `imageUrl`, `robloxAssetId` (nullable, ícono gráfico `rbxassetid://...` precargado automáticamente en `seed.ts` y editable únicamente por `ADMIN`), `countryCode`, `isCustom`, `updatedAt`.
    - Índice único `(giftId, countryCode)`. Se refresca automáticamente si supera 24 horas o manualmente vía `POST /api/tiktok/sync-gifts`.
 
 8. **`EventLog`** (Historial y auditoría):
@@ -184,7 +184,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 ### D. Puente Multi-Streamer Backend ↔ Roblox (`HttpService` 500 req/min)
 - Cada evento en cola incluye `targetRobloxUsername` (el usuario de Roblox del streamer dueño de la regla).
 - **Polling por Lote (`GET /api/roblox/poll?players=user1,user2,...`)**: Autenticado con `x-game-api-key`, recibe todos los jugadores conectados en el servidor de Roblox en una sola petición y retorna en un único lote todos los eventos pendientes dirigidos a esos jugadores (marcándolos como `SENT`).
-- **Sincronización de Configuración (`GET /api/roblox/config?players=user1,user2,...`)**: Devuelve a Roblox los títulos personalizados (`sabotageColumnTitle`, `helpColumnTitle`) y las reglas/regalos activos de cada streamer conectado.
+- **Sincronización de Configuración (`GET /api/roblox/config?players=user1,user2,...`)**: Devuelve a Roblox los títulos personalizados (`sabotageColumnTitle`, `helpColumnTitle`) y las reglas/regalos activos de cada streamer conectado, resolviendo automáticamente por debajo `giftName`, `robloxAssetId` (`rbxassetid://...` desde `GiftCatalog` o el diccionario interno en `packages/shared/src/gifts.ts`), `actionType` (`SABOTAGE` | `HELP`) y `actionShortDetail` sin pedir IDs técnicos al streamer.
 - **Open Cloud MessagingService (Opcional)**: Soportado vía `RobloxDispatcher` cuando el juego usa `deliveryMode: OPEN_CLOUD`.
 
 ## 5. Frontend Web por Roles, Identidad y Layout Fijo (`apps/web`)
@@ -200,6 +200,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 - **`/admin` (Solo `ADMIN`)**:
   - **Usuarios y Permisos**: CRUD completo (sin selector manual de suscripción en el modal de usuario) + modal **"Permisos de Acceso al Menú"** (`UserMenuPermissionsModal.tsx`) + control de Plan Único (botón **"Quitar / Cancelar Plan"** con `ConfirmModal` cuando tiene plan activo; botón **"Asignar Plan"** solo cuando no tiene plan activo).
   - **Juegos y Acciones**: Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), acciones, `apiKey` y snippet `Config.luau`.
+  - **Catálogo de Regalos** (`AdminGiftsPanel.tsx` + `/api/admin/gifts`): Permite exclusivamente al `ADMIN` consultar y personalizar el `robloxAssetId` (`rbxassetid://...`) de cada regalo global, propagándolo automáticamente a los overlays de Roblox.
   - **Planes de Suscripción** (`AdminPlansPage.tsx`): CRUD completo con precio base, descuento `%`, días gratis promocionales (`NONE` / `FIRST_PURCHASE` / `DATE_RANGE` / `ALWAYS`), **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)**, checkboxes de juegos desbloqueados y `externalPayPalPlanId`.
   - **Formas de Pago** (`AdminPaymentMethodsPage.tsx`): CRUD de métodos (`MANUAL`, `BINANCE_PAY`, `PAYPAL`) con datos/instrucciones detalladas.
   - **Suscripciones y Pagos** (`AdminSubscriptionsPage.tsx`): Revisión de solicitudes `PENDING`, verificación de comprobantes y días gratis, botones **"Aprobar y Activar"** (envía factura) / **"Rechazar"** (modal con campo obligatorio de **Motivo del Rechazo** guardado y enviado por correo), **"Quitar / Cancelar Plan"** en activas y asignación manual bloqueada si ya hay plan activo.
@@ -222,5 +223,9 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 - Fase B: Implementación integral del juego `games/roblox/obby-caotico-tiktok/` usando el SDK compartido (`TikTokBridge.luau`) y los endpoints por lotes:
   - **Mapa Neutro, Galería Lobby y Checkpoints Largos (`MapBuilder.luau`)**: Paleta neutra (`#334155`, `#94A3B8`, madera cálida, `#F1F5F9` y acentos moderados) con iluminación natural; sin panel físico en el Lobby (toda la configuración vive en el Panel de Streamer); galería de figuras anime articuladas con levitación/respiración continua; sistema de **Checkpoints equidistantes** (sin Etapas) con tramos extensos de 3 módulos encadenados, sin `BillboardGui` sobre checkpoints y activación visual/sonora en verde suave + banner animado `CHECKPOINT X / Y`.
   - **Sistema de Wins (`Main.server.luau`)**: `leaderstats.Wins` (sin `Etapa`), contador `WINS: X / Y` en el HUD superior, celebración en la meta con banner especial **"¡META DE WINS COMPLETADA!"** al alcanzar `targetWins` y reinicio automático del recorrido/checkpoints para la siguiente Win.
-  - **Rigs Articulados y Coreografías en 2 Fases (`AnimeRigs.luau`, `EffectsManager.luau`, `ActionHandlers.luau`)**: Rigs articulados con `Motor6D` (y soporte automático para `ReplicatedStorage.CustomModels`) para todos los personajes (`Goku`, `Naruto`, `Gojo`, `Madara`, `Deidara`, `Sasuke`, `Haku`, `Krillin`, `Majin Buu`) con props icónicos (Esferas del Dragón, Nube Voladora, Pájaro de Arcilla, Clones, Espejos de Hielo, Costillas Susanoo), ejecutando Fase 1 (animación del personaje) sincronizada con Fase 2 (reacción física/visual directa sobre el avatar del jugador) y limpieza con `Debris`.
-  - **Panel de Streamer y Overlay con Imágenes (`ClientUI.client.luau`)**: Controles de `checkpointCount` y `targetWins` dentro del Panel de Streamer (reemplazando Etapas), columnas overlay con `ImageLabel` de regalos compatible con `rbxassetid://`/`rbxthumb://` y respaldo automático para URLs `https://...` (sin cuadros vacíos).
+  - **Modelos 3D Reales (`assets/CustomModels`), Rigs R15 y Coreografías con Audio 3D Sincronizado (`default.project.json`, `AnimeRigs.luau`, `EffectsManager.luau`, `ActionHandlers.luau`)**:
+    - Carpeta `games/roblox/obby-caotico-tiktok/assets/CustomModels/` mapeada en `default.project.json` hacia `ReplicatedStorage.CustomModels` con `"$ignoreUnknownInstances": true` para sincronizar archivos `.rbxm` con Rojo sin borrar modelos.
+    - Función auxiliar de clonación segura (`EffectsManager.cloneCustomModel` / `AnimeRigs.prepareSafeCustomClone`): busca por nombre normalizado en `ReplicatedStorage.CustomModels`, elimina cualquier `Script` o `LocalScript` del Toolbox, aplica `CanCollide = false` y `Massless = true` en todos los `BasePart`, y ancla únicamente `PrimaryPart`/`HumanoidRootPart` dejando libres las extremidades (`Motor6D`) para animar.
+    - Cuando no existe `.rbxm` para un personaje, genera figuras de respaldo estilizadas con proporciones R15 (`UpperTorso`, `LowerTorso`, brazos/piernas articulados), `SpecialMesh`, luces y props icónicos.
+    - Diccionario `CHARACTER_SFX` en `EffectsManager.luau` con sonidos 3D representativos y `pcall`-safe sincronizados por personaje (carga creciente + rayo/aura eléctrica en Goku, *poof* + zumbido giratorio de Rasengan e impacto en Naruto, rugido sísmico + impacto grave con temblor en Madara, expansión cristalina/etérica en Gojo, tic-tac acelerado + detonación en Deidara, viento ascendente y brillo curativo en impulsos/curación).
+  - **Panel de Streamer y Overlay Flotante con Imágenes Automáticas (`ClientUI.client.luau`)**: Controles de `checkpointCount`, `targetWins` y botón **"Sincronizar Web"**; columnas overlay flotantes que muestran arriba la imagen del regalo (`ImageLabel` cargada automáticamente desde `robloxAssetId` con respaldo automático si falta) y debajo una etiqueta llamativa con `actionShortDetail` (efecto/valor de la acción).

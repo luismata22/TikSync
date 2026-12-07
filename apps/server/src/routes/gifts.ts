@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { CreateGiftCatalogItemSchema } from '@tiksync/shared';
+import { CreateGiftCatalogItemSchema, resolveDefaultRobloxAssetId } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { giftCatalogService, normalizeCountryCode } from '../services/giftCatalogService.js';
@@ -31,6 +31,8 @@ giftsRouter.get(
 /**
  * POST /api/gifts
  * Permite agregar o actualizar un regalo personalizado en el catálogo regional.
+ * Solo los administradores pueden asignar manualmente un `robloxAssetId`; para los streamers
+ * se asigna automáticamente desde el diccionario interno.
  */
 giftsRouter.post(
   '/',
@@ -44,6 +46,12 @@ giftsRouter.post(
           : normalizeCountryCode(user.countryCode),
     });
 
+    const autoRobloxAssetId = resolveDefaultRobloxAssetId(input.giftId, input.name);
+    const resolvedRobloxAssetId =
+      user.role === 'ADMIN' && input.robloxAssetId !== undefined
+        ? input.robloxAssetId
+        : autoRobloxAssetId;
+
     const gift = await prisma.giftCatalog.upsert({
       where: {
         giftId_countryCode: {
@@ -56,12 +64,16 @@ giftsRouter.post(
         diamondCount: input.diamondCount,
         imageUrl: input.imageUrl ?? null,
         isCustom: input.isCustom,
+        ...(user.role === 'ADMIN' && input.robloxAssetId !== undefined
+          ? { robloxAssetId: input.robloxAssetId }
+          : {}),
       },
       create: {
         giftId: input.giftId,
         name: input.name,
         diamondCount: input.diamondCount,
         imageUrl: input.imageUrl ?? null,
+        robloxAssetId: resolvedRobloxAssetId,
         countryCode: input.countryCode,
         isCustom: input.isCustom,
       },

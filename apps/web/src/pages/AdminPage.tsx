@@ -3,6 +3,7 @@ import {
   CreditCard,
   Crown,
   Gamepad2,
+  Gift,
   Globe2,
   Megaphone,
   MessageSquareWarning,
@@ -10,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AdminGamesPanel } from '../components/AdminGamesPanel';
+import { AdminGiftsPanel } from '../components/AdminGiftsPanel';
 import { AdminPlatformPanel } from '../components/AdminPlatformPanel';
 import { AdminUsersPanel } from '../components/AdminUsersPanel';
 import { AppShell, type ShellNavItem } from '../components/AppShell';
@@ -23,6 +25,7 @@ import { AdminSubscriptionsPage } from './AdminSubscriptionsPage';
 type AdminTab =
   | 'users'
   | 'games'
+  | 'gifts'
   | 'plans'
   | 'payment-methods'
   | 'subscriptions'
@@ -33,6 +36,7 @@ type AdminTab =
 const VALID_ADMIN_TABS: readonly AdminTab[] = [
   'users',
   'games',
+  'gifts',
   'plans',
   'payment-methods',
   'subscriptions',
@@ -90,6 +94,12 @@ export function AdminPage() {
         icon: Gamepad2,
       },
       {
+        id: 'gifts',
+        label: 'Catálogo de Regalos',
+        description: 'Iconos Roblox automáticos',
+        icon: Gift,
+      },
+      {
         id: 'plans',
         label: 'Planes de Suscripción',
         description: 'Precios, promos y juegos',
@@ -141,6 +151,8 @@ export function AdminPage() {
         <AdminUsersPanel />
       ) : activeTab === 'games' ? (
         <AdminGamesPanel />
+      ) : activeTab === 'gifts' ? (
+        <AdminGiftsPanel />
       ) : activeTab === 'plans' ? (
         <AdminPlansPage />
       ) : activeTab === 'payment-methods' ? (

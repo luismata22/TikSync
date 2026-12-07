@@ -5,6 +5,7 @@ import {
 } from 'tiktok-live-connector';
 import {
   DEFAULT_TIKTOK_GIFTS,
+  resolveDefaultRobloxAssetId,
   type SyncGiftsResponse,
 } from '@tiksync/shared';
 import { env } from '../config/env.js';
@@ -173,6 +174,7 @@ export class GiftCatalogService {
           name: gift.name,
           diamondCount: gift.diamondCount,
           imageUrl: gift.imageUrl,
+          robloxAssetId: gift.robloxAssetId,
           countryCode,
           isCustom: false,
         },
@@ -313,6 +315,7 @@ export class GiftCatalogService {
             name: gift.name,
             diamondCount: gift.diamondCount,
             imageUrl: gift.imageUrl,
+            robloxAssetId: resolveDefaultRobloxAssetId(gift.giftId, gift.name),
             countryCode,
             isCustom: false,
           },
@@ -403,6 +406,7 @@ export class GiftCatalogService {
           name: gift.name,
           diamondCount: gift.diamondCount,
           imageUrl: gift.imageUrl,
+          robloxAssetId: gift.robloxAssetId,
           countryCode,
           isCustom: false,
         },

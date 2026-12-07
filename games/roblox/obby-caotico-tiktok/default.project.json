@@ -6,6 +6,10 @@
       "$className": "ReplicatedStorage",
       "TikSyncShared": {
         "$path": "src/ReplicatedStorage"
+      },
+      "CustomModels": {
+        "$path": "assets/CustomModels",
+        "$ignoreUnknownInstances": true
       }
     },
     "ServerScriptService": {

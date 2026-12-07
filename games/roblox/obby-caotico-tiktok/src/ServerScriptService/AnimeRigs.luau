@@ -260,25 +260,127 @@ local function createMotor(
 	return m
 end
 
-local function findCustomModelTemplate(characterId: CharacterId): Model?
+local function normalizeModelName(raw: string): string
+	return (string.gsub(string.lower(raw), "[%s_%-%./]+", ""))
+end
+
+local function applySpecialMesh(
+	part: BasePart,
+	meshType: Enum.MeshType,
+	scale: Vector3?
+): SpecialMesh
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = meshType
+	if scale then
+		mesh.Scale = scale
+	end
+	mesh.Parent = part
+	return mesh
+end
+
+local function findCustomModelTemplate(characterId: CharacterId): Instance?
 	local customFolder = ReplicatedStorage:FindFirstChild("CustomModels")
 	if not customFolder then
 		return nil
 	end
 	local palette = PALETTES[characterId]
 	local lookup: { [string]: boolean } = {
-		[string.lower(characterId)] = true,
+		[normalizeModelName(characterId)] = true,
+		[normalizeModelName(palette.displayName)] = true,
 	}
 	for _, candidate in ipairs(palette.customNames) do
-		lookup[string.lower(candidate)] = true
+		lookup[normalizeModelName(candidate)] = true
 	end
 
 	for _, child in ipairs(customFolder:GetChildren()) do
-		if child:IsA("Model") and lookup[string.lower(child.Name)] then
+		if (child:IsA("Model") or child:IsA("BasePart")) and lookup[normalizeModelName(child.Name)] then
 			return child
 		end
 	end
 	return nil
+end
+
+--[[
+	Clona y prepara de forma segura un modelo de `ReplicatedStorage.CustomModels`:
+	  1. Elimina cualquier `Script` o `LocalScript` interno proveniente del Toolbox.
+	  2. Aplica `CanCollide = false` y `Massless = true` en todos los `BasePart`.
+	  3. Ancla únicamente `PrimaryPart` / `HumanoidRootPart`, dejando libres las
+	     extremidades articuladas para animar con `Motor6D`.
+]]
+function AnimeRigs.prepareSafeCustomClone(
+	template: Instance,
+	originCFrame: CFrame,
+	parent: Instance,
+	scaleMultiplier: number?,
+	cloneName: string?
+): (Model?, BasePart?)
+	local rawClone = template:Clone()
+	local clonedModel: Model
+	if rawClone:IsA("Model") then
+		clonedModel = rawClone
+	elseif rawClone:IsA("BasePart") then
+		clonedModel = Instance.new("Model")
+		rawClone.Parent = clonedModel
+		clonedModel.PrimaryPart = rawClone
+	else
+		rawClone:Destroy()
+		return nil, nil
+	end
+
+	if cloneName then
+		clonedModel.Name = cloneName
+	end
+
+	-- 1. Eliminar cualquier Script o LocalScript interno del Toolbox
+	for _, desc in ipairs(clonedModel:GetDescendants()) do
+		if desc:IsA("Script") or desc:IsA("LocalScript") then
+			desc:Destroy()
+		end
+	end
+
+	-- 2. Resolver PrimaryPart / HumanoidRootPart
+	local rootPart: BasePart? = clonedModel.PrimaryPart
+		or (clonedModel:FindFirstChild("HumanoidRootPart", true) :: BasePart?)
+		or (clonedModel:FindFirstChild("UpperTorso", true) :: BasePart?)
+		or (clonedModel:FindFirstChild("Torso", true) :: BasePart?)
+
+	if rootPart and not rootPart:IsA("BasePart") then
+		rootPart = nil
+	end
+	if not rootPart then
+		for _, desc in ipairs(clonedModel:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				rootPart = desc
+				break
+			end
+		end
+	end
+
+	if not rootPart then
+		clonedModel:Destroy()
+		return nil, nil
+	end
+
+	clonedModel.PrimaryPart = rootPart
+
+	-- 3. Configurar física segura: CanCollide = false, Massless = true, solo root anclado
+	for _, desc in ipairs(clonedModel:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.Massless = true
+			desc.Anchored = (desc == rootPart)
+		end
+	end
+
+	clonedModel:PivotTo(originCFrame)
+	if scaleMultiplier and scaleMultiplier ~= 1 then
+		pcall(function()
+			clonedModel:ScaleTo(scaleMultiplier)
+		end)
+	end
+	clonedModel.Parent = parent
+
+	return clonedModel, rootPart
 end
 
 local function discoverJointsFromModel(model: Model): (JointMap, { [string]: CFrame })
@@ -690,46 +792,22 @@ function AnimeRigs.spawn(
 	local customTemplate = findCustomModelTemplate(characterId)
 
 	if customTemplate then
-		local cloned = customTemplate:Clone()
-		cloned.Name = "AnimeRig_" .. characterId
-		local rootPart: BasePart? = cloned.PrimaryPart
-			or (cloned:FindFirstChild("HumanoidRootPart") :: BasePart?)
-			or (cloned:FindFirstChild("Torso") :: BasePart?)
-			or (cloned:FindFirstChild("UpperTorso") :: BasePart?)
+		local cloned, rootPart = AnimeRigs.prepareSafeCustomClone(
+			customTemplate,
+			originCFrame,
+			parent,
+			scaleMultiplier,
+			"AnimeRig_" .. characterId
+		)
 
-		if not rootPart then
-			for _, desc in ipairs(cloned:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					rootPart = desc
-					break
-				end
-			end
-		end
-
-		if rootPart then
-			cloned.PrimaryPart = rootPart
-			for _, desc in ipairs(cloned:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					desc.CanCollide = false
-					desc.Massless = (desc ~= rootPart)
-					desc.Anchored = (desc == rootPart)
-				end
-			end
-			cloned:PivotTo(originCFrame)
-			if scaleMultiplier and scaleMultiplier ~= 1 then
-				pcall(function()
-					cloned:ScaleTo(scaleMultiplier)
-				end)
-			end
-			cloned.Parent = parent
-
+		if cloned and rootPart then
 			local joints, baseC0 = discoverJointsFromModel(cloned)
-			local torsoPart = (cloned:FindFirstChild("UpperTorso")
-				or cloned:FindFirstChild("Torso")
+			local torsoPart = (cloned:FindFirstChild("UpperTorso", true)
+				or cloned:FindFirstChild("Torso", true)
 				or rootPart) :: BasePart
-			local headPart = cloned:FindFirstChild("Head")
-			local rightHand = cloned:FindFirstChild("RightHand") or cloned:FindFirstChild("Right Arm")
-			local leftHand = cloned:FindFirstChild("LeftHand") or cloned:FindFirstChild("Left Arm")
+			local headPart = cloned:FindFirstChild("Head", true)
+			local rightHand = cloned:FindFirstChild("RightHand", true) or cloned:FindFirstChild("Right Arm", true)
+			local leftHand = cloned:FindFirstChild("LeftHand", true) or cloned:FindFirstChild("Left Arm", true)
 
 			attachAura(torsoPart, palette.auraA, palette.auraB, 22)
 
@@ -747,12 +825,10 @@ function AnimeRigs.spawn(
 				isCustom = true,
 				accentColor = palette.accent,
 			}
-		else
-			cloned:Destroy()
 		end
 	end
 
-	-- Rig procedural articulado con Motor6D
+	-- Rig procedural de respaldo estilizado con proporciones R15, SpecialMesh y luces
 	local model = Instance.new("Model")
 	model.Name = "AnimeRig_" .. characterId
 
@@ -763,77 +839,113 @@ function AnimeRigs.spawn(
 	root.Transparency = 1
 	root.Anchored = true
 	root.CanCollide = false
+	root.Massless = true
 	root.Parent = model
 
-	local torso = makeBodyPart(model, "Torso", Vector3.new(2.1, 2.5, 1.15), palette.torso)
-	torso.CFrame = originCFrame
+	-- Torso R15 (UpperTorso + LowerTorso con SpecialMesh estilizado)
+	local torso = makeBodyPart(model, "UpperTorso", Vector3.new(2.05, 1.75, 1.12), palette.torso)
+	torso.CFrame = originCFrame * CFrame.new(0, 0.35, 0)
+	applySpecialMesh(torso, Enum.MeshType.Torso, Vector3.new(1.04, 1.02, 1.0))
 
-	local head = makeBodyPart(model, "Head", Vector3.new(1.48, 1.48, 1.48), palette.skin, nil, Enum.PartType.Ball)
-	head.CFrame = originCFrame * CFrame.new(0, 2.1, 0)
+	local lowerTorso = makeBodyPart(model, "LowerTorso", Vector3.new(1.9, 0.78, 1.05), palette.pants)
+	weldPart(torso, lowerTorso, CFrame.new(0, -1.18, 0))
+	applySpecialMesh(lowerTorso, Enum.MeshType.Brick, Vector3.new(1.0, 1.0, 1.0))
+
+	-- Cabeza estilizada R15 con SpecialMesh tipo Head + iluminación suave de acento
+	local head = makeBodyPart(model, "Head", Vector3.new(1.38, 1.38, 1.38), palette.skin)
+	head.CFrame = originCFrame * CFrame.new(0, 2.08, 0)
+	applySpecialMesh(head, Enum.MeshType.Head, Vector3.new(1.14, 1.12, 1.14))
+
+	local headRimLight = Instance.new("PointLight")
+	headRimLight.Name = "RigRimLight"
+	headRimLight.Color = palette.accent
+	headRimLight.Brightness = 1.4
+	headRimLight.Range = 12
+	headRimLight.Parent = head
 
 	local armColor = if characterId == "GOKU" or characterId == "KRILLIN" or characterId == "MAJIN_BUU"
 		then palette.skin
 		else palette.torso
 
-	local leftUpper = makeBodyPart(model, "LeftUpperArm", Vector3.new(0.76, 1.28, 0.76), armColor)
-	local leftLower = makeBodyPart(model, "LeftLowerArm", Vector3.new(0.68, 1.2, 0.68), palette.skin)
-	local rightUpper = makeBodyPart(model, "RightUpperArm", Vector3.new(0.76, 1.28, 0.76), armColor)
-	local rightLower = makeBodyPart(model, "RightLowerArm", Vector3.new(0.68, 1.2, 0.68), palette.skin)
+	-- Brazos R15 (UpperArm + LowerArm redondeados con SpecialMesh)
+	local leftUpper = makeBodyPart(model, "LeftUpperArm", Vector3.new(0.72, 1.18, 0.72), armColor)
+	applySpecialMesh(leftUpper, Enum.MeshType.Cylinder, Vector3.new(1.0, 1.0, 1.0))
+	local leftLower = makeBodyPart(model, "LeftLowerArm", Vector3.new(0.64, 1.12, 0.64), palette.skin)
+	applySpecialMesh(leftLower, Enum.MeshType.Head, Vector3.new(1.0, 1.06, 1.0))
+
+	local rightUpper = makeBodyPart(model, "RightUpperArm", Vector3.new(0.72, 1.18, 0.72), armColor)
+	applySpecialMesh(rightUpper, Enum.MeshType.Cylinder, Vector3.new(1.0, 1.0, 1.0))
+	local rightLower = makeBodyPart(model, "RightLowerArm", Vector3.new(0.64, 1.12, 0.64), palette.skin)
+	applySpecialMesh(rightLower, Enum.MeshType.Head, Vector3.new(1.0, 1.06, 1.0))
 
 	-- Muñequeras características
 	if characterId == "GOKU" or characterId == "KRILLIN" or characterId == "GOJO" then
-		local lWrist = makeBodyPart(model, "LeftWrist", Vector3.new(0.74, 0.36, 0.74), palette.secondary)
+		local lWrist = makeBodyPart(model, "LeftWrist", Vector3.new(0.72, 0.34, 0.72), palette.secondary)
+		applySpecialMesh(lWrist, Enum.MeshType.Head, Vector3.new(1.06, 1.0, 1.06))
 		weldPart(leftLower, lWrist, CFrame.new(0, -0.35, 0))
-		local rWrist = makeBodyPart(model, "RightWrist", Vector3.new(0.74, 0.36, 0.74), palette.secondary)
+		local rWrist = makeBodyPart(model, "RightWrist", Vector3.new(0.72, 0.34, 0.72), palette.secondary)
+		applySpecialMesh(rWrist, Enum.MeshType.Head, Vector3.new(1.06, 1.0, 1.06))
 		weldPart(rightLower, rWrist, CFrame.new(0, -0.35, 0))
 	end
 
-	local leftLeg = makeBodyPart(model, "LeftLeg", Vector3.new(0.88, 2.25, 0.88), palette.pants)
-	local rightLeg = makeBodyPart(model, "RightLeg", Vector3.new(0.88, 2.25, 0.88), palette.pants)
+	-- Piernas R15 (UpperLeg + LowerLeg estilizadas con SpecialMesh)
+	local leftLeg = makeBodyPart(model, "LeftUpperLeg", Vector3.new(0.84, 1.25, 0.84), palette.pants)
+	applySpecialMesh(leftLeg, Enum.MeshType.Head, Vector3.new(1.04, 1.04, 1.04))
+	local leftLowerLeg = makeBodyPart(model, "LeftLowerLeg", Vector3.new(0.76, 1.15, 0.76), palette.pants)
+	applySpecialMesh(leftLowerLeg, Enum.MeshType.Head, Vector3.new(1.0, 1.04, 1.0))
+	weldPart(leftLeg, leftLowerLeg, CFrame.new(0, -1.08, 0))
 
-	-- Botas
+	local rightLeg = makeBodyPart(model, "RightUpperLeg", Vector3.new(0.84, 1.25, 0.84), palette.pants)
+	applySpecialMesh(rightLeg, Enum.MeshType.Head, Vector3.new(1.04, 1.04, 1.04))
+	local rightLowerLeg = makeBodyPart(model, "RightLowerLeg", Vector3.new(0.76, 1.15, 0.76), palette.pants)
+	applySpecialMesh(rightLowerLeg, Enum.MeshType.Head, Vector3.new(1.0, 1.04, 1.0))
+	weldPart(rightLeg, rightLowerLeg, CFrame.new(0, -1.08, 0))
+
+	-- Botas estilizadas
 	local bootColor = if characterId == "GOKU" then palette.secondary else Color3.fromRGB(38, 42, 52)
-	local lBoot = makeBodyPart(model, "LeftBoot", Vector3.new(0.94, 0.65, 1.08), bootColor)
-	weldPart(leftLeg, lBoot, CFrame.new(0, -0.82, -0.08))
-	local rBoot = makeBodyPart(model, "RightBoot", Vector3.new(0.94, 0.65, 1.08), bootColor)
-	weldPart(rightLeg, rBoot, CFrame.new(0, -0.82, -0.08))
+	local lBoot = makeBodyPart(model, "LeftFoot", Vector3.new(0.88, 0.58, 1.12), bootColor)
+	applySpecialMesh(lBoot, Enum.MeshType.Head, Vector3.new(1.05, 1.0, 1.08))
+	weldPart(leftLowerLeg, lBoot, CFrame.new(0, -0.62, -0.1))
+	local rBoot = makeBodyPart(model, "RightFoot", Vector3.new(0.88, 0.58, 1.12), bootColor)
+	applySpecialMesh(rBoot, Enum.MeshType.Head, Vector3.new(1.05, 1.0, 1.08))
+	weldPart(rightLowerLeg, rBoot, CFrame.new(0, -0.62, -0.1))
 
-	-- Articulaciones Motor6D
-	local rootJoint = createMotor("RootJoint", root, torso, CFrame.new(0, 0, 0), CFrame.new(0, 0, 0))
-	local neck = createMotor("Neck", torso, head, CFrame.new(0, 1.28, 0), CFrame.new(0, -0.74, 0))
+	-- Articulaciones Motor6D (proporciones R15 precisas)
+	local rootJoint = createMotor("RootJoint", root, torso, CFrame.new(0, 0.35, 0), CFrame.new(0, 0, 0))
+	local neck = createMotor("Neck", torso, head, CFrame.new(0, 0.92, 0), CFrame.new(0, -0.72, 0))
 
 	local leftShoulder = createMotor(
 		"LeftShoulder",
 		torso,
 		leftUpper,
-		CFrame.new(-1.42, 0.92, 0),
-		CFrame.new(0, 0.56, 0)
+		CFrame.new(-1.38, 0.62, 0),
+		CFrame.new(0, 0.48, 0)
 	)
 	local leftElbow = createMotor(
 		"LeftElbow",
 		leftUpper,
 		leftLower,
-		CFrame.new(0, -0.62, 0),
-		CFrame.new(0, 0.55, 0)
+		CFrame.new(0, -0.54, 0),
+		CFrame.new(0, 0.48, 0)
 	)
 
 	local rightShoulder = createMotor(
 		"RightShoulder",
 		torso,
 		rightUpper,
-		CFrame.new(1.42, 0.92, 0),
-		CFrame.new(0, 0.56, 0)
+		CFrame.new(1.38, 0.62, 0),
+		CFrame.new(0, 0.48, 0)
 	)
 	local rightElbow = createMotor(
 		"RightElbow",
 		rightUpper,
 		rightLower,
-		CFrame.new(0, -0.62, 0),
-		CFrame.new(0, 0.55, 0)
+		CFrame.new(0, -0.54, 0),
+		CFrame.new(0, 0.48, 0)
 	)
 
-	local leftHip = createMotor("LeftHip", torso, leftLeg, CFrame.new(-0.55, -1.25, 0), CFrame.new(0, 1.05, 0))
-	local rightHip = createMotor("RightHip", torso, rightLeg, CFrame.new(0.55, -1.25, 0), CFrame.new(0, 1.05, 0))
+	local leftHip = createMotor("LeftHip", torso, leftLeg, CFrame.new(-0.52, -1.52, 0), CFrame.new(0, 0.58, 0))
+	local rightHip = createMotor("RightHip", torso, rightLeg, CFrame.new(0.52, -1.52, 0), CFrame.new(0, 0.58, 0))
 
 	local orbitProps: { { part: BasePart, radius: number, height: number, speed: number, phase: number } } = {}
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { adminGamesRouter } from './adminGames.routes.js';
+import { adminGiftsRouter } from './adminGifts.routes.js';
 import { adminPlatformRouter } from './adminPlatform.routes.js';
 import { adminUsersRouter } from './adminUsers.routes.js';
 import { adminAnnouncementsRouter } from './announcements.routes.js';
@@ -18,6 +19,7 @@ adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.use('/users', adminUsersRouter);
 adminRouter.use('/games', adminGamesRouter);
+adminRouter.use('/gifts', adminGiftsRouter);
 adminRouter.use('/platform', adminPlatformRouter);
 adminRouter.use('/plans', adminPlansRouter);
 adminRouter.use('/payment-methods', adminPaymentMethodsRouter);

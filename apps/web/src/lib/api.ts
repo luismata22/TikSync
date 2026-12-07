@@ -2,6 +2,7 @@ import type {
   AdminAssignSubscriptionInput,
   AdminCreateUserInput,
   AdminFeedbackCounts,
+  AdminUpdateGiftCatalogItemInput,
   AdminUpdateUserInput,
   AnnouncementCategory,
   AuthResponse,
@@ -866,6 +867,29 @@ export const api = {
 
   async deleteGift(id: string): Promise<void> {
     await request<void>(`/api/gifts/${id}`, { method: 'DELETE' });
+  },
+
+  // --- Admin: Catálogo Global de Regalos (robloxAssetId) ---
+  async adminListGifts(params?: {
+    countryCode?: string;
+    q?: string;
+  }): Promise<{ countryCode: string; gifts: GiftCatalogItem[] }> {
+    const search = new URLSearchParams();
+    if (params?.countryCode) search.set('countryCode', params.countryCode);
+    if (params?.q?.trim()) search.set('q', params.q.trim());
+    const qs = search.toString() ? `?${search.toString()}` : '';
+    return request<{ countryCode: string; gifts: GiftCatalogItem[] }>(`/api/admin/gifts${qs}`);
+  },
+
+  async adminUpdateGift(
+    id: string,
+    input: AdminUpdateGiftCatalogItemInput & { applyAllRegions?: boolean },
+  ): Promise<GiftCatalogItem> {
+    const res = await request<{ gift: GiftCatalogItem }>(`/api/admin/gifts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.gift;
   },
 
   // --- Logs ---

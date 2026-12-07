@@ -57,49 +57,115 @@ type IconSpec = {
 local GIFT_KEYWORD_ICONS: { { keyword: string, spec: IconSpec } } = {
 	{
 		keyword = "rosa",
-		spec = { image = "rbxthumb://type=Asset&id=11419319&w=150&h=150", glyph = "🌹", tint = Color3.fromRGB(209, 107, 107) },
+		spec = { image = "rbxassetid://6034509993", glyph = "🌹", tint = Color3.fromRGB(224, 102, 114) },
 	},
 	{
 		keyword = "rose",
-		spec = { image = "rbxthumb://type=Asset&id=11419319&w=150&h=150", glyph = "🌹", tint = Color3.fromRGB(209, 107, 107) },
-	},
-	{
-		keyword = "bomba",
-		spec = { image = "rbxthumb://type=Asset&id=11563251&w=150&h=150", glyph = "💣", tint = Color3.fromRGB(209, 107, 107) },
-	},
-	{
-		keyword = "hielo",
-		spec = { image = "rbxthumb://type=Asset&id=83704165&w=150&h=150", glyph = "❄", tint = Color3.fromRGB(132, 192, 224) },
-	},
-	{
-		keyword = "helado",
-		spec = { image = "rbxthumb://type=Asset&id=83704165&w=150&h=150", glyph = "🍦", tint = Color3.fromRGB(132, 192, 224) },
-	},
-	{
-		keyword = "corona",
-		spec = { image = "rbxthumb://type=Asset&id=212296936&w=150&h=150", glyph = "👑", tint = Color3.fromRGB(212, 163, 89) },
-	},
-	{
-		keyword = "crown",
-		spec = { image = "rbxthumb://type=Asset&id=212296936&w=150&h=150", glyph = "👑", tint = Color3.fromRGB(212, 163, 89) },
-	},
-	{
-		keyword = "fuego",
-		spec = { image = "rbxasset://textures/particles/fire_main.dds", glyph = "🔥", tint = Color3.fromRGB(224, 134, 72) },
+		spec = { image = "rbxassetid://6034509993", glyph = "🌹", tint = Color3.fromRGB(224, 102, 114) },
 	},
 	{
 		keyword = "coraz",
-		spec = { image = "rbxasset://textures/ui/PlayerList/PremiumIcon.png", glyph = "❤", tint = Color3.fromRGB(209, 107, 107) },
+		spec = { image = "rbxassetid://6035067836", glyph = "🫰", tint = Color3.fromRGB(232, 108, 128) },
 	},
 	{
-		keyword = "galax",
-		spec = { image = "rbxthumb://type=Asset&id=225921000&w=150&h=150", glyph = "✦", tint = Color3.fromRGB(142, 118, 198) },
+		keyword = "heart",
+		spec = { image = "rbxassetid://6035067836", glyph = "❤", tint = Color3.fromRGB(232, 108, 128) },
+	},
+	{
+		keyword = "gg",
+		spec = { image = "rbxassetid://6034287594", glyph = "GG", tint = Color3.fromRGB(96, 182, 228) },
+	},
+	{
+		keyword = "dona",
+		spec = { image = "rbxassetid://6031280882", glyph = "🍩", tint = Color3.fromRGB(224, 152, 92) },
+	},
+	{
+		keyword = "doughnut",
+		spec = { image = "rbxassetid://6031280882", glyph = "🍩", tint = Color3.fromRGB(224, 152, 92) },
+	},
+	{
+		keyword = "sombrero",
+		spec = { image = "rbxassetid://6034973115", glyph = "🤠", tint = Color3.fromRGB(204, 154, 96) },
+	},
+	{
+		keyword = "cowboy",
+		spec = { image = "rbxassetid://6034973115", glyph = "🤠", tint = Color3.fromRGB(204, 154, 96) },
+	},
+	{
+		keyword = "gorra",
+		spec = { image = "rbxassetid://6034973115", glyph = "🧢", tint = Color3.fromRGB(107, 158, 212) },
+	},
+	{
+		keyword = "corgi",
+		spec = { image = "rbxassetid://6031763426", glyph = "🐶", tint = Color3.fromRGB(226, 168, 92) },
+	},
+	{
+		keyword = "cisne",
+		spec = { image = "rbxassetid://6034687957", glyph = "🦢", tint = Color3.fromRGB(226, 236, 248) },
+	},
+	{
+		keyword = "swan",
+		spec = { image = "rbxassetid://6034687957", glyph = "🦢", tint = Color3.fromRGB(226, 236, 248) },
 	},
 	{
 		keyword = "leon",
-		spec = { image = "rbxthumb://type=Asset&id=212296936&w=150&h=150", glyph = "🦁", tint = Color3.fromRGB(212, 163, 89) },
+		spec = { image = "rbxassetid://6031265976", glyph = "🦁", tint = Color3.fromRGB(224, 172, 78) },
+	},
+	{
+		keyword = "león",
+		spec = { image = "rbxassetid://6031265976", glyph = "🦁", tint = Color3.fromRGB(224, 172, 78) },
+	},
+	{
+		keyword = "lion",
+		spec = { image = "rbxassetid://6031265976", glyph = "🦁", tint = Color3.fromRGB(224, 172, 78) },
+	},
+	{
+		keyword = "univers",
+		spec = { image = "rbxassetid://6031302931", glyph = "🌌", tint = Color3.fromRGB(154, 122, 224) },
+	},
+	{
+		keyword = "galax",
+		spec = { image = "rbxassetid://6031302931", glyph = "✦", tint = Color3.fromRGB(142, 118, 198) },
+	},
+	{
+		keyword = "helado",
+		spec = { image = "rbxassetid://6034754445", glyph = "🍦", tint = Color3.fromRGB(132, 192, 224) },
+	},
+	{
+		keyword = "sand",
+		spec = { image = "rbxassetid://6034754445", glyph = "🍉", tint = Color3.fromRGB(218, 102, 102) },
+	},
+	{
+		keyword = "confet",
+		spec = { image = "rbxassetid://6034996695", glyph = "🎉", tint = Color3.fromRGB(226, 178, 86) },
+	},
+	{
+		keyword = "pistola",
+		spec = { image = "rbxassetid://6034973076", glyph = "💸", tint = Color3.fromRGB(94, 186, 134) },
+	},
+	{
+		keyword = "corona",
+		spec = { image = "rbxassetid://6031265976", glyph = "👑", tint = Color3.fromRGB(212, 163, 89) },
+	},
+	{
+		keyword = "crown",
+		spec = { image = "rbxassetid://6031265976", glyph = "👑", tint = Color3.fromRGB(212, 163, 89) },
+	},
+	{
+		keyword = "bomba",
+		spec = { image = "rbxassetid://6034684930", glyph = "💣", tint = Color3.fromRGB(209, 107, 107) },
+	},
+	{
+		keyword = "hielo",
+		spec = { image = "rbxassetid://6034754445", glyph = "❄", tint = Color3.fromRGB(132, 192, 224) },
+	},
+	{
+		keyword = "fuego",
+		spec = { image = "rbxassetid://6034996695", glyph = "🔥", tint = Color3.fromRGB(224, 134, 72) },
 	},
 }
+
+local DEFAULT_FALLBACK_GIFT_IMAGE = "rbxassetid://6031265976"
 
 local ACTION_ICON_MAP: { [string]: IconSpec } = {
 	SPAWN_TNT = {
@@ -179,16 +245,43 @@ local function isValidRobloxImageAsset(url: any): boolean
 end
 
 local function resolveGiftIcon(item: { [string]: any }, isSabotage: boolean): IconSpec
+	local rawRobloxAsset = item.robloxAssetId
 	local rawUrl = item.giftImageUrl
 	local actionKey = tostring(item.actionKey or "")
 	local actionSpec = ACTION_ICON_MAP[actionKey]
-	local fallbackGlyph = if actionSpec then actionSpec.glyph elseif isSabotage then "⚡" else "★"
-	local fallbackTint = if actionSpec
-		then actionSpec.tint
+	local giftNameLower = string.lower(tostring(item.giftName or item.tiktokGiftName or ""))
+
+	local matchedKeywordSpec: IconSpec? = nil
+	if #giftNameLower > 0 then
+		for _, entry in ipairs(GIFT_KEYWORD_ICONS) do
+			if string.find(giftNameLower, entry.keyword, 1, true) ~= nil then
+				matchedKeywordSpec = entry.spec
+				break
+			end
+		end
+	end
+
+	local fallbackGlyph = if matchedKeywordSpec
+		then matchedKeywordSpec.glyph
+		elseif actionSpec then actionSpec.glyph
+		elseif isSabotage then "⚡"
+		else "★"
+	local fallbackTint = if matchedKeywordSpec
+		then matchedKeywordSpec.tint
+		elseif actionSpec then actionSpec.tint
 		elseif isSabotage then SABOTAGE_ACCENT
 		else HELP_ACCENT
 
-	-- 1. Si trae un ID válido de Roblox directamente desde la web, cargarlo tal cual
+	-- 1. Prioridad máxima: robloxAssetId asignado automáticamente por el backend de TikSync
+	if isValidRobloxImageAsset(rawRobloxAsset) then
+		return {
+			image = rawRobloxAsset :: string,
+			glyph = fallbackGlyph,
+			tint = fallbackTint,
+		}
+	end
+
+	-- 2. Si trae un asset válido de Roblox en giftImageUrl, cargarlo directo
 	if isValidRobloxImageAsset(rawUrl) then
 		return {
 			image = rawUrl :: string,
@@ -197,24 +290,18 @@ local function resolveGiftIcon(item: { [string]: any }, isSabotage: boolean): Ic
 		}
 	end
 
-	-- 2. Si trae una URL https://... o vacía, mapear por nombre del regalo o por acción
-	local giftNameLower = string.lower(tostring(item.tiktokGiftName or ""))
-	if #giftNameLower > 0 then
-		for _, entry in ipairs(GIFT_KEYWORD_ICONS) do
-			if string.find(giftNameLower, entry.keyword, 1, true) ~= nil then
-				return entry.spec
-			end
-		end
+	-- 3. Respaldo automático por diccionario de nombre del regalo
+	if matchedKeywordSpec then
+		return matchedKeywordSpec
 	end
 
+	-- 4. Respaldo automático por acción o ícono genérico de regalo
 	if actionSpec then
 		return actionSpec
 	end
 
 	return {
-		image = if isSabotage
-			then "rbxasset://textures/particles/explosion01_core_main.dds"
-			else "rbxasset://textures/particles/sparkles_main.dds",
+		image = DEFAULT_FALLBACK_GIFT_IMAGE,
 		glyph = fallbackGlyph,
 		tint = fallbackTint,
 	}
@@ -585,34 +672,27 @@ local function buildSideColumn(
 	headerColor: Color3,
 	defaultHeader: string
 ): (Frame, TextLabel, ScrollingFrame)
+	-- Contenedor limpio y flotante (fondo totalmente transparente para no tapar el stream)
 	local container = Instance.new("Frame")
 	container.Name = name
 	container.AnchorPoint = Vector2.new(anchorX, 0.5)
 	container.Position = UDim2.new(posXScale, posXOffset, 0.54, 0)
-	container.Size = UDim2.fromOffset(238, 404)
-	container.BackgroundColor3 = BG_DEEP
-	container.BackgroundTransparency = 0.2
+	container.Size = UDim2.fromOffset(224, 424)
+	container.BackgroundTransparency = 1
 	container.BorderSizePixel = 0
 	container.ZIndex = 10
 	container.Parent = screenGui
-	addCorner(container, 14)
-	addStroke(container, BORDER_NEUTRAL, 1.5, 0.35)
 
+	-- Encabezado flotante tipo cápsula
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 40)
+	header.Size = UDim2.new(1, 0, 0, 34)
 	header.BackgroundColor3 = headerColor
-	header.BackgroundTransparency = 0.12
+	header.BackgroundTransparency = 0.14
 	header.BorderSizePixel = 0
 	header.Parent = container
-	addCorner(header, 14)
-
-	local headerAccentLine = Instance.new("Frame")
-	headerAccentLine.Size = UDim2.new(1, 0, 0, 2)
-	headerAccentLine.Position = UDim2.new(0, 0, 1, -2)
-	headerAccentLine.BackgroundColor3 = accentColor
-	headerAccentLine.BorderSizePixel = 0
-	headerAccentLine.Parent = header
+	addCorner(header, 12)
+	addStroke(header, accentColor, 1.5, 0.25)
 
 	local headerTitle = Instance.new("TextLabel")
 	headerTitle.Name = "Title"
@@ -622,26 +702,35 @@ local function buildSideColumn(
 	headerTitle.Text = defaultHeader
 	headerTitle.TextColor3 = TEXT_PRIMARY
 	headerTitle.Font = Enum.Font.GothamBlack
-	headerTitle.TextSize = 15
+	headerTitle.TextSize = 14
 	headerTitle.TextTruncate = Enum.TextTruncate.AtEnd
 	headerTitle.Parent = header
 
 	local listFrame = Instance.new("ScrollingFrame")
 	listFrame.Name = "GiftList"
-	listFrame.Position = UDim2.fromOffset(8, 48)
-	listFrame.Size = UDim2.new(1, -16, 1, -56)
+	listFrame.Position = UDim2.fromOffset(0, 42)
+	listFrame.Size = UDim2.new(1, 0, 1, -42)
 	listFrame.BackgroundTransparency = 1
 	listFrame.BorderSizePixel = 0
-	listFrame.ScrollBarThickness = 4
+	listFrame.ScrollBarThickness = 3
 	listFrame.ScrollBarImageColor3 = BORDER_NEUTRAL
 	listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	listFrame.CanvasSize = UDim2.fromOffset(0, 0)
 	listFrame.Parent = container
 
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 7)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = listFrame
+	local listPad = Instance.new("UIPadding")
+	listPad.PaddingTop = UDim.new(0, 2)
+	listPad.PaddingBottom = UDim.new(0, 4)
+	listPad.PaddingLeft = UDim.new(0, 2)
+	listPad.PaddingRight = UDim.new(0, 2)
+	listPad.Parent = listFrame
+
+	local gridLayout = Instance.new("UIGridLayout")
+	gridLayout.CellSize = UDim2.fromOffset(104, 108)
+	gridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	gridLayout.Parent = listFrame
 
 	return container, headerTitle, listFrame
 end
@@ -676,53 +765,77 @@ end
 
 local function addEmptyPlaceholder(scroll: ScrollingFrame, text: string): ()
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -8, 0, 56)
-	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromOffset(204, 68)
+	label.BackgroundColor3 = BG_DEEP
+	label.BackgroundTransparency = 0.35
 	label.Text = text
 	label.TextColor3 = TEXT_MUTED
 	label.Font = Enum.Font.GothamMedium
 	label.TextSize = 11
 	label.TextWrapped = true
 	label.Parent = scroll
+	addCorner(label, 10)
 end
 
 --[[
-	Tarjeta de regla en la columna overlay:
-	Muestra la IMAGEN del regalo (`ImageLabel` con respaldo garantizado sin cuadros vacíos)
-	junto al efecto que activa y el costo en monedas/evento.
+	Tarjeta flotante limpia en la columna overlay:
+	- ARRIBA: Imagen real/automática del regalo (`ImageLabel`) centrada + costo/disparador compacto
+	  (con ícono de respaldo automático si aún no está en catálogo o tarda en cargar).
+	- ABAJO: Etiqueta llamativa tipo badge con el efecto/valor corto de la acción.
 ]]
 local function addGiftCard(
 	scroll: ScrollingFrame,
 	order: number,
 	iconSpec: IconSpec,
-	actionLabel: string,
+	actionDetail: string,
 	badgeText: string,
 	accentColor: Color3
 ): ()
 	local card = Instance.new("Frame")
 	card.Name = "RuleCard_" .. tostring(order)
 	card.LayoutOrder = order
-	card.Size = UDim2.new(1, -4, 0, 54)
-	card.BackgroundColor3 = BG_PANEL
-	card.BackgroundTransparency = 0.1
+	card.Size = UDim2.fromOffset(104, 108)
+	card.BackgroundColor3 = BG_DEEP
+	card.BackgroundTransparency = 0.3
 	card.BorderSizePixel = 0
 	card.Parent = scroll
-	addCorner(card, 10)
-	addStroke(card, accentColor, 1.1, 0.5)
+	addCorner(card, 12)
+	addStroke(card, accentColor, 1.35, 0.35)
 
-	-- Contenedor de imagen del regalo (40x40)
+	-- Badge compacto superior derecho con monedas o disparador
+	local costPill = Instance.new("TextLabel")
+	costPill.Name = "CostBadge"
+	costPill.AnchorPoint = Vector2.new(1, 0)
+	costPill.Position = UDim2.new(1, -5, 0, 5)
+	costPill.Size = UDim2.fromOffset(48, 16)
+	costPill.BackgroundColor3 = BG_PANEL
+	costPill.BackgroundTransparency = 0.12
+	costPill.Text = badgeText
+	costPill.TextColor3 = GOAL_GOLD
+	costPill.Font = Enum.Font.GothamBlack
+	costPill.TextSize = 9
+	costPill.TextTruncate = Enum.TextTruncate.AtEnd
+	costPill.ZIndex = 4
+	costPill.Parent = card
+	addCorner(costPill, 6)
+	addStroke(costPill, GOAL_GOLD, 0.9, 0.55)
+
+	-- Contenedor flotante superior de la IMAGEN del regalo (54x54 centrado arriba)
 	local iconBox = Instance.new("Frame")
 	iconBox.Name = "GiftIconBox"
-	iconBox.Size = UDim2.fromOffset(40, 40)
-	iconBox.Position = UDim2.fromOffset(7, 7)
-	iconBox.BackgroundColor3 = BG_CARD
+	iconBox.AnchorPoint = Vector2.new(0.5, 0)
+	iconBox.Position = UDim2.new(0.5, 0, 0, 14)
+	iconBox.Size = UDim2.fromOffset(54, 54)
+	iconBox.BackgroundColor3 = BG_PANEL
+	iconBox.BackgroundTransparency = 0.25
 	iconBox.BorderSizePixel = 0
 	iconBox.ClipsDescendants = true
+	iconBox.ZIndex = 2
 	iconBox.Parent = card
-	addCorner(iconBox, 9)
-	addStroke(iconBox, iconSpec.tint, 1.2, 0.4)
+	addCorner(iconBox, 14)
+	addStroke(iconBox, iconSpec.tint, 1.3, 0.35)
 
-	-- Emblema visual de respaldo (se oculta automáticamente en cuanto carga el ImageLabel)
+	-- Emblema visual de respaldo automático (se oculta en cuanto carga el ImageLabel)
 	local fallbackGlyph = Instance.new("TextLabel")
 	fallbackGlyph.Name = "FallbackGlyph"
 	fallbackGlyph.Size = UDim2.fromScale(1, 1)
@@ -730,18 +843,19 @@ local function addGiftCard(
 	fallbackGlyph.Text = iconSpec.glyph
 	fallbackGlyph.TextColor3 = iconSpec.tint
 	fallbackGlyph.Font = Enum.Font.GothamBlack
-	fallbackGlyph.TextSize = 20
-	fallbackGlyph.ZIndex = 1
+	fallbackGlyph.TextSize = 26
+	fallbackGlyph.ZIndex = 2
 	fallbackGlyph.Parent = iconBox
 
 	local giftImage = Instance.new("ImageLabel")
 	giftImage.Name = "GiftImage"
-	giftImage.Size = UDim2.new(1, -4, 1, -4)
-	giftImage.Position = UDim2.fromOffset(2, 2)
+	giftImage.Size = UDim2.new(1, -8, 1, -8)
+	giftImage.Position = UDim2.fromOffset(4, 4)
 	giftImage.BackgroundTransparency = 1
 	giftImage.Image = iconSpec.image
+	giftImage.ImageColor3 = Color3.fromRGB(255, 255, 255)
 	giftImage.ScaleType = Enum.ScaleType.Fit
-	giftImage.ZIndex = 2
+	giftImage.ZIndex = 3
 	giftImage.Parent = iconBox
 
 	local function syncIconVisibility()
@@ -754,34 +868,33 @@ local function addGiftCard(
 	syncIconVisibility()
 	giftImage:GetPropertyChangedSignal("IsLoaded"):Connect(syncIconVisibility)
 
-	-- Nombre del efecto que activa el regalo (reemplaza el texto del nombre del regalo)
+	-- Etiqueta llamativa INFERIOR con el efecto / valor de la acción
+	local effectPill = Instance.new("Frame")
+	effectPill.Name = "EffectBadge"
+	effectPill.AnchorPoint = Vector2.new(0.5, 1)
+	effectPill.Position = UDim2.new(0.5, 0, 1, -6)
+	effectPill.Size = UDim2.new(1, -10, 0, 26)
+	effectPill.BackgroundColor3 = accentColor
+	effectPill.BackgroundTransparency = 0.22
+	effectPill.BorderSizePixel = 0
+	effectPill.ZIndex = 3
+	effectPill.Parent = card
+	addCorner(effectPill, 8)
+	addStroke(effectPill, accentColor, 1.0, 0.2)
+
 	local effectLabel = Instance.new("TextLabel")
 	effectLabel.Name = "EffectLabel"
-	effectLabel.Size = UDim2.new(1, -60, 0, 22)
-	effectLabel.Position = UDim2.fromOffset(54, 7)
+	effectLabel.Size = UDim2.new(1, -8, 1, 0)
+	effectLabel.Position = UDim2.fromOffset(4, 0)
 	effectLabel.BackgroundTransparency = 1
-	effectLabel.Text = actionLabel
+	effectLabel.Text = actionDetail
 	effectLabel.TextColor3 = TEXT_PRIMARY
-	effectLabel.Font = Enum.Font.GothamBold
-	effectLabel.TextSize = 12
-	effectLabel.TextXAlignment = Enum.TextXAlignment.Left
+	effectLabel.Font = Enum.Font.GothamBlack
+	effectLabel.TextSize = 11
+	effectLabel.TextWrapped = true
 	effectLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	effectLabel.Parent = card
-
-	-- Etiqueta de costo en monedas o tipo de disparador
-	local costPill = Instance.new("TextLabel")
-	costPill.Name = "CostBadge"
-	costPill.Position = UDim2.fromOffset(54, 30)
-	costPill.Size = UDim2.fromOffset(82, 18)
-	costPill.BackgroundColor3 = BG_DEEP
-	costPill.BackgroundTransparency = 0.15
-	costPill.Text = badgeText
-	costPill.TextColor3 = GOAL_GOLD
-	costPill.Font = Enum.Font.GothamBlack
-	costPill.TextSize = 10
-	costPill.Parent = card
-	addCorner(costPill, 6)
-	addStroke(costPill, GOAL_GOLD, 1, 0.65)
+	effectLabel.ZIndex = 4
+	effectLabel.Parent = effectPill
 end
 
 addEmptyPlaceholder(sabotageList, "Esperando reglas de la web...\nVincula tu robloxUsername en /dashboard.")
@@ -816,11 +929,17 @@ local function renderSyncedConfig(config: { [string]: any }): ()
 
 	for _, item in ipairs(mappings) do
 		if type(item) == "table" then
+			local explicitType = string.upper(tostring(item.actionType or ""))
 			local cat = string.lower(tostring(item.category or ""))
-			local isSabotage = string.find(cat, "sabot", 1, true) ~= nil
+			local isSabotage = if explicitType == "SABOTAGE"
+				then true
+				elseif explicitType == "HELP" then false
+				else string.find(cat, "sabot", 1, true) ~= nil
 			local eventType = tostring(item.eventType or "GIFT")
 
-			local actionName = tostring(item.actionDisplayName or item.actionKey or "Acción")
+			local actionDetail = if type(item.actionShortDetail) == "string" and #item.actionShortDetail > 0
+				then item.actionShortDetail
+				else tostring(item.actionDisplayName or item.actionKey or "Acción")
 			local coinCost = if eventType == "GIFT" then tonumber(item.giftCoinValue) else nil
 
 			local badgeText = if eventType == "GIFT" then
@@ -835,10 +954,10 @@ local function renderSyncedConfig(config: { [string]: any }): ()
 
 			if isSabotage then
 				sabCount += 1
-				addGiftCard(sabotageList, sabCount, iconSpec, actionName, badgeText, SABOTAGE_ACCENT)
+				addGiftCard(sabotageList, sabCount, iconSpec, actionDetail, badgeText, SABOTAGE_ACCENT)
 			else
 				helpCount += 1
-				addGiftCard(helpList, helpCount, iconSpec, actionName, badgeText, HELP_ACCENT)
+				addGiftCard(helpList, helpCount, iconSpec, actionDetail, badgeText, HELP_ACCENT)
 			end
 		end
 	end
@@ -1109,7 +1228,7 @@ end)
 -- Sección C: Sincronización y Controles
 makeSectionHeader(9, "SINCRONIZACIÓN Y CONTROL")
 
-makeDrawerButton(10, "Forzar Sincronización Web", Color3.fromRGB(58, 92, 124), function()
+makeDrawerButton(10, "Sincronizar Web", Color3.fromRGB(58, 92, 124), function()
 	localTitleOverride = false
 	remotes.StreamerControl:FireServer({ action = "FORCE_SYNC" })
 end)

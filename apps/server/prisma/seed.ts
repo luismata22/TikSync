@@ -396,9 +396,19 @@ async function main(): Promise<void> {
     },
   });
 
-  // 3. Sembrar catálogo base de regalos de respaldo (VE / LATAM) en GiftCatalog
+  // 3. Sembrar catálogo base de regalos de respaldo (VE / LATAM) en GiftCatalog con robloxAssetId automático
   const defaultCountry = 'VE';
   for (const gift of DEFAULT_TIKTOK_GIFTS) {
+    const existingGift = await prisma.giftCatalog.findUnique({
+      where: {
+        giftId_countryCode: {
+          giftId: gift.giftId,
+          countryCode: defaultCountry,
+        },
+      },
+      select: { robloxAssetId: true },
+    });
+
     await prisma.giftCatalog.upsert({
       where: {
         giftId_countryCode: {
@@ -410,19 +420,21 @@ async function main(): Promise<void> {
         name: gift.name,
         diamondCount: gift.diamondCount,
         imageUrl: gift.imageUrl,
+        ...(existingGift?.robloxAssetId ? {} : { robloxAssetId: gift.robloxAssetId }),
       },
       create: {
         giftId: gift.giftId,
         name: gift.name,
         diamondCount: gift.diamondCount,
         imageUrl: gift.imageUrl,
+        robloxAssetId: gift.robloxAssetId,
         countryCode: defaultCountry,
         isCustom: false,
       },
     });
   }
   console.log(
-    `Catálogo regional de regalos (${defaultCountry}) sincronizado: ${DEFAULT_TIKTOK_GIFTS.length} regalos.`,
+    `Catálogo regional de regalos (${defaultCountry}) sincronizado con robloxAssetId: ${DEFAULT_TIKTOK_GIFTS.length} regalos.`,
   );
 
   // 4. Crear o asegurar juego "Obby Caótico TikTok" (idempotente con upsert)
@@ -519,6 +531,9 @@ async function main(): Promise<void> {
           tiktokGiftName: mapping.tiktokGiftName ?? null,
           giftCoinValue: mapping.giftCoinValue ?? null,
           giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: mapping.tiktokGiftId
+            ? (findGift(mapping.tiktokGiftId)?.robloxAssetId ?? null)
+            : null,
           threshold: mapping.threshold ?? null,
           chatKeyword: mapping.chatKeyword ?? null,
           paramsOverrideJson: mapping.paramsOverrideJson ?? null,
