@@ -1,35 +1,80 @@
 import type {
+  AdminAssignSubscriptionInput,
   AdminCreateUserInput,
+  AdminDashboardStats,
+  AdminFeedbackCounts,
+  AdminUpdateGiftCatalogItemInput,
   AdminUpdateUserInput,
+  AnnouncementCategory,
+  AuthPublicConfig,
   AuthResponse,
+  CapturePayPalOrderInput,
+  CreateAnnouncementInput,
   CreateEventMappingInput,
   CreateGameActionInput,
+  CreateGameFeedbackInput,
   CreateGameInput,
   CreateGiftCatalogItemInput,
+  CreatePaymentMethodInput,
+  CreateSubscriptionPlanInput,
+  CreateSubscriptionRequestInput,
+  DeleteAccountInput,
+  EmailTemplateDto,
+  EmailTemplateKey,
   EventLog,
   EventMapping,
+  ForgotPasswordInput,
   Game,
   GameAction,
   GameExportPayload,
+  GameFeedbackDto,
+  GameFeedbackStatus,
+  GameFeedbackType,
+  GamePlanBadge,
   GiftCatalogItem,
   InteractionState,
   LiveSessionState,
   LoginInput,
+  MySubscriptionSummary,
+  OAuthProvidersStatus,
+  PaymentMethodDto,
+  PlatformAdminConfig,
+  PlatformAnnouncementDto,
+  PlatformPublicConfig,
+  PublicAnnouncementsResponse,
   PublicGame,
   PublicUser,
   RegisterInput,
+  RegisterResponse,
+  ResendVerificationInput,
+  ResetPasswordInput,
+  RobloxAssetUploadStatus,
   RobloxQueuedEvent,
   RobloxUserLookup,
   SimulateEventInput,
   StreamerGameConfig,
+  StreamerPlanOffer,
+  SubscriptionPlanDto,
   SyncGiftsInput,
   SyncGiftsResponse,
+  TestEmailTemplateInput,
+  TestPlatformEmailInput,
   TikTokConnectionStatus,
+  UpdateAdminGameFeedbackInput,
+  UpdateAnnouncementInput,
+  UpdateEmailTemplateInput,
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
+  UpdatePaymentMethodInput,
+  UpdatePlatformSettingsInput,
   UpdateProfileInput,
   UpdateStreamerGameConfigInput,
+  UpdateSubscriptionPlanInput,
+  UserSubscriptionDto,
+  UserSubscriptionStatus,
+  VerifyEmailInput,
+  VerifyResetCodeInput,
 } from '@tiksync/shared';
 
 const API_BASE_URL =
@@ -57,13 +102,17 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
-let unauthorizedHandler: (() => void) | null = null;
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
+let unauthorizedHandler: ((reason: 'expired' | 'disabled') => void) | null = null;
+export function setUnauthorizedHandler(
+  handler: ((reason: 'expired' | 'disabled') => void) | null,
+): void {
   unauthorizedHandler = handler;
 }
 
 export interface StreamerGameSummary extends PublicGame {
   queueSize: number;
+  hasAccess: boolean;
+  includedInPlans: GamePlanBadge[];
   _count: {
     actions: number;
     mappings: number;
@@ -91,9 +140,38 @@ export interface AdminGameDetail extends Game {
 
 export interface AdminUserRow extends PublicUser {
   liveStatus: TikTokConnectionStatus;
+  activeSubscription?: {
+    id: string;
+    planId: string;
+    planName: string;
+    expiresAt: string | null;
+    bonusDaysGranted: number;
+    isTrial: boolean;
+  } | null;
   _count: {
     mappings: number;
     eventLogs: number;
+  };
+}
+
+export interface AdminSubscriptionPlanRow extends SubscriptionPlanDto {
+  _count: {
+    subscriptions: number;
+  };
+}
+
+export interface SubscriptionCheckoutResponse {
+  subscription: UserSubscriptionDto;
+  checkout: {
+    providerType: string;
+    autoActivate: boolean;
+    externalTransactionId: string | null;
+    externalSubscriptionId: string | null;
+    checkoutUrl: string | null;
+    qrCodeUrl?: string | null;
+    universalUrl?: string | null;
+    instructions: string;
+    gatewayMetadataJson: string | null;
   };
 }
 
@@ -190,7 +268,7 @@ async function request<T>(
       (response.status === 401 || code === 'ACCOUNT_DISABLED') &&
       unauthorizedHandler
     ) {
-      unauthorizedHandler();
+      unauthorizedHandler(code === 'ACCOUNT_DISABLED' ? 'disabled' : 'expired');
     }
 
     throw new ApiError(response.status, message, code);
@@ -200,10 +278,66 @@ async function request<T>(
 }
 
 export const api = {
-  // --- Autenticación y Perfil ---
-  async register(input: RegisterInput): Promise<AuthResponse> {
-    return request<AuthResponse>(
+  // --- Plataforma Pública ---
+  async getPublicPlatformConfig(): Promise<PlatformPublicConfig> {
+    return request<PlatformPublicConfig>('/api/platform/public', undefined, { skipAuth: true });
+  },
+
+  // --- Autenticación, OAuth, Verificación de Correo y Perfil ---
+  async getAuthConfig(): Promise<AuthPublicConfig> {
+    return request<AuthPublicConfig>('/api/auth/config', undefined, { skipAuth: true });
+  },
+
+  async getOAuthProviders(): Promise<OAuthProvidersStatus> {
+    const res = await request<{ providers: OAuthProvidersStatus }>(
+      '/api/auth/oauth/providers',
+      undefined,
+      { skipAuth: true },
+    );
+    return res.providers;
+  },
+
+  getOAuthStartUrl(provider: 'google' | 'discord'): string {
+    return `${API_BASE_URL}/api/auth/oauth/${provider}`;
+  },
+
+  async checkUsernameAvailability(
+    username: string,
+  ): Promise<{ available: boolean; reason: string | null }> {
+    return request<{ available: boolean; reason: string | null }>(
+      `/api/auth/check-username?username=${encodeURIComponent(username.trim())}`,
+      undefined,
+      { skipAuth: true },
+    );
+  },
+
+  async register(input: RegisterInput): Promise<RegisterResponse> {
+    return request<RegisterResponse>(
       '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async verifyEmail(input: VerifyEmailInput): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/verify-email',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async resendVerification(
+    input: ResendVerificationInput,
+  ): Promise<{ ok: boolean; alreadyVerified: boolean; message: string }> {
+    return request<{ ok: boolean; alreadyVerified: boolean; message: string }>(
+      '/api/auth/resend-verification',
       {
         method: 'POST',
         body: JSON.stringify(input),
@@ -223,9 +357,51 @@ export const api = {
     );
   },
 
+  async forgotPassword(input: ForgotPasswordInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async verifyResetCode(
+    input: VerifyResetCodeInput,
+  ): Promise<{ ok: boolean; verified: boolean; message: string }> {
+    return request<{ ok: boolean; verified: boolean; message: string }>(
+      '/api/auth/verify-reset-code',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
+  async resetPassword(input: ResetPasswordInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/api/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { skipAuth: true },
+    );
+  },
+
   async getMe(): Promise<PublicUser> {
     const res = await request<{ user: PublicUser }>('/api/auth/me');
     return res.user;
+  },
+
+  async deleteMyAccount(input: DeleteAccountInput): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>('/api/auth/me', {
+      method: 'DELETE',
+      body: JSON.stringify(input),
+    });
   },
 
   async updateProfile(input: UpdateProfileInput): Promise<PublicUser> {
@@ -349,6 +525,277 @@ export const api = {
     await request<void>(`/api/admin/games/${gameId}/actions/${actionId}`, { method: 'DELETE' });
   },
 
+  async adminGetPlatformConfig(): Promise<PlatformAdminConfig> {
+    return request<PlatformAdminConfig>('/api/admin/platform');
+  },
+
+  async adminUpdatePlatformConfig(
+    input: UpdatePlatformSettingsInput,
+  ): Promise<PlatformAdminConfig> {
+    return request<PlatformAdminConfig>('/api/admin/platform', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async adminSendTestEmail(
+    input?: TestPlatformEmailInput,
+  ): Promise<{ ok: boolean; to: string; source: 'database' | 'env'; message: string }> {
+    return request<{ ok: boolean; to: string; source: 'database' | 'env'; message: string }>(
+      '/api/admin/platform/test-email',
+      {
+        method: 'POST',
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+  },
+
+  async adminGetEmailTemplates(): Promise<EmailTemplateDto[]> {
+    const res = await request<{ templates: EmailTemplateDto[] }>(
+      '/api/admin/platform/email-templates',
+    );
+    return res.templates;
+  },
+
+  async adminUpdateEmailTemplate(
+    key: EmailTemplateKey,
+    input: UpdateEmailTemplateInput,
+  ): Promise<EmailTemplateDto> {
+    const res = await request<{ template: EmailTemplateDto }>(
+      `/api/admin/platform/email-templates/${encodeURIComponent(key)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.template;
+  },
+
+  async adminRestoreEmailTemplate(
+    key: EmailTemplateKey,
+  ): Promise<{ template: EmailTemplateDto; message: string }> {
+    return request<{ template: EmailTemplateDto; message: string }>(
+      `/api/admin/platform/email-templates/${encodeURIComponent(key)}/restore`,
+      {
+        method: 'POST',
+      },
+    );
+  },
+
+  async adminSendTestEmailTemplate(
+    key: EmailTemplateKey,
+    input?: TestEmailTemplateInput,
+  ): Promise<{
+    ok: boolean;
+    to: string;
+    key: EmailTemplateKey;
+    source: 'database' | 'env';
+    message: string;
+  }> {
+    return request<{
+      ok: boolean;
+      to: string;
+      key: EmailTemplateKey;
+      source: 'database' | 'env';
+      message: string;
+    }>(`/api/admin/platform/email-templates/${encodeURIComponent(key)}/test`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  },
+
+  // --- Panel Administrativo: Planes, Formas de Pago y Suscripciones ---
+  async adminGetPlans(): Promise<AdminSubscriptionPlanRow[]> {
+    const res = await request<{ plans: AdminSubscriptionPlanRow[] }>('/api/admin/plans');
+    return res.plans;
+  },
+
+  async adminCreatePlan(input: CreateSubscriptionPlanInput): Promise<SubscriptionPlanDto> {
+    const res = await request<{ plan: SubscriptionPlanDto }>('/api/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.plan;
+  },
+
+  async adminUpdatePlan(
+    planId: string,
+    input: UpdateSubscriptionPlanInput,
+  ): Promise<SubscriptionPlanDto> {
+    const res = await request<{ plan: SubscriptionPlanDto }>(`/api/admin/plans/${planId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.plan;
+  },
+
+  async adminDeletePlan(planId: string): Promise<void> {
+    await request<void>(`/api/admin/plans/${planId}`, { method: 'DELETE' });
+  },
+
+  async adminGetDashboardStats(): Promise<AdminDashboardStats> {
+    return request<AdminDashboardStats>('/api/admin/dashboard-stats');
+  },
+
+  async adminGetPaymentMethods(): Promise<PaymentMethodDto[]> {
+    const res = await request<{ paymentMethods: PaymentMethodDto[] }>('/api/admin/payment-methods');
+    return res.paymentMethods;
+  },
+
+  async adminCreatePaymentMethod(input: CreatePaymentMethodInput): Promise<PaymentMethodDto> {
+    const res = await request<{ paymentMethod: PaymentMethodDto }>('/api/admin/payment-methods', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.paymentMethod;
+  },
+
+  async adminUpdatePaymentMethod(
+    methodId: string,
+    input: UpdatePaymentMethodInput,
+  ): Promise<PaymentMethodDto> {
+    const res = await request<{ paymentMethod: PaymentMethodDto }>(
+      `/api/admin/payment-methods/${methodId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.paymentMethod;
+  },
+
+  async adminDeletePaymentMethod(methodId: string): Promise<void> {
+    await request<void>(`/api/admin/payment-methods/${methodId}`, { method: 'DELETE' });
+  },
+
+  async adminGetSubscriptions(
+    status?: UserSubscriptionStatus,
+  ): Promise<{ pendingCount: number; subscriptions: UserSubscriptionDto[] }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ pendingCount: number; subscriptions: UserSubscriptionDto[] }>(
+      `/api/admin/subscriptions${qs}`,
+    );
+  },
+
+  async adminApproveSubscription(subscriptionId: string): Promise<{
+    subscription: UserSubscriptionDto;
+    alreadyActive?: boolean;
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      alreadyActive?: boolean;
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+    }>(`/api/admin/subscriptions/${subscriptionId}/approve`, { method: 'POST' });
+  },
+
+  async adminRejectSubscription(
+    subscriptionId: string,
+    reason: string,
+  ): Promise<{
+    subscription: UserSubscriptionDto;
+    emailDelivery: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      emailDelivery: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+    }>(`/api/admin/subscriptions/${subscriptionId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  async adminCancelSubscription(subscriptionId: string): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>(
+      `/api/admin/subscriptions/${subscriptionId}/cancel`,
+      { method: 'POST' },
+    );
+    return res.subscription;
+  },
+
+  async adminAssignSubscription(input: AdminAssignSubscriptionInput): Promise<{
+    subscription: UserSubscriptionDto;
+    emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      emailDelivery?: { deliveredVia: 'smtp' | 'console' | 'disabled' | 'skipped' };
+    }>('/api/admin/subscriptions/assign', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  // --- Suscripciones del Streamer (/api/subscriptions) ---
+  async getSubscriptionPlans(): Promise<StreamerPlanOffer[]> {
+    const res = await request<{ plans: StreamerPlanOffer[] }>('/api/subscriptions/plans');
+    return res.plans;
+  },
+
+  async getPaymentMethods(): Promise<PaymentMethodDto[]> {
+    const res = await request<{ paymentMethods: PaymentMethodDto[] }>(
+      '/api/subscriptions/payment-methods',
+    );
+    return res.paymentMethods;
+  },
+
+  async getMySubscriptions(): Promise<MySubscriptionSummary> {
+    return request<MySubscriptionSummary>('/api/subscriptions/me');
+  },
+
+  async startFreeTrial(planId: string): Promise<UserSubscriptionDto> {
+    const res = await request<{ subscription: UserSubscriptionDto }>('/api/subscriptions/trial', {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    });
+    return res.subscription;
+  },
+
+  async requestSubscription(
+    input: CreateSubscriptionRequestInput,
+  ): Promise<SubscriptionCheckoutResponse> {
+    return request<SubscriptionCheckoutResponse>('/api/subscriptions/request', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async capturePayPalOrder(
+    input: CapturePayPalOrderInput,
+  ): Promise<{ subscription: UserSubscriptionDto; alreadyActive: boolean }> {
+    return request<{ subscription: UserSubscriptionDto; alreadyActive: boolean }>(
+      '/api/subscriptions/paypal/capture',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+
+  async verifyBinanceOrder(subscriptionId: string): Promise<{
+    subscription: UserSubscriptionDto;
+    alreadyActive: boolean;
+    paid: boolean;
+    gatewayStatus: string;
+  }> {
+    return request<{
+      subscription: UserSubscriptionDto;
+      alreadyActive: boolean;
+      paid: boolean;
+      gatewayStatus: string;
+    }>('/api/subscriptions/binance/verify', {
+      method: 'POST',
+      body: JSON.stringify({ subscriptionId }),
+    });
+  },
+
+  async cancelPendingGatewayCheckout(subscriptionId: string): Promise<{ cancelled: boolean }> {
+    return request<{ cancelled: boolean }>(
+      `/api/subscriptions/${subscriptionId}/cancel-pending`,
+      { method: 'POST' },
+    );
+  },
+
   // --- Juegos, Configuración y Reglas del Streamer ---
   async getGames(): Promise<StreamerGameSummary[]> {
     const res = await request<{ games: StreamerGameSummary[] }>('/api/games');
@@ -408,19 +855,25 @@ export const api = {
   async getGifts(params?: {
     countryCode?: string;
     q?: string;
-  }): Promise<{ countryCode: string; gifts: GiftCatalogItem[] }> {
+  }): Promise<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }> {
     const search = new URLSearchParams();
     if (params?.countryCode) search.set('countryCode', params.countryCode);
     if (params?.q?.trim()) search.set('q', params.q.trim());
     const qs = search.toString() ? `?${search.toString()}` : '';
-    return request<{ countryCode: string; gifts: GiftCatalogItem[] }>(`/api/gifts${qs}`);
+    return request<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }>(
+      `/api/gifts${qs}`,
+    );
   },
 
   async syncTikTokGifts(input?: Partial<SyncGiftsInput>): Promise<SyncGiftsFullResponse> {
-    return request<SyncGiftsFullResponse>('/api/tiktok/sync-gifts', {
+    return request<SyncGiftsFullResponse>('/api/gifts/sync', {
       method: 'POST',
       body: JSON.stringify({ force: true, ...(input ?? {}) }),
     });
+  },
+
+  async getRobloxGiftUploadStatus(): Promise<RobloxAssetUploadStatus> {
+    return request<RobloxAssetUploadStatus>('/api/gifts/roblox-upload-status');
   },
 
   async createGift(input: CreateGiftCatalogItemInput): Promise<GiftCatalogItem> {
@@ -433,6 +886,38 @@ export const api = {
 
   async deleteGift(id: string): Promise<void> {
     await request<void>(`/api/gifts/${id}`, { method: 'DELETE' });
+  },
+
+  // --- Admin: Catálogo Global de Regalos (robloxAssetId) ---
+  async adminListGifts(params?: {
+    countryCode?: string;
+    q?: string;
+  }): Promise<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }> {
+    const search = new URLSearchParams();
+    if (params?.countryCode) search.set('countryCode', params.countryCode);
+    if (params?.q?.trim()) search.set('q', params.q.trim());
+    const qs = search.toString() ? `?${search.toString()}` : '';
+    return request<{ countryCode: string; total?: number; gifts: GiftCatalogItem[] }>(
+      `/api/admin/gifts${qs}`,
+    );
+  },
+
+  async adminSyncGifts(input?: Partial<SyncGiftsInput>): Promise<SyncGiftsFullResponse> {
+    return request<SyncGiftsFullResponse>('/api/admin/gifts/sync', {
+      method: 'POST',
+      body: JSON.stringify({ force: true, ...(input ?? {}) }),
+    });
+  },
+
+  async adminUpdateGift(
+    id: string,
+    input: AdminUpdateGiftCatalogItemInput & { applyAllRegions?: boolean },
+  ): Promise<GiftCatalogItem> {
+    const res = await request<{ gift: GiftCatalogItem }>(`/api/admin/gifts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.gift;
   },
 
   // --- Logs ---
@@ -500,5 +985,139 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  // --- Feedback por Juego (Streamer / Usuario) ---
+  async createGameFeedback(input: CreateGameFeedbackInput): Promise<GameFeedbackDto> {
+    const res = await request<{ feedback: GameFeedbackDto }>('/api/feedback', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.feedback;
+  },
+
+  async getMyGameFeedback(gameId?: string): Promise<GameFeedbackDto[]> {
+    const qs = gameId ? `?gameId=${encodeURIComponent(gameId)}` : '';
+    const res = await request<{ feedbacks: GameFeedbackDto[] }>(`/api/feedback/me${qs}`);
+    return res.feedbacks;
+  },
+
+  // --- Feedback por Juego (Panel Administrativo) ---
+  async adminGetOpenFeedbackCount(): Promise<number> {
+    const res = await request<{ openCount: number }>('/api/admin/feedback/open-count');
+    return res.openCount;
+  },
+
+  async adminGetFeedback(filters?: {
+    gameId?: string;
+    type?: GameFeedbackType | '';
+    status?: GameFeedbackStatus | '';
+    q?: string;
+  }): Promise<{
+    feedbacks: GameFeedbackDto[];
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    const params = new URLSearchParams();
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    if (filters?.type) params.set('type', filters.type);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.q?.trim()) params.set('q', filters.q.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return request<{
+      feedbacks: GameFeedbackDto[];
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback${qs}`);
+  },
+
+  async adminUpdateFeedback(
+    feedbackId: string,
+    input: UpdateAdminGameFeedbackInput,
+  ): Promise<{
+    feedback: GameFeedbackDto;
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    return request<{
+      feedback: GameFeedbackDto;
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback/${feedbackId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async adminDeleteFeedback(feedbackId: string): Promise<{
+    deleted: boolean;
+    openCount: number;
+    countsByStatus: AdminFeedbackCounts;
+  }> {
+    return request<{
+      deleted: boolean;
+      openCount: number;
+      countsByStatus: AdminFeedbackCounts;
+    }>(`/api/admin/feedback/${feedbackId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // --- Novedades / Changelog (Todos los Usuarios) ---
+  async getAnnouncements(filters?: {
+    category?: AnnouncementCategory | '';
+    gameId?: string;
+  }): Promise<PublicAnnouncementsResponse> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return request<PublicAnnouncementsResponse>(`/api/announcements${qs}`);
+  },
+
+  // --- Novedades / Changelog (Panel Administrativo) ---
+  async adminGetAnnouncements(filters?: {
+    category?: AnnouncementCategory | '';
+    gameId?: string;
+    isPublished?: 'true' | 'false' | '';
+  }): Promise<PlatformAnnouncementDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.gameId) params.set('gameId', filters.gameId);
+    if (filters?.isPublished) params.set('isPublished', filters.isPublished);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await request<{ announcements: PlatformAnnouncementDto[] }>(
+      `/api/admin/announcements${qs}`,
+    );
+    return res.announcements;
+  },
+
+  async adminCreateAnnouncement(input: CreateAnnouncementInput): Promise<PlatformAnnouncementDto> {
+    const res = await request<{ announcement: PlatformAnnouncementDto }>(
+      '/api/admin/announcements',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.announcement;
+  },
+
+  async adminUpdateAnnouncement(
+    announcementId: string,
+    input: UpdateAnnouncementInput,
+  ): Promise<PlatformAnnouncementDto> {
+    const res = await request<{ announcement: PlatformAnnouncementDto }>(
+      `/api/admin/announcements/${announcementId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.announcement;
+  },
+
+  async adminDeleteAnnouncement(announcementId: string): Promise<void> {
+    await request<void>(`/api/admin/announcements/${announcementId}`, { method: 'DELETE' });
   },
 };

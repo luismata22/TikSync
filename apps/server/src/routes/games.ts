@@ -3,10 +3,13 @@ import {
   CreateEventMappingSchema,
   UpdateEventMappingSchema,
   UpdateStreamerGameConfigSchema,
+  calculateDiscountedPrice,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
 import { eventQueueService } from '../services/eventQueue.js';
+import { subscriptionService } from '../services/subscriptionService.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const gamesRouter = Router();
@@ -32,6 +35,8 @@ gamesRouter.get(
         slug: true,
         description: true,
         thumbnailUrl: true,
+        imageUrl: true,
+        isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         isActive: true,
@@ -43,22 +48,45 @@ gamesRouter.get(
             actions: true,
           },
         },
+        subscriptionPlans: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            discountPercent: true,
+          },
+          orderBy: { price: 'asc' },
+        },
       },
     });
 
-    const userMappingCounts = await prisma.eventMapping.groupBy({
-      by: ['gameId'],
-      where: { userId: user.id },
-      _count: { _all: true },
-    });
+    const [userMappingCounts, unlockedGameIds] = await Promise.all([
+      prisma.eventMapping.groupBy({
+        by: ['gameId'],
+        where: { userId: user.id },
+        _count: { _all: true },
+      }),
+      user.role === 'ADMIN'
+        ? Promise.resolve(new Set<string>(games.map((g) => g.id)))
+        : subscriptionService.getUserUnlockedGameIds(user.id),
+    ]);
     const mappingCountByGame = new Map<string, number>(
       userMappingCounts.map((row) => [row.gameId, row._count._all]),
     );
 
     res.json({
-      games: games.map((game) => ({
+      games: games.map(({ subscriptionPlans, ...game }) => ({
         ...game,
         queueSize: eventQueueService.getSizeForUser(user.id, game.id),
+        hasAccess: user.role === 'ADMIN' || unlockedGameIds.has(game.id),
+        includedInPlans: subscriptionPlans.map((plan) => ({
+          id: plan.id,
+          name: plan.name,
+          price: plan.price,
+          discountPercent: plan.discountPercent,
+          finalPrice: calculateDiscountedPrice(plan.price, plan.discountPercent),
+        })),
         _count: {
           actions: game._count.actions,
           mappings: mappingCountByGame.get(game.id) ?? 0,
@@ -75,6 +103,7 @@ gamesRouter.get(
  */
 gamesRouter.get(
   '/:gameId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -87,6 +116,8 @@ gamesRouter.get(
         slug: true,
         description: true,
         thumbnailUrl: true,
+        imageUrl: true,
+        isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         isActive: true,
@@ -145,6 +176,7 @@ gamesRouter.get(
  */
 gamesRouter.patch(
   '/:gameId/config',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -187,6 +219,7 @@ gamesRouter.patch(
 
 gamesRouter.get(
   '/:gameId/mappings',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -211,6 +244,7 @@ gamesRouter.get(
 
 gamesRouter.post(
   '/:gameId/mappings',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -235,19 +269,49 @@ gamesRouter.post(
       );
     }
 
+    let autoRobloxAssetId: string | null = null;
+    let resolvedGiftName = input.tiktokGiftName ?? null;
+    let resolvedGiftCoins = input.giftCoinValue ?? null;
+    let resolvedGiftImage = input.giftImageUrl ?? null;
+
+    if (input.eventType === 'GIFT' && input.tiktokGiftId) {
+      const catalogMatch = await prisma.giftCatalog.findFirst({
+        where: { giftId: input.tiktokGiftId },
+        orderBy: [{ robloxAssetId: 'desc' }, { updatedAt: 'desc' }],
+        select: {
+          name: true,
+          diamondCount: true,
+          imageUrl: true,
+          robloxAssetId: true,
+        },
+      });
+      if (catalogMatch) {
+        resolvedGiftName = catalogMatch.name;
+        resolvedGiftCoins = catalogMatch.diamondCount;
+        resolvedGiftImage = catalogMatch.imageUrl ?? resolvedGiftImage;
+        autoRobloxAssetId = catalogMatch.robloxAssetId ?? null;
+      }
+    }
+
+    const normalizedOverride =
+      input.paramsOverrideJson && input.paramsOverrideJson.trim() !== '{}'
+        ? input.paramsOverrideJson.trim()
+        : null;
+
     const mapping = await prisma.eventMapping.create({
       data: {
         userId: user.id,
         gameId,
         gameActionId: input.gameActionId,
         eventType: input.eventType,
-        tiktokGiftId: input.tiktokGiftId ?? null,
-        tiktokGiftName: input.tiktokGiftName ?? null,
-        giftCoinValue: input.giftCoinValue ?? null,
-        giftImageUrl: input.giftImageUrl ?? null,
-        threshold: input.threshold ?? null,
-        chatKeyword: input.chatKeyword ?? null,
-        paramsOverrideJson: input.paramsOverrideJson ?? null,
+        tiktokGiftId: input.eventType === 'GIFT' ? (input.tiktokGiftId ?? null) : null,
+        tiktokGiftName: input.eventType === 'GIFT' ? resolvedGiftName : null,
+        giftCoinValue: input.eventType === 'GIFT' ? resolvedGiftCoins : null,
+        giftImageUrl: input.eventType === 'GIFT' ? resolvedGiftImage : null,
+        robloxAssetId: input.eventType === 'GIFT' ? autoRobloxAssetId : null,
+        threshold: input.eventType === 'LIKE_THRESHOLD' ? (input.threshold ?? null) : null,
+        chatKeyword: input.eventType === 'CHAT_COMMAND' ? (input.chatKeyword ?? null) : null,
+        paramsOverrideJson: normalizedOverride,
         cooldownMs: input.cooldownMs,
         priority: input.priority,
         isEnabled: input.isEnabled,
@@ -262,6 +326,7 @@ gamesRouter.post(
 
 gamesRouter.patch(
   '/:gameId/mappings/:mappingId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
@@ -288,20 +353,65 @@ gamesRouter.patch(
       }
     }
 
+    const nextEventType = input.eventType ?? existing.eventType;
+    const nextGiftId =
+      input.tiktokGiftId !== undefined ? input.tiktokGiftId : existing.tiktokGiftId;
+    let resolvedRobloxAssetId: string | null | undefined = undefined;
+    let resolvedGiftName: string | null | undefined = input.tiktokGiftName;
+    let resolvedGiftCoins: number | null | undefined = input.giftCoinValue;
+    let resolvedGiftImage: string | null | undefined = input.giftImageUrl;
+
+    if (
+      input.eventType !== undefined ||
+      input.tiktokGiftId !== undefined ||
+      input.tiktokGiftName !== undefined
+    ) {
+      if (nextEventType === 'GIFT') {
+        const catalogMatch = nextGiftId
+          ? await prisma.giftCatalog.findFirst({
+              where: { giftId: nextGiftId },
+              orderBy: [{ robloxAssetId: 'desc' }, { updatedAt: 'desc' }],
+              select: {
+                name: true,
+                diamondCount: true,
+                imageUrl: true,
+                robloxAssetId: true,
+              },
+            })
+          : null;
+        if (catalogMatch) {
+          resolvedGiftName = catalogMatch.name;
+          resolvedGiftCoins = catalogMatch.diamondCount;
+          resolvedGiftImage = catalogMatch.imageUrl ?? resolvedGiftImage ?? null;
+          resolvedRobloxAssetId = catalogMatch.robloxAssetId ?? null;
+        } else {
+          resolvedRobloxAssetId = null;
+        }
+      } else {
+        resolvedRobloxAssetId = null;
+      }
+    }
+
+    const normalizedOverride =
+      input.paramsOverrideJson === undefined
+        ? undefined
+        : input.paramsOverrideJson && input.paramsOverrideJson.trim() !== '{}'
+          ? input.paramsOverrideJson.trim()
+          : null;
+
     const mapping = await prisma.eventMapping.update({
       where: { id: mappingId },
       data: {
         ...(input.gameActionId !== undefined ? { gameActionId: input.gameActionId } : {}),
         ...(input.eventType !== undefined ? { eventType: input.eventType } : {}),
         ...(input.tiktokGiftId !== undefined ? { tiktokGiftId: input.tiktokGiftId } : {}),
-        ...(input.tiktokGiftName !== undefined ? { tiktokGiftName: input.tiktokGiftName } : {}),
-        ...(input.giftCoinValue !== undefined ? { giftCoinValue: input.giftCoinValue } : {}),
-        ...(input.giftImageUrl !== undefined ? { giftImageUrl: input.giftImageUrl } : {}),
+        ...(resolvedGiftName !== undefined ? { tiktokGiftName: resolvedGiftName } : {}),
+        ...(resolvedGiftCoins !== undefined ? { giftCoinValue: resolvedGiftCoins } : {}),
+        ...(resolvedGiftImage !== undefined ? { giftImageUrl: resolvedGiftImage } : {}),
+        ...(resolvedRobloxAssetId !== undefined ? { robloxAssetId: resolvedRobloxAssetId } : {}),
         ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
         ...(input.chatKeyword !== undefined ? { chatKeyword: input.chatKeyword } : {}),
-        ...(input.paramsOverrideJson !== undefined
-          ? { paramsOverrideJson: input.paramsOverrideJson }
-          : {}),
+        ...(normalizedOverride !== undefined ? { paramsOverrideJson: normalizedOverride } : {}),
         ...(input.cooldownMs !== undefined ? { cooldownMs: input.cooldownMs } : {}),
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         ...(input.isEnabled !== undefined ? { isEnabled: input.isEnabled } : {}),
@@ -316,6 +426,7 @@ gamesRouter.patch(
 
 gamesRouter.delete(
   '/:gameId/mappings/:mappingId',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');

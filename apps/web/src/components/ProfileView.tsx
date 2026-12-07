@@ -1,47 +1,99 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SUPPORTED_COUNTRIES, type RobloxUserLookup } from '@tiksync/shared';
 import {
+  AlertTriangle,
   AtSign,
   CheckCircle2,
   Gamepad2,
   Globe2,
   Loader2,
+  Lock,
+  RefreshCw,
   Save,
   SearchCheck,
+  Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
+import { TutorialButton } from './TutorialButton';
 
 /**
  * Vista "Mi Perfil de Conexión" del Streamer:
- * Permite guardar @usuario_tiktok, robloxUsername (con verificación pública de Roblox y avatar)
- * y el código de país para el catálogo regional de regalos.
+ * Permite guardar alias único, @usuario_tiktok (con sincronización directa de regalos al lado),
+ * robloxUsername (con verificación pública de Roblox y avatar) y el código de país.
  */
 export function ProfileView() {
+  const navigate = useNavigate();
   const user = useTikSyncStore((s) => s.user);
   const setUser = useTikSyncStore((s) => s.setUser);
+  const logout = useTikSyncStore((s) => s.logout);
   const refreshGifts = useTikSyncStore((s) => s.refreshGifts);
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
+  const [username, setUsername] = useState(user?.username ?? '');
   const [name, setName] = useState(user?.name ?? '');
   const [tiktokUsername, setTiktokUsername] = useState(user?.tiktokUsername ?? '');
   const [robloxUsername, setRobloxUsername] = useState(user?.robloxUsername ?? '');
   const [countryCode, setCountryCode] = useState(user?.countryCode ?? 'VE');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isSyncingGifts, setIsSyncingGifts] = useState(false);
+  const [syncResultMessage, setSyncResultMessage] = useState<string | null>(null);
   const [isVerifyingRoblox, setIsVerifyingRoblox] = useState(false);
   const [verifiedRoblox, setVerifiedRoblox] = useState<RobloxUserLookup | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
+  // Estado del modal de eliminación permanente de cuenta
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  const isOAuthAccount = Boolean(user?.oauthProvider);
+  const oauthProviderLabel =
+    user?.oauthProvider === 'google'
+      ? 'Google'
+      : user?.oauthProvider === 'discord'
+        ? 'Discord'
+        : 'OAuth';
+
   useEffect(() => {
     if (user) {
+      setUsername(user.username);
       setName(user.name);
       setTiktokUsername(user.tiktokUsername ?? '');
       setRobloxUsername(user.robloxUsername ?? '');
       setCountryCode(user.countryCode ?? 'VE');
     }
   }, [user]);
+
+  const handleSyncTikTokGifts = async (): Promise<void> => {
+    setIsSyncingGifts(true);
+    setSyncResultMessage(null);
+    try {
+      const cleanTikTok = tiktokUsername.trim().replace(/^@+/, '');
+      const res = await api.syncTikTokGifts({
+        username: cleanTikTok || undefined,
+        countryCode,
+        force: true,
+      });
+      await refreshGifts(res.countryCode);
+      setSyncResultMessage(res.message);
+      pushToast('success', res.message);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo sincronizar el catálogo regional de regalos.';
+      pushToast('error', msg);
+    } finally {
+      setIsSyncingGifts(false);
+    }
+  };
 
   const handleVerifyRoblox = async (): Promise<void> => {
     const clean = robloxUsername.trim();
@@ -73,6 +125,7 @@ export function ProfileView() {
     setIsSaving(true);
     try {
       const updated = await api.updateProfile({
+        username: username.trim(),
         name: name.trim(),
         tiktokUsername: tiktokUsername.trim().replace(/^@+/, '') || null,
         robloxUsername: robloxUsername.trim() || null,
@@ -89,14 +142,61 @@ export function ProfileView() {
     }
   };
 
+  const handleOpenDeleteModal = (): void => {
+    setDeletePassword('');
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setShowDeleteModal(true);
+  };
+
+  const handleCloseDeleteModal = (): void => {
+    if (isDeletingAccount) return;
+    setShowDeleteModal(false);
+    setDeletePassword('');
+    setDeleteConfirmText('');
+    setDeleteError(null);
+  };
+
+  const handleConfirmDeleteAccount = async (): Promise<void> => {
+    setDeleteError(null);
+    setIsDeletingAccount(true);
+    try {
+      const res = await api.deleteMyAccount(
+        isOAuthAccount
+          ? { confirmationText: deleteConfirmText.trim() }
+          : { password: deletePassword },
+      );
+      setShowDeleteModal(false);
+      logout(true);
+      pushToast('success', res.message || 'Tu cuenta ha sido eliminada permanentemente.');
+      navigate('/login', { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo eliminar tu cuenta. Inténtalo nuevamente.';
+      setDeleteError(msg);
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
+
+  const isDeleteConfirmDisabled = isOAuthAccount
+    ? deleteConfirmText.trim() !== 'ELIMINAR'
+    : deletePassword.length === 0;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">Mi Perfil de Conexión</h2>
-        <p className="mt-1 text-sm text-zinc-400">
-          Vincula tu cuenta de TikTok Live con tu usuario exacto de Roblox para que el servidor del
-          juego dirija los regalos y acciones únicamente a tu personaje.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Mi Perfil de Conexión</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Vincula tu cuenta de TikTok Live con tu usuario exacto de Roblox para que el servidor
+            del juego dirija los regalos y acciones únicamente a tu personaje.
+          </p>
+        </div>
+
+        <TutorialButton section="profile" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -104,36 +204,75 @@ export function ProfileView() {
           onSubmit={(e) => void handleSave(e)}
           className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 lg:col-span-2"
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
-            <div className="relative">
-              <UserIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                required
-                minLength={2}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-              />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300">Alias único (`@username`)</label>
+              <div className="relative">
+                <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 font-mono text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
+              <div className="relative">
+                <UserIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">Usuario de TikTok Live</label>
-            <div className="relative">
-              <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                value={tiktokUsername}
-                onChange={(e) => setTiktokUsername(e.target.value)}
-                placeholder="ej: tu_canal_tiktok (sin @)"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
-              />
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={tiktokUsername}
+                  onChange={(e) => {
+                    setTiktokUsername(e.target.value);
+                    setSyncResultMessage(null);
+                  }}
+                  placeholder="ej: tu_canal_tiktok (sin @)"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingGifts}
+                onClick={() => void handleSyncTikTokGifts()}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-4 py-2.5 text-xs font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:opacity-50"
+              >
+                {isSyncingGifts ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Sincronizar regalos de mi cuenta TikTok
+              </button>
             </div>
+            {syncResultMessage && (
+              <p className="text-xs font-medium text-emerald-400">{syncResultMessage}</p>
+            )}
             <p className="text-xs text-zinc-500">
-              Se usará automáticamente para conectar tu live y sincronizar los regalos disponibles en
-              tu región.
+              Se usará automáticamente para conectar tu live y sincronizar el catálogo regional de
+              regalos de tu país ({countryCode}).
             </p>
           </div>
 
@@ -268,6 +407,107 @@ export function ProfileView() {
           </div>
         </div>
       </div>
+
+      {/* Zona de Peligro: Eliminación permanente de la cuenta */}
+      <div className="rounded-2xl border border-rose-500/25 bg-rose-950/15 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 text-rose-400">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-rose-200">Zona de Peligro</h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-400">
+                Eliminar tu cuenta borrará de forma permanente tus datos de perfil, todas tus
+                reglas de regalos, personalizaciones de juegos y cualquier suscripción o prueba
+                gratuita vigente. Esta acción no se puede deshacer.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenDeleteModal}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white"
+          >
+            <Trash2 className="h-4 w-4" />
+            Eliminar mi cuenta
+          </button>
+        </div>
+      </div>
+
+      {/* Modal de Confirmación propio para eliminar cuenta */}
+      <ConfirmModal
+        open={showDeleteModal}
+        variant="danger"
+        title="Eliminar mi cuenta permanentemente"
+        description="Esta acción es irreversible. Perderás acceso inmediato a tu panel de TikSync y no podrás recuperar tus datos."
+        confirmLabel="Sí, eliminar mi cuenta"
+        cancelLabel="Cancelar"
+        isLoading={isDeletingAccount}
+        confirmDisabled={isDeleteConfirmDisabled}
+        onConfirm={() => void handleConfirmDeleteAccount()}
+        onCancel={handleCloseDeleteModal}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5 rounded-xl border border-rose-500/30 bg-rose-950/35 p-3.5 text-xs text-rose-200">
+            <p className="font-semibold text-rose-100">Al confirmar se eliminará de inmediato:</p>
+            <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-rose-200/90">
+              <li>Todas tus reglas de regalos, comandos y configuraciones por juego.</li>
+              <li>Cualquier suscripción activa, días promocionales o período de prueba vigente.</li>
+              <li>Tus reportes de feedback y sesiones activas de TikTok Live.</li>
+            </ul>
+          </div>
+
+          {isOAuthAccount ? (
+            <div className="space-y-1.5">
+              <label htmlFor="delete-account-confirm-text" className="text-xs font-medium text-zinc-300">
+                Tu cuenta está vinculada con <strong className="text-cyan-300">{oauthProviderLabel}</strong>.
+                Escribe <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-rose-300">ELIMINAR</code> para confirmar:
+              </label>
+              <input
+                id="delete-account-confirm-text"
+                type="text"
+                autoComplete="off"
+                value={deleteConfirmText}
+                onChange={(e) => {
+                  setDeleteConfirmText(e.target.value);
+                  setDeleteError(null);
+                }}
+                placeholder="ELIMINAR"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm tracking-wider text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <label htmlFor="delete-account-password" className="text-xs font-medium text-zinc-300">
+                Ingresa tu contraseña actual para confirmar tu identidad:
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  id="delete-account-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => {
+                    setDeletePassword(e.target.value);
+                    setDeleteError(null);
+                  }}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {deleteError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-200">
+              {deleteError}
+            </div>
+          )}
+        </div>
+      </ConfirmModal>
     </div>
   );
 }

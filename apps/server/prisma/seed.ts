@@ -3,11 +3,45 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_ALLOWED_MENUS,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_TIKTOK_GIFTS,
+  calculateDiscountedPrice,
+  sanitizeAllowedMenus,
   type CreateGameActionInput,
   type EventType,
+  type MenuKey,
   type StreakMode,
 } from '@tiksync/shared';
+import { DEFAULT_EMAIL_TEMPLATES } from '../src/services/email/defaultTemplates.js';
+
+const DEFAULT_TERMS_AND_CONDITIONS = `# Términos y Condiciones de Uso de TikSync
+
+**Última actualización:** Diciembre 2026
+
+Bienvenido a **TikSync**, la plataforma SaaS interactiva que conecta eventos en tiempo real de **TikTok Live** con experiencias y juegos de **Roblox** y otros motores compatibles. Al crear una cuenta o utilizar nuestros servicios, aceptas íntegramente las siguientes condiciones:
+
+## 1. Uso de la Plataforma y Cuentas de Usuario
+- Cada usuario debe registrarse con un **alias único** y un correo electrónico válido y verificado.
+- Eres responsable de mantener la confidencialidad de tus credenciales de acceso y de la correcta vinculación de tu cuenta de TikTok Live y tu usuario de Roblox.
+- TikSync puede suspender o inhabilitar cuentas que incumplan estas normas, realicen abusos sobre la API o intenten interferir con la sesión de otros streamers.
+
+## 2. Integraciones de Terceros (TikTok Live y Roblox)
+- TikSync opera como un puente técnico de eventos en tiempo real y **no está afiliado, patrocinado ni respaldado oficialmente por TikTok ni por Roblox Corporation**.
+- El uso de regalos virtuales, likes, comentarios y acciones dentro del juego debe cumplir en todo momento con las Normas de la Comunidad de TikTok y los Términos de Uso de Roblox.
+
+## 3. Privacidad y Datos de Conexión
+- Almacenamos únicamente la información necesaria para operar tu cuenta (alias, correo, configuración de reglas, país del catálogo de regalos y nombres de usuario vinculados).
+- No vendemos ni compartimos tus datos personales con terceros ajenos a la operación técnica del servicio.
+
+## 4. Disponibilidad del Servicio y Planes
+- Trabajamos continuamente para mantener baja latencia y alta disponibilidad; sin embargo, cambios externos en las plataformas conectadas pueden generar interrupciones temporales.
+- El acceso a módulos específicos del panel puede variar según tu plan de suscripción o los permisos asignados por el administrador de la plataforma.
+
+## 5. Modificaciones
+- El administrador de TikSync podrá actualizar estos Términos y Condiciones en cualquier momento. La versión vigente estará siempre disponible para consulta pública desde la plataforma.
+
+Si tienes dudas o requieres soporte, contáctanos a través de nuestros canales oficiales.`;
 
 const prisma = new PrismaClient();
 
@@ -37,99 +71,161 @@ interface SeedMappingDefinition {
 }
 
 /**
- * 12 acciones temáticas oficiales de "Obby Caótico TikTok" (Fase B):
- * - 6 Sabotajes (dificultan el recorrido del streamer objetivo)
- * - 6 Ayudas (impulsan, curan o protegen al streamer objetivo)
+ * 16 acciones temáticas oficiales de "Obby Caótico TikTok" (8 Sabotajes + 8 Ayudas):
+ * Aprovechan los 21 modelos y efectos 3D reales (.rbxm) en `ReplicatedStorage.CustomModels`.
  */
 const OBBY_GAME_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
-  // --- 6 SABOTAJES ---
+  // --- 8 SABOTAJES (VILLANOS) ---
   {
-    actionKey: 'SPAWN_TNT',
-    displayName: 'Sellos Explosivos (TNT)',
-    description: 'Genera sellos/dinamita explosiva alrededor del jugador objetivo con cuenta regresiva y knockback.',
+    actionKey: 'SUKUNA_SLASH',
+    displayName: '⚔️ Corte Desmantelar — Sukuna',
+    description:
+      'Invoca a Sukuna con su aura maldita lanzando un corte oscuro que empuja al jugador hacia atrás.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ amount: 3, power: 65, fuseSeconds: 2.0 }),
+    defaultParamsJson: JSON.stringify({ force: 95, rollbackStages: 0 }),
   },
   {
-    actionKey: 'METEOR_SHOWER',
-    displayName: 'Meteoros de Madara',
-    description: 'Desata una lluvia de meteoritos incandescentes estilo Madara con temblor de cámara.',
+    actionKey: 'FRIEZA_DEATH_BEAM',
+    displayName: '⚡ Rayo Mortal — Golden Frieza',
+    description:
+      'Golden Frieza apunta y dispara un rayo mortal de energía dorada que aplica un knockback fuerte.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ force: 110, rollbackStages: 0 }),
+  },
+  {
+    actionKey: 'MAJIN_EXPLOSION',
+    displayName: '💥 Onda Explosiva — Majin Buu',
+    description:
+      'Majin Buu libera una onda expansiva rosa que lanza al jugador por los aires con temblor de cámara.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ force: 105, liftForce: 72 }),
+  },
+  {
+    actionKey: 'MADARA_METEOR',
+    displayName: '☄️ Tengai Shinsei — Madara',
+    description:
+      'Madara flota en el cielo e invoca una lluvia de meteoritos con impactos sísmicos y temblor de cámara.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ duration: 7, meteorCount: 7 }),
   },
   {
-    actionKey: 'LOW_GRAVITY',
-    displayName: 'Gravedad Alterada',
-    description: 'Altera la gravedad individual del streamer (baja o alta usando mode: low | high).',
+    actionKey: 'DEIDARA_BOMBS',
+    displayName: '💣 Arcilla Explosiva — Deidara',
+    description:
+      'Deidara arroja bombas de arcilla alrededor del jugador con mecha encendida y detonación en cadena.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ mode: 'low', gravityScale: 0.35, duration: 10 }),
+    defaultParamsJson: JSON.stringify({ amount: 3, power: 68, fuseSeconds: 2.0 }),
   },
   {
-    actionKey: 'GIANT_OR_TINY',
-    displayName: 'Gigante o Miniatura',
-    description: 'Cambia temporalmente la escala del personaje objetivo (gigante torpe o miniatura).',
-    category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ mode: 'random', duration: 12 }),
-  },
-  {
-    actionKey: 'SLIPPERY_FLOOR',
-    displayName: 'Jutsu de Hielo',
-    description: 'Vuelve resbalosas las plataformas bajo el jugador objetivo durante varios segundos.',
+    actionKey: 'DOUMA_ICE_FLOOR',
+    displayName: '❄️ Hielo Cristalino — Douma',
+    description:
+      'Douma congela las plataformas cercanas volviéndolas resbaladizas por varios segundos.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ duration: 10 }),
   },
   {
-    actionKey: 'PUSH_BACK',
-    displayName: 'Kamehameha / Rasengan',
-    description: 'Invoca a Goku o Naruto para empujar hacia atrás al jugador (o devolverlo 1 checkpoint si es un regalo grande).',
+    actionKey: 'AKAZA_GRAVITY',
+    displayName: '🌀 Aguja de Brújula — Akaza',
+    description:
+      'Akaza golpea el suelo alterando la gravedad del jugador (gravedad lunar o pesada usando mode: low | high).',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ character: 'random', force: 95, rollbackStages: 0 }),
+    defaultParamsJson: JSON.stringify({ mode: 'low', gravityScale: 0.35, duration: 10 }),
+  },
+  {
+    actionKey: 'DEMON_CURSE_SIZE',
+    displayName: '👹 Maldición Demoníaca — Muzan / Kokushibo',
+    description:
+      'Alterna entre Muzan y Kokushibo para encoger o volver gigante torpe al jugador temporalmente.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ mode: 'random', character: 'random', duration: 12 }),
   },
 
-  // --- 6 AYUDAS ---
+  // --- 8 AYUDAS (HÉROES) ---
   {
-    actionKey: 'SPAWN_BRIDGE',
-    displayName: 'Puente Susanoo',
-    description: 'Crea un puente brillante de energía frente al jugador objetivo para cruzar obstáculos.',
+    actionKey: 'GOKU_KAMEHAMEHA_BRIDGE',
+    displayName: '🌊 Puente Kamehameha — Goku',
+    description:
+      'Goku dispara su Kamehameha frente al jugador creando un puente sólido de energía azul.',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ length: 36, duration: 14 }),
+    defaultParamsJson: JSON.stringify({ length: 40, duration: 14 }),
   },
   {
-    actionKey: 'SUPER_SPEED',
-    displayName: 'Aura Super Saiyajin',
-    description: 'Activa aura dorada aumentando WalkSpeed y JumpPower temporalmente.',
+    actionKey: 'SUPER_SAIYAN_BOOST',
+    displayName: '⚡ Modo Super Saiyajin — Goku',
+    description:
+      'Goku envuelve al jugador con aura Super Saiyajin otorgando súper velocidad y súper salto.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ walkSpeed: 34, jumpPower: 76, duration: 12 }),
   },
   {
-    actionKey: 'GIVE_SHIELD',
-    displayName: 'Escudo de Gojo',
-    description: 'Otorga una cúpula protectora estilo Gojo que bloquea los próximos sabotajes y lava.',
+    actionKey: 'RENGOKU_FLAME_DASH',
+    displayName: '🔥 Respiración de la Llama — Rengoku',
+    description:
+      'Rengoku equipa llamas alrededor del jugador impulsándolo hacia adelante con velocidad y resistencia.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ walkSpeed: 38, dashForce: 85, duration: 10 }),
+  },
+  {
+    actionKey: 'GOJO_INFINITY_SHIELD',
+    displayName: '🛡️ Infinito — Gojo',
+    description:
+      'Gojo activa su aura Infinito alrededor del jugador haciéndolo inmune a los próximos sabotajes.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ duration: 20, charges: 2 }),
   },
   {
-    actionKey: 'SKIP_STAGE',
-    displayName: 'Nube Voladora (+1 Etapa)',
-    description: 'Teletransporta al jugador objetivo al siguiente checkpoint sobre una Nube Voladora.',
-    category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ stages: 1 }),
-  },
-  {
-    actionKey: 'HEAL_AND_CHECKPOINT',
-    displayName: 'Semilla del Ermitaño',
-    description: 'Restaura la vida al 100% y guarda la posición actual del streamer como checkpoint.',
+    actionKey: 'SHINOBU_HEAL_CHECKPOINT',
+    displayName: '🦋 Bendición Mariposa — Shinobu',
+    description:
+      'Shinobu cura al 100% al jugador y asegura su punto de aparición actual como checkpoint.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({}),
   },
   {
-    actionKey: 'SPAWN_PET_HELPER',
-    displayName: 'Esfera Kurama Salvavidas',
-    description: 'Invoca una esfera de chakra que sigue al jugador y lo rescata automáticamente si cae al vacío (1 uso).',
+    actionKey: 'NARUTO_CLONE_RESCUE',
+    displayName: '🦊 Rescate Ninja — Naruto',
+    description:
+      'Naruto acompaña al jugador y lo impulsa hacia arriba si cae al vacío (salvavidas de 1 uso).',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({}),
+    defaultParamsJson: JSON.stringify({ duration: 120 }),
+  },
+  {
+    actionKey: 'GYOMEI_STONE_GUARD',
+    displayName: '🪨 Postura de Roca — Gyomei',
+    description:
+      'Gyomei estabiliza al jugador volviéndolo inmune al retroceso, empujes y al hielo temporalmente.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 14 }),
+  },
+  {
+    actionKey: 'NIMBUS_SKIP_CHECKPOINT',
+    displayName: '☁️ Impulso Celestial — Goku / Naruto',
+    description:
+      'Teletransporta e impulsa al jugador directamente hacia el siguiente checkpoint.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ stages: 1, character: 'random' }),
   },
 ];
+
+/**
+ * Mapa seguro de migración desde las 12 claves anteriores hacia el catálogo ampliado de 16 acciones,
+ * garantizando que jamás se eliminen reglas de regalos existentes (`EventMapping`) de los streamers.
+ */
+const LEGACY_ACTION_MIGRATION_MAP: Readonly<Record<string, string>> = {
+  SPAWN_TNT: 'DEIDARA_BOMBS',
+  METEOR_SHOWER: 'MADARA_METEOR',
+  LOW_GRAVITY: 'AKAZA_GRAVITY',
+  GIANT_OR_TINY: 'DEMON_CURSE_SIZE',
+  SLIPPERY_FLOOR: 'DOUMA_ICE_FLOOR',
+  PUSH_BACK: 'SUKUNA_SLASH',
+  SPAWN_BRIDGE: 'GOKU_KAMEHAMEHA_BRIDGE',
+  SUPER_SPEED: 'SUPER_SAIYAN_BOOST',
+  GIVE_SHIELD: 'GOJO_INFINITY_SHIELD',
+  SKIP_STAGE: 'NIMBUS_SKIP_CHECKPOINT',
+  HEAL_AND_CHECKPOINT: 'SHINOBU_HEAL_CHECKPOINT',
+  SPAWN_PET_HELPER: 'NARUTO_CLONE_RESCUE',
+};
 
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
@@ -137,7 +233,7 @@ function findGift(giftId: number) {
 
 const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
   {
-    actionKey: 'SPAWN_TNT',
+    actionKey: 'DEIDARA_BOMBS',
     eventType: 'GIFT',
     tiktokGiftId: 5655,
     tiktokGiftName: 'Rosa',
@@ -149,7 +245,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'SUPER_SPEED',
+    actionKey: 'SUPER_SAIYAN_BOOST',
     eventType: 'GIFT',
     tiktokGiftId: 6064,
     tiktokGiftName: 'GG',
@@ -160,7 +256,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'HEAL_AND_CHECKPOINT',
+    actionKey: 'SHINOBU_HEAL_CHECKPOINT',
     eventType: 'GIFT',
     tiktokGiftId: 5827,
     tiktokGiftName: 'Helado',
@@ -171,7 +267,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'SLIPPERY_FLOOR',
+    actionKey: 'DOUMA_ICE_FLOOR',
     eventType: 'GIFT',
     tiktokGiftId: 5879,
     tiktokGiftName: 'Dona',
@@ -182,7 +278,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'GIANT_OR_TINY',
+    actionKey: 'DEMON_CURSE_SIZE',
     eventType: 'GIFT',
     tiktokGiftId: 5659,
     tiktokGiftName: 'Gorra',
@@ -193,7 +289,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'GIVE_SHIELD',
+    actionKey: 'GOJO_INFINITY_SHIELD',
     eventType: 'GIFT',
     tiktokGiftId: 5762,
     tiktokGiftName: 'Confeti',
@@ -204,19 +300,19 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'PUSH_BACK',
+    actionKey: 'SUKUNA_SLASH',
     eventType: 'GIFT',
     tiktokGiftId: 6070,
     tiktokGiftName: 'Pistola de Dinero',
     giftCoinValue: 500,
     giftImageUrl: findGift(6070)?.imageUrl,
-    paramsOverrideJson: JSON.stringify({ character: 'goku', force: 110, rollbackStages: 1 }),
+    paramsOverrideJson: JSON.stringify({ force: 110, rollbackStages: 1 }),
     cooldownMs: 4000,
     priority: 75,
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'METEOR_SHOWER',
+    actionKey: 'MADARA_METEOR',
     eventType: 'GIFT',
     tiktokGiftId: 5897,
     tiktokGiftName: 'Sandía',
@@ -227,7 +323,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'SKIP_STAGE',
+    actionKey: 'NIMBUS_SKIP_CHECKPOINT',
     eventType: 'GIFT',
     tiktokGiftId: 5650,
     tiktokGiftName: 'Galaxia',
@@ -238,7 +334,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'SPAWN_BRIDGE',
+    actionKey: 'GOKU_KAMEHAMEHA_BRIDGE',
     eventType: 'LIKE_THRESHOLD',
     threshold: 100,
     cooldownMs: 5000,
@@ -246,7 +342,7 @@ const EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     streakMode: 'ON_REPEAT_END',
   },
   {
-    actionKey: 'SPAWN_PET_HELPER',
+    actionKey: 'NARUTO_CLONE_RESCUE',
     eventType: 'FOLLOW',
     cooldownMs: 5000,
     priority: 25,
@@ -266,6 +362,51 @@ async function main(): Promise<void> {
   console.log('Iniciando seed SaaS de TikSync (Fase A)...');
   await enableSqliteWalIfNeeded();
 
+  // 0. Configuración global de plataforma (Términos y Condiciones + Redes Sociales)
+  // Se usa `update: {}` para jamás sobrescribir ediciones realizadas por el Administrador.
+  await prisma.platformSetting.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      termsAndConditions: DEFAULT_TERMS_AND_CONDITIONS,
+      termsUpdatedAt: new Date(),
+      socialLinksJson: JSON.stringify(DEFAULT_SOCIAL_LINKS),
+    },
+  });
+  console.log('Configuración global de plataforma (Términos y Redes Sociales) asegurada.');
+
+  // 0.1 Precargar las 10 plantillas de correo editables (upsert preservando ediciones del Admin)
+  for (const tpl of DEFAULT_EMAIL_TEMPLATES) {
+    await prisma.emailTemplate.upsert({
+      where: { key: tpl.key },
+      update: {
+        name: tpl.name,
+        description: tpl.description,
+        defaultSubject: tpl.defaultSubject,
+        defaultBodyHtml: tpl.defaultBodyHtml,
+        availableVariables: JSON.stringify(tpl.availableVariables),
+      },
+      create: {
+        key: tpl.key,
+        name: tpl.name,
+        description: tpl.description,
+        isActive: true,
+        subject: tpl.defaultSubject,
+        bodyHtml: tpl.defaultBodyHtml,
+        defaultSubject: tpl.defaultSubject,
+        defaultBodyHtml: tpl.defaultBodyHtml,
+        availableVariables: JSON.stringify(tpl.availableVariables),
+      },
+    });
+  }
+  console.log(
+    `Plantillas de correo editables precargadas: ${DEFAULT_EMAIL_TEMPLATES.length} plantillas.`,
+  );
+
+  const defaultMenusJson = JSON.stringify(DEFAULT_ALLOWED_MENUS);
+  const now = new Date();
+
   // 1. Crear usuario ADMIN por defecto
   const adminPasswordHash = await bcrypt.hash(DEFAULT_ADMIN_PASSWORD, 10);
   const adminUser = await prisma.user.upsert({
@@ -273,13 +414,19 @@ async function main(): Promise<void> {
     update: {
       role: 'ADMIN',
       isActive: true,
+      emailVerified: true,
     },
     create: {
+      username: 'admin',
       name: 'Administrador TikSync',
       email: DEFAULT_ADMIN_EMAIL,
       passwordHash: adminPasswordHash,
       role: 'ADMIN',
       isActive: true,
+      emailVerified: true,
+      acceptedTermsAt: now,
+      subscriptionStatus: 'VIP',
+      allowedMenus: defaultMenusJson,
       tiktokUsername: null,
       robloxUsername: null,
       countryCode: 'VE',
@@ -292,20 +439,27 @@ async function main(): Promise<void> {
     where: { email: DEFAULT_STREAMER_EMAIL },
     update: {
       isActive: true,
+      emailVerified: true,
     },
     create: {
+      username: 'streamer_demo',
       name: 'Streamer Demo',
       email: DEFAULT_STREAMER_EMAIL,
       passwordHash: streamerPasswordHash,
       role: 'STREAMER',
       isActive: true,
+      emailVerified: true,
+      acceptedTermsAt: now,
+      subscriptionStatus: 'FREE',
+      allowedMenus: defaultMenusJson,
       tiktokUsername: 'streamer_demo',
       robloxUsername: 'StreamerDemoRBX',
       countryCode: 'VE',
     },
   });
 
-  // 3. Sembrar catálogo base de regalos de respaldo (VE / LATAM) en GiftCatalog
+  // 3. Sembrar catálogo base de regalos de respaldo (VE / LATAM) en GiftCatalog sin IDs genéricos falsos
+  // (los `robloxAssetId` reales se generan automáticamente vía Roblox Open Cloud Assets API al sincronizar).
   const defaultCountry = 'VE';
   for (const gift of DEFAULT_TIKTOK_GIFTS) {
     await prisma.giftCatalog.upsert({
@@ -325,43 +479,40 @@ async function main(): Promise<void> {
         name: gift.name,
         diamondCount: gift.diamondCount,
         imageUrl: gift.imageUrl,
+        robloxAssetId: null,
         countryCode: defaultCountry,
         isCustom: false,
       },
     });
   }
   console.log(
-    `Catálogo regional de regalos (${defaultCountry}) sincronizado: ${DEFAULT_TIKTOK_GIFTS.length} regalos.`,
+    `Catálogo regional de regalos (${defaultCountry}) asegurado (${DEFAULT_TIKTOK_GIFTS.length} regalos base).`,
   );
 
-  // 4. Crear o actualizar juego "Obby Caótico TikTok"
+  // 4. Crear o asegurar juego "Obby Caótico TikTok" (idempotente con upsert)
   const gameSlug = 'obby-caotico-tiktok';
-  const existingGame = await prisma.game.findUnique({ where: { slug: gameSlug } });
+  const game = await prisma.game.upsert({
+    where: { slug: gameSlug },
+    update: {},
+    create: {
+      name: 'Obby Caótico TikTok',
+      slug: gameSlug,
+      description:
+        'Carrera de obstáculos interactiva donde el chat y los regalos de TikTok Live eligen entre sabotear o ayudar al streamer en tiempo real.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: true,
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
 
-  const game =
-    existingGame ??
-    (await prisma.game.create({
-      data: {
-        name: 'Obby Caótico TikTok',
-        slug: gameSlug,
-        description:
-          'Carrera de obstáculos interactiva donde el chat y los regalos de TikTok Live eligen entre sabotear o ayudar al streamer en tiempo real.',
-        thumbnailUrl: null,
-        robloxUniverseId: null,
-        robloxPlaceId: null,
-        apiKey: generateGameApiKey(),
-        isActive: true,
-        deliveryMode: 'POLLING',
-      },
-    }));
+  console.log(`Juego asegurado: ${game.name} (${game.slug})`);
 
-  console.log(
-    existingGame
-      ? `Juego ya existente: ${game.name} (${game.slug})`
-      : `Juego creado: ${game.name} (${game.slug})`,
-  );
-
-  // 5. Crear o actualizar las 12 acciones temáticas (6 Sabotajes + 6 Ayudas)
+  // 5. Crear o actualizar las 16 acciones temáticas (8 Sabotajes + 8 Ayudas) usando upsert
   const actionMap = new Map<string, string>();
   for (const action of OBBY_GAME_ACTIONS) {
     const savedAction = await prisma.gameAction.upsert({
@@ -388,7 +539,58 @@ async function main(): Promise<void> {
     });
     actionMap.set(savedAction.actionKey, savedAction.id);
   }
-  console.log(`Acciones temáticas sincronizadas: ${actionMap.size} acciones (6 Sabotajes, 6 Ayudas).`);
+
+  // 5.1 Migrar de forma segura cualquier regla existente (EventMapping) que apuntara a una de las
+  //     12 claves anteriores hacia su equivalente del catálogo de 16 acciones, sin eliminar jamás
+  //     reglas configuradas por los usuarios.
+  let migratedMappingsCount = 0;
+  let cleanedLegacyActionsCount = 0;
+  for (const [legacyKey, targetKey] of Object.entries(LEGACY_ACTION_MIGRATION_MAP)) {
+    const targetActionId = actionMap.get(targetKey);
+    if (!targetActionId) continue;
+
+    const legacyAction = await prisma.gameAction.findUnique({
+      where: {
+        gameId_actionKey: {
+          gameId: game.id,
+          actionKey: legacyKey,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!legacyAction) continue;
+
+    const updated = await prisma.eventMapping.updateMany({
+      where: {
+        gameId: game.id,
+        gameActionId: legacyAction.id,
+      },
+      data: {
+        gameActionId: targetActionId,
+      },
+    });
+    migratedMappingsCount += updated.count;
+
+    // Eliminar la acción legacy únicamente cuando ya no tenga ninguna regla asociada
+    const remainingRefs = await prisma.eventMapping.count({
+      where: { gameActionId: legacyAction.id },
+    });
+    if (remainingRefs === 0) {
+      await prisma.gameAction.delete({ where: { id: legacyAction.id } });
+      cleanedLegacyActionsCount += 1;
+    }
+  }
+
+  console.log(
+    `Acciones temáticas sincronizadas: ${actionMap.size} acciones (8 Sabotajes, 8 Ayudas).` +
+      (migratedMappingsCount > 0
+        ? ` Reglas preservadas y actualizadas: ${migratedMappingsCount}.`
+        : '') +
+      (cleanedLegacyActionsCount > 0
+        ? ` Claves legacy retiradas: ${cleanedLegacyActionsCount}.`
+        : ''),
+  );
 
   // 6. Crear configuración personalizada por defecto para el Streamer de prueba
   await prisma.streamerGameConfig.upsert({
@@ -432,6 +634,7 @@ async function main(): Promise<void> {
           tiktokGiftName: mapping.tiktokGiftName ?? null,
           giftCoinValue: mapping.giftCoinValue ?? null,
           giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
           threshold: mapping.threshold ?? null,
           chatKeyword: mapping.chatKeyword ?? null,
           paramsOverrideJson: mapping.paramsOverrideJson ?? null,
@@ -447,6 +650,169 @@ async function main(): Promise<void> {
     console.log(
       `El streamer de prueba ya cuenta con ${existingMappingsCount} reglas configuradas; se omite duplicación.`,
     );
+  }
+
+  // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
+  const existingStreamers = await prisma.user.findMany({
+    where: { role: 'STREAMER' },
+    select: { id: true, allowedMenus: true },
+  });
+  for (const s of existingStreamers) {
+    let parsed: MenuKey[] = [...DEFAULT_ALLOWED_MENUS];
+    try {
+      parsed = sanitizeAllowedMenus(JSON.parse(s.allowedMenus));
+    } catch {
+      parsed = [...DEFAULT_ALLOWED_MENUS];
+    }
+    const menuSet = new Set<MenuKey>(parsed);
+    let changed = false;
+    if (!menuSet.has('games')) {
+      menuSet.add('games');
+      changed = true;
+    }
+    if (!menuSet.has('subscriptions')) {
+      menuSet.add('subscriptions');
+      changed = true;
+    }
+    if (changed) {
+      await prisma.user.update({
+        where: { id: s.id },
+        data: { allowedMenus: JSON.stringify(Array.from(menuSet)) },
+      });
+    }
+  }
+
+  // 9. Sembrar Planes de Suscripción de ejemplo (idempotente con upsert)
+  const basicPlan = await prisma.subscriptionPlan.upsert({
+    where: { name: 'Plan Básico' },
+    update: {
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+    create: {
+      name: 'Plan Básico',
+      description:
+        'Acceso mensual al catálogo esencial de juegos interactivos de TikSync para iniciar tus streams.',
+      price: 9.99,
+      discountPercent: 0,
+      durationDays: 30,
+      freeDays: 0,
+      freeDaysCondition: 'NONE',
+      isActive: true,
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+  });
+
+  const proPlan = await prisma.subscriptionPlan.upsert({
+    where: { name: 'Plan Pro Caos' },
+    update: {
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+    create: {
+      name: 'Plan Pro Caos',
+      description:
+        'El favorito de los streamers: incluye 20% de descuento promocional, +5 días gratis en tu primera compra y acceso a todos los juegos del catálogo.',
+      price: 19.99,
+      discountPercent: 20,
+      durationDays: 30,
+      freeDays: 5,
+      freeDaysCondition: 'FIRST_PURCHASE',
+      isActive: true,
+      planGames: {
+        connect: [{ id: game.id }],
+      },
+    },
+  });
+  console.log(`Planes de suscripción asegurados: "${basicPlan.name}" y "${proPlan.name}".`);
+
+  // 10. Sembrar 3 Formas de Pago por defecto (Binance Pay, PayPal, Pago Móvil en modo MANUAL)
+  const binanceMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'Binance Pay' },
+    update: {},
+    create: {
+      name: 'Binance Pay',
+      providerType: 'MANUAL',
+      iconType: 'binance',
+      details:
+        'Binance Pay ID: 123456789\nCorreo Binance: pagos@tiksync.app\nMoneda: USDT (red sin comisión vía Binance Pay)\nIndica tu @alias de TikSync en la nota y pega el Order ID aquí.',
+      isActive: true,
+    },
+  });
+
+  const paypalMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'PayPal' },
+    update: {},
+    create: {
+      name: 'PayPal',
+      providerType: 'MANUAL',
+      iconType: 'paypal',
+      details:
+        'Cuenta PayPal: pagos@tiksync.app\nEnvía el monto exacto en USD e incluye tu @alias de TikSync en el mensaje.\nIngresa el ID de transacción de PayPal como referencia.',
+      isActive: true,
+    },
+  });
+
+  const pagoMovilMethod = await prisma.paymentMethod.upsert({
+    where: { name: 'Pago Móvil' },
+    update: {},
+    create: {
+      name: 'Pago Móvil',
+      providerType: 'MANUAL',
+      iconType: 'bank',
+      details:
+        'Banco: Banesco (0134)\nTeléfono: 0412-0000000\nCédula / RIF: V-20000000\nCalcula el monto en Bs a tasa BCV del día e ingresa los últimos 6-8 dígitos de la referencia.',
+      isActive: true,
+    },
+  });
+  console.log(
+    `Formas de pago aseguradas: ${binanceMethod.name}, ${paypalMethod.name}, ${pagoMovilMethod.name}.`,
+  );
+
+  // 11. Asegurar suscripción ACTIVE para el usuario Streamer de prueba (idempotente, sin duplicar)
+  const existingStreamerActiveSub = await prisma.userSubscription.findFirst({
+    where: {
+      userId: streamerUser.id,
+      status: 'ACTIVE',
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+  });
+
+  if (!existingStreamerActiveSub) {
+    const startsAt = new Date();
+    const bonusDaysGranted = proPlan.freeDays;
+    const totalDays = proPlan.durationDays + bonusDaysGranted;
+    const expiresAt = new Date(startsAt.getTime() + totalDays * 24 * 60 * 60 * 1000);
+    const amountPaid = calculateDiscountedPrice(proPlan.price, proPlan.discountPercent);
+
+    await prisma.userSubscription.create({
+      data: {
+        userId: streamerUser.id,
+        planId: proPlan.id,
+        paymentMethodId: binanceMethod.id,
+        status: 'ACTIVE',
+        paymentReference: 'SEED-DEMO-ACTIVO',
+        amountPaid,
+        bonusDaysGranted,
+        startsAt,
+        expiresAt,
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: streamerUser.id },
+      data: { subscriptionStatus: 'PRO' },
+    });
+
+    console.log(
+      `Suscripción activa "${proPlan.name}" (+${bonusDaysGranted} días gratis) asignada al streamer de prueba.`,
+    );
+  } else {
+    console.log('El streamer de prueba ya posee una suscripción activa; se omite duplicación.');
   }
 
   console.log('\n==============================================================');

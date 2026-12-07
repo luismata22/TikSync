@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { DeliveryMode, GameAction } from '@tiksync/shared';
+import { parseActionParamsJson, type DeliveryMode, type GameAction } from '@tiksync/shared';
 import {
   Check,
   Code2,
   Copy,
   Edit3,
   Flame,
+  FlaskConical,
   Gamepad2,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Plus,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api, type AdminGameDetail, type AdminGameSummary } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
 import { ParamEditor } from './ParamEditor';
 
 interface GameFormState {
@@ -24,6 +27,8 @@ interface GameFormState {
   name: string;
   slug: string;
   description: string;
+  imageUrl: string;
+  isBeta: boolean;
   robloxPlaceId: string;
   robloxUniverseId: string;
   deliveryMode: DeliveryMode;
@@ -44,6 +49,8 @@ const EMPTY_GAME_FORM: GameFormState = {
   name: '',
   slug: '',
   description: '',
+  imageUrl: '',
+  isBeta: false,
   robloxPlaceId: '',
   robloxUniverseId: '',
   deliveryMode: 'POLLING',
@@ -87,6 +94,14 @@ export function AdminGamesPanel() {
   const [actionModalOpen, setActionModalOpen] = useState(false);
   const [actionForm, setActionForm] = useState<ActionFormState>(EMPTY_ACTION_FORM);
   const [isSavingAction, setIsSavingAction] = useState(false);
+
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'regenerate-key'; game: AdminGameDetail }
+    | { kind: 'delete-game'; game: AdminGameDetail }
+    | { kind: 'delete-action'; action: GameAction }
+    | null
+  >(null);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   const loadGames = async (preferredId?: string | null): Promise<void> => {
     setIsLoading(true);
@@ -159,18 +174,8 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleRegenerateKey = async (game: AdminGameDetail): Promise<void> => {
-    if (!window.confirm('¿Regenerar API Key? Deberás actualizar Config.luau en Roblox Studio.')) {
-      return;
-    }
-    try {
-      await api.adminRegenerateGameKey(game.id);
-      pushToast('warning', 'API Key regenerada correctamente.');
-      await loadGames(game.id);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error regenerando API Key.';
-      pushToast('error', msg);
-    }
+  const handleRegenerateKey = (game: AdminGameDetail): void => {
+    setPendingConfirm({ kind: 'regenerate-key', game });
   };
 
   const handleOpenSnippet = async (game: AdminGameDetail): Promise<void> => {
@@ -191,6 +196,8 @@ export function AdminGamesPanel() {
         name: gameForm.name.trim(),
         slug: gameForm.slug.trim(),
         description: gameForm.description.trim() || null,
+        imageUrl: gameForm.imageUrl.trim() || null,
+        isBeta: gameForm.isBeta,
         robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
         robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
         deliveryMode: gameForm.deliveryMode,
@@ -216,18 +223,8 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleDeleteGame = async (game: AdminGameDetail): Promise<void> => {
-    if (!window.confirm(`¿Eliminar el juego "${game.name}" y todas sus acciones/reglas?`)) {
-      return;
-    }
-    try {
-      await api.adminDeleteGame(game.id);
-      pushToast('info', `Juego "${game.name}" eliminado.`);
-      await loadGames(null);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error eliminando juego.';
-      pushToast('error', msg);
-    }
+  const handleDeleteGame = (game: AdminGameDetail): void => {
+    setPendingConfirm({ kind: 'delete-game', game });
   };
 
   const openCreateActionModal = (): void => {
@@ -277,18 +274,34 @@ export function AdminGamesPanel() {
     }
   };
 
-  const handleDeleteAction = async (action: GameAction): Promise<void> => {
+  const handleDeleteAction = (action: GameAction): void => {
     if (!selectedGameId) return;
-    if (!window.confirm(`¿Eliminar la acción "${action.displayName}" (${action.actionKey})?`)) {
-      return;
-    }
+    setPendingConfirm({ kind: 'delete-action', action });
+  };
+
+  const executePendingConfirm = async (): Promise<void> => {
+    if (!pendingConfirm) return;
+    setIsConfirming(true);
     try {
-      await api.adminDeleteAction(selectedGameId, action.id);
-      pushToast('info', 'Acción eliminada.');
-      await loadGames(selectedGameId);
+      if (pendingConfirm.kind === 'regenerate-key') {
+        await api.adminRegenerateGameKey(pendingConfirm.game.id);
+        pushToast('warning', 'API Key regenerada correctamente.');
+        await loadGames(pendingConfirm.game.id);
+      } else if (pendingConfirm.kind === 'delete-game') {
+        await api.adminDeleteGame(pendingConfirm.game.id);
+        pushToast('info', `Juego "${pendingConfirm.game.name}" eliminado.`);
+        await loadGames(null);
+      } else if (pendingConfirm.kind === 'delete-action' && selectedGameId) {
+        await api.adminDeleteAction(selectedGameId, pendingConfirm.action.id);
+        pushToast('info', 'Acción eliminada.');
+        await loadGames(selectedGameId);
+      }
+      setPendingConfirm(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la acción.';
+      const msg = err instanceof Error ? err.message : 'No se pudo completar la operación.';
       pushToast('error', msg);
+    } finally {
+      setIsConfirming(false);
     }
   };
 
@@ -340,7 +353,14 @@ export function AdminGamesPanel() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-white">{g.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-bold text-white">{g.name}</p>
+                        {g.isBeta && (
+                          <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 uppercase">
+                            BETA
+                          </span>
+                        )}
+                      </div>
                       <p className="font-mono text-[11px] text-zinc-400">{g.slug}</p>
                     </div>
                     <button
@@ -380,9 +400,24 @@ export function AdminGamesPanel() {
                       <div className="flex items-center gap-2">
                         <Gamepad2 className="h-5 w-5 text-fuchsia-400" />
                         <h3 className="text-lg font-bold text-white">{selectedDetail.name}</h3>
+                        {selectedDetail.isBeta && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 uppercase">
+                            <FlaskConical className="h-3 w-3" />
+                            BETA
+                          </span>
+                        )}
                       </div>
                       {selectedDetail.description && (
                         <p className="mt-1 text-xs text-zinc-400">{selectedDetail.description}</p>
+                      )}
+                      {selectedDetail.imageUrl && (
+                        <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                          <img
+                            src={selectedDetail.imageUrl}
+                            alt={`Portada de ${selectedDetail.name}`}
+                            className="h-28 w-full object-cover"
+                          />
+                        </div>
                       )}
                     </div>
 
@@ -395,6 +430,8 @@ export function AdminGamesPanel() {
                             name: selectedDetail.name,
                             slug: selectedDetail.slug,
                             description: selectedDetail.description ?? '',
+                            imageUrl: selectedDetail.imageUrl ?? '',
+                            isBeta: selectedDetail.isBeta,
                             robloxPlaceId: selectedDetail.robloxPlaceId ?? '',
                             robloxUniverseId: selectedDetail.robloxUniverseId ?? '',
                             deliveryMode: selectedDetail.deliveryMode,
@@ -487,6 +524,9 @@ export function AdminGamesPanel() {
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {selectedDetail.actions.map((action) => {
                       const isSabotage = action.category.toLowerCase().includes('sabot');
+                      const paramEntries = Object.entries(
+                        parseActionParamsJson(action.defaultParamsJson),
+                      );
                       return (
                         <div
                           key={action.id}
@@ -518,15 +558,30 @@ export function AdminGamesPanel() {
                             {action.description && (
                               <p className="mt-1 text-[11px] text-zinc-400">{action.description}</p>
                             )}
-                            <p className="mt-1 truncate font-mono text-[10px] text-zinc-500">
-                              {action.defaultParamsJson}
-                            </p>
+                            {paramEntries.length > 0 ? (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {paramEntries.map(([k, v]) => (
+                                  <span
+                                    key={k}
+                                    className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300"
+                                  >
+                                    <span className="text-zinc-400">{k}:</span>
+                                    <span>{String(v)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-1.5 text-[10px] text-zinc-500">
+                                Sin parámetros técnicos configurados
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex shrink-0 flex-col gap-1">
                             <button
                               type="button"
                               onClick={() => openEditActionModal(action)}
+                              title="Editar acción y parámetros técnicos"
                               className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -534,6 +589,7 @@ export function AdminGamesPanel() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteAction(action)}
+                              title="Eliminar acción"
                               className="rounded-lg p-1 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -611,6 +667,32 @@ export function AdminGamesPanel() {
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-cyan-400" />
+                  Imagen / Portada (`imageUrl`, opcional)
+                </label>
+                <input
+                  type="url"
+                  value={gameForm.imageUrl}
+                  onChange={(e) => setGameForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                  placeholder="https://cdn.ejemplo.com/portada-juego.jpg"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                />
+                {gameForm.imageUrl.trim() && (
+                  <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                    <img
+                      src={gameForm.imageUrl.trim()}
+                      alt="Vista previa de portada"
+                      className="h-24 w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-300">Modo de Entrega</label>
@@ -647,15 +729,30 @@ export function AdminGamesPanel() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={gameForm.isActive}
-                  onChange={(e) => setGameForm((p) => ({ ...p, isActive: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-fuchsia-500"
-                />
-                Disponible globalmente para los streamers
-              </label>
+              <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={gameForm.isActive}
+                    onChange={(e) => setGameForm((p) => ({ ...p, isActive: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-fuchsia-500"
+                  />
+                  Disponible globalmente para los streamers
+                </label>
+
+                <label className="flex items-center gap-2 text-xs text-amber-200">
+                  <input
+                    type="checkbox"
+                    checked={gameForm.isBeta}
+                    onChange={(e) => setGameForm((p) => ({ ...p, isBeta: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-amber-400"
+                  />
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+                    Juego en Fase Beta (`isBeta`)
+                  </span>
+                </label>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -747,9 +844,11 @@ export function AdminGamesPanel() {
               </div>
 
               <ParamEditor
-                label="Parámetros por defecto"
+                label="Parámetros técnicos globales de la acción (duración, intensidad, velocidad, etc.)"
+                helperText="Estos valores los controla únicamente el Administrador y son heredados automáticamente por todas las reglas de los streamers."
                 valueJson={actionForm.defaultParamsJson}
                 onChangeJson={(next) => setActionForm((p) => ({ ...p, defaultParamsJson: next }))}
+                showPresets
               />
 
               <div className="flex justify-end gap-2 pt-2">
@@ -804,6 +903,34 @@ export function AdminGamesPanel() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación Propio */}
+      <ConfirmModal
+        open={pendingConfirm !== null}
+        variant={pendingConfirm?.kind === 'regenerate-key' ? 'warning' : 'danger'}
+        title={
+          pendingConfirm?.kind === 'regenerate-key'
+            ? 'Regenerar API Key del Juego'
+            : pendingConfirm?.kind === 'delete-game'
+              ? 'Eliminar Juego'
+              : 'Eliminar Acción'
+        }
+        description={
+          pendingConfirm?.kind === 'regenerate-key'
+            ? `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`
+            : pendingConfirm?.kind === 'delete-game'
+              ? `¿Eliminar permanentemente el juego "${pendingConfirm.game.name}" junto con todas sus acciones, reglas y registros asociados?`
+              : pendingConfirm?.kind === 'delete-action'
+                ? `¿Eliminar la acción "${pendingConfirm.action.displayName}" (${pendingConfirm.action.actionKey}) del catálogo del juego?`
+                : ''
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'regenerate-key' ? 'Regenerar Clave' : 'Eliminar'
+        }
+        isLoading={isConfirming}
+        onConfirm={executePendingConfirm}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

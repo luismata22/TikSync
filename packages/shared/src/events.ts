@@ -60,12 +60,16 @@ export const RobloxStreamerMappingItemSchema = z.object({
   eventType: EventTypeSchema,
   tiktokGiftId: z.number().int().positive().nullable(),
   tiktokGiftName: z.string().nullable(),
+  giftName: z.string().nullable().optional(),
   giftCoinValue: z.number().int().nonnegative().nullable(),
   giftImageUrl: z.string().nullable(),
+  robloxAssetId: z.string().nullable().optional(),
   threshold: z.number().int().positive().nullable(),
   chatKeyword: z.string().nullable(),
   actionKey: z.string(),
   actionDisplayName: z.string(),
+  actionType: z.enum(['SABOTAGE', 'HELP']).optional(),
+  actionShortDetail: z.string().optional(),
   category: z.string(),
   params: ActionParamsSchema,
 });
@@ -134,12 +138,23 @@ export const SyncGiftsInputSchema = z.object({
 });
 export type SyncGiftsInput = z.infer<typeof SyncGiftsInputSchema>;
 
+export const RobloxAssetUploadStatusSchema = z.object({
+  isUploading: z.boolean(),
+  total: z.number().int().nonnegative(),
+  processed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+});
+export type RobloxAssetUploadStatus = z.infer<typeof RobloxAssetUploadStatusSchema>;
+
 export const SyncGiftsResponseSchema = z.object({
   countryCode: z.string(),
   syncedCount: z.number().int().nonnegative(),
   source: z.enum(['tiktok_live', 'cache', 'fallback']),
   message: z.string(),
   updatedAt: z.string().datetime(),
+  robloxUploadStarted: z.boolean().optional(),
+  robloxUploadStatus: RobloxAssetUploadStatusSchema.optional(),
 });
 export type SyncGiftsResponse = z.infer<typeof SyncGiftsResponseSchema>;
 

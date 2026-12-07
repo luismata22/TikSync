@@ -69,3 +69,136 @@ export const TikTokConnectionStatusSchema = z.enum([
   'ERROR',
 ]);
 export type TikTokConnectionStatus = z.infer<typeof TikTokConnectionStatusSchema>;
+
+/**
+ * Claves de secciones del menú de Streamer controladas mediante permisos granulares por usuario.
+ */
+export const MenuKeySchema = z.enum([
+  'dashboard',
+  'games',
+  'configurator',
+  'profile',
+  'subscriptions',
+]);
+export type MenuKey = z.infer<typeof MenuKeySchema>;
+
+export const DEFAULT_ALLOWED_MENUS: readonly MenuKey[] = [
+  'dashboard',
+  'games',
+  'configurator',
+  'profile',
+  'subscriptions',
+];
+
+/**
+ * Estado de suscripción del usuario (preparado para planes futuros).
+ */
+export const SubscriptionStatusSchema = z.enum(['FREE', 'PRO', 'VIP']);
+export type SubscriptionStatus = z.infer<typeof SubscriptionStatusSchema>;
+
+/**
+ * Plataformas de redes sociales oficiales soportadas en el Sidebar de TikSync.
+ */
+export const SocialPlatformKeySchema = z.enum([
+  'tiktok',
+  'discord',
+  'youtube',
+  'instagram',
+  'x',
+]);
+export type SocialPlatformKey = z.infer<typeof SocialPlatformKeySchema>;
+
+/**
+ * Condición para otorgar días gratuitos promocionales en un plan de suscripción.
+ */
+export const FreeDaysConditionSchema = z.enum([
+  'NONE',
+  'FIRST_PURCHASE',
+  'DATE_RANGE',
+  'ALWAYS',
+]);
+export type FreeDaysCondition = z.infer<typeof FreeDaysConditionSchema>;
+
+/**
+ * Condición para habilitar días de prueba gratuitos ($0) en un plan de suscripción.
+ */
+export const TrialConditionSchema = z.enum([
+  'NONE',
+  'FIRST_TIME_USER',
+  'DATE_RANGE',
+  'ALWAYS',
+]);
+export type TrialCondition = z.infer<typeof TrialConditionSchema>;
+
+/**
+ * Acción disponible en una tarjeta de plan para el streamer según su suscripción actual.
+ */
+export const PlanUpgradeActionSchema = z.enum([
+  'NEW',
+  'TRIAL_CONVERT',
+  'UPGRADE',
+  'CURRENT',
+  'LOWER_OR_EQUAL_BLOCKED',
+]);
+export type PlanUpgradeAction = z.infer<typeof PlanUpgradeActionSchema>;
+
+/**
+ * Tipo de proveedor / pasarela para cada forma de pago.
+ */
+export const PaymentProviderTypeSchema = z.enum([
+  'MANUAL',
+  'BINANCE_PAY',
+  'PAYPAL',
+]);
+export type PaymentProviderType = z.infer<typeof PaymentProviderTypeSchema>;
+
+/**
+ * Estados del ciclo de vida de una suscripción de usuario.
+ */
+export const UserSubscriptionStatusSchema = z.enum([
+  'PENDING',
+  'ACTIVE',
+  'EXPIRED',
+  'REJECTED',
+]);
+export type UserSubscriptionStatus = z.infer<typeof UserSubscriptionStatusSchema>;
+
+/**
+ * Entorno de operación de la pasarela PayPal.
+ */
+export const PayPalModeSchema = z.enum(['SANDBOX', 'LIVE']);
+export type PayPalMode = z.infer<typeof PayPalModeSchema>;
+
+/**
+ * Tipo de creador en Roblox Open Cloud Assets API (Usuario o Grupo).
+ */
+export const RobloxCreatorTypeSchema = z.enum(['USER', 'GROUP']);
+export type RobloxCreatorType = z.infer<typeof RobloxCreatorTypeSchema>;
+
+/**
+ * Tipo de reporte de feedback enviado por un usuario para un juego.
+ */
+export const GameFeedbackTypeSchema = z.enum(['BUG', 'IMPROVEMENT']);
+export type GameFeedbackType = z.infer<typeof GameFeedbackTypeSchema>;
+
+/**
+ * Estado del ciclo de vida de un reporte de error o sugerencia de mejora.
+ */
+export const GameFeedbackStatusSchema = z.enum([
+  'OPEN',
+  'IN_REVIEW',
+  'RESOLVED',
+  'DISMISSED',
+]);
+export type GameFeedbackStatus = z.infer<typeof GameFeedbackStatusSchema>;
+
+/**
+ * Categoría visual de una novedad o actualización en el tablón de anuncios.
+ */
+export const AnnouncementCategorySchema = z.enum([
+  'NEW_GAME',
+  'GAME_UPDATE',
+  'PLATFORM',
+  'EVENT',
+]);
+export type AnnouncementCategory = z.infer<typeof AnnouncementCategorySchema>;

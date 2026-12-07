@@ -45,6 +45,7 @@ export class RobloxDispatcher {
         status: 'QUEUED',
       },
     });
+    sessionStateService.incrementSessionEvents(userId);
 
     if (game.deliveryMode === 'OPEN_CLOUD') {
       return this.dispatchViaOpenCloud(userId, game, queuedEvent, actionDisplayName, summary);

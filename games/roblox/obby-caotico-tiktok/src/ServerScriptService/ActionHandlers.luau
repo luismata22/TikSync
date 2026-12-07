@@ -1,34 +1,39 @@
 --!strict
 --[[
-	ActionHandlers.luau — Catálogo Completo de las 12 Acciones de "Obby Caótico TikTok"
+	ActionHandlers.luau — Catálogo Completo de las 16 Acciones de "Obby Caótico TikTok"
 	====================================================================================
 	Cada acción se aplica EXCLUSIVAMENTE al `targetPlayer` resuelto desde `targetRobloxUsername`,
-	permitiendo múltiples streamers simultáneos en el mismo servidor sin interferirse.
+	disparando las coreografías con modelos `.rbxm` animados en `RigAnimator.luau` y `EffectsManager.luau`.
 
-	6 SABOTAJES:
-	  1. SPAWN_TNT           — Sellos/dinamita explosiva con cuenta regresiva y knockback
-	  2. METEOR_SHOWER       — Lluvia de meteoritos estilo Madara
-	  3. LOW_GRAVITY         — Altera gravedad individual (también soporta HIGH_GRAVITY)
-	  4. GIANT_OR_TINY       — Escala temporal del personaje (gigante torpe o miniatura)
-	  5. SLIPPERY_FLOOR      — Jutsu de Hielo (plataformas resbalosas bajo el jugador)
-	  6. PUSH_BACK           — Goku (Kamehameha) o Naruto (Rasengan) con knockback / retroceso de checkpoint
+	8 SABOTAJES (VILLANOS):
+	  1. SUKUNA_SLASH            — Sukuna + Sukuna aura.rbxm (Corte Desmantelar con retroceso)
+	  2. FRIEZA_DEATH_BEAM       — Golden Frieza (Rayo Mortal con knockback fuerte)
+	  3. MAJIN_EXPLOSION         — Majin Buu (Onda Explosiva rosa que lanza por los aires)
+	  4. MADARA_METEOR           — Madara + Meteorito.rbxm (Tengai Shinsei + temblor)
+	  5. DEIDARA_BOMBS           — Deidara (Arcilla Explosiva con mecha y detonación)
+	  6. DOUMA_ICE_FLOOR         — Douma (Hielo Cristalino resbaladizo temporal)
+	  7. AKAZA_GRAVITY           — Akaza (Aguja de Brújula: gravedad lunar o pesada)
+	  8. DEMON_CURSE_SIZE        — Muzan / Kokushibo (Gigante o Miniatura temporal)
 
-	6 AYUDAS:
-	  7. SPAWN_BRIDGE        — Puente de energía brillante (Susanoo)
-	  8. SUPER_SPEED         — Aura Super Saiyajin / Chakra (WalkSpeed + JumpPower)
-	  9. GIVE_SHIELD         — Cúpula protectora estilo Gojo
-	 10. SKIP_STAGE          — Teletransporte al siguiente checkpoint sobre Nube Voladora
-	 11. HEAL_AND_CHECKPOINT — Semilla del Ermitaño (100% vida + guarda posición actual)
-	 12. SPAWN_PET_HELPER    — Esfera de chakra Kurama salvavidas de 1 uso
+	8 AYUDAS (HÉROES):
+	  9. GOKU_KAMEHAMEHA_BRIDGE  — Goku + Kamekameha.rbxm (Puente sólido de energía azul)
+	 10. SUPER_SAIYAN_BOOST      — Goku + Sayayin.rbxm (Súper velocidad y súper salto)
+	 11. RENGOKU_FLAME_DASH      — Rengoku + Rengoku efecto.rbxm (Impulso veloz y resistencia)
+	 12. GOJO_INFINITY_SHIELD    — Gojo + Gojo aura.rbxm (Inmunidad a próximos sabotajes)
+	 13. SHINOBU_HEAL_CHECKPOINT — Shinobu (Curación 100% + guarda checkpoint actual)
+	 14. NARUTO_CLONE_RESCUE     — Naruto (Acompañante salvavidas de 1 uso ante caídas)
+	 15. GYOMEI_STONE_GUARD      — Gyomei (Inmunidad a empujes/retroceso y al hielo)
+	 16. NIMBUS_SKIP_CHECKPOINT  — Goku / Naruto (Impulso celestial al siguiente checkpoint)
 ]]
 
 local EffectsManager = require(script.Parent:WaitForChild("EffectsManager") :: ModuleScript)
 
-export type StageController = {
-	getPlayerStage: (player: Player) -> number,
-	getTotalStages: () -> number,
-	getCheckpointCFrame: (stageNumber: number) -> CFrame,
-	setPlayerStage: (player: Player, newStage: number) -> (),
+export type CourseController = {
+	getPlayerCheckpoint: (player: Player) -> number,
+	getTotalCheckpoints: () -> number,
+	getCheckpointCFrame: (checkpointIndex: number) -> CFrame,
+	getFinishCFrame: () -> CFrame,
+	setPlayerCheckpoint: (player: Player, newCheckpoint: number) -> (),
 	saveCustomCheckpoint: (player: Player, cf: CFrame) -> (),
 	getPlayerSafeY: (player: Player) -> number,
 	getPlayerFallbackCFrame: (player: Player) -> CFrame,
@@ -60,30 +65,88 @@ end
 
 local ActionHandlers = {}
 
---[[
-	Construye la tabla de handlers vinculada al controlador de etapas del servidor.
-]]
-function ActionHandlers.create(controller: StageController): { [string]: ActionHandlerFn }
-	-- 1. SPAWN_TNT (Sabotaje)
-	local function handleSpawnTNT(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
-		if not targetPlayer then
-			return
+function ActionHandlers.create(controller: CourseController): { [string]: ActionHandlerFn }
+	local function buildRollbackCallback(
+		targetPlayer: Player,
+		params: { [string]: any },
+		event: any
+	): (() -> ())?
+		local coinValue = if type(event) == "table" and type(event.source) == "table"
+			then tonumber(event.source.coinValue) or 0
+			else 0
+		local rollbackCheckpoints = readNumber(
+			params,
+			"rollbackStages",
+			if coinValue >= 500 then 1 else 0
+		)
+		if rollbackCheckpoints < 1 then
+			return nil
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Sellos Explosivos") then
-			return
+		return function()
+			local currentCp = controller.getPlayerCheckpoint(targetPlayer)
+			if currentCp > 0 then
+				local prevCp = math.max(0, currentCp - math.floor(rollbackCheckpoints))
+				controller.setPlayerCheckpoint(targetPlayer, prevCp)
+				local prevCF = controller.getCheckpointCFrame(prevCp)
+				local char = targetPlayer.Character
+				local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+				if hrp and hrp:IsA("BasePart") then
+					hrp.CFrame = prevCF
+					hrp.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
 		end
-		local amount = readNumber(params, "amount", 3)
-		local power = readNumber(params, "power", 65)
-		local fuseSeconds = readNumber(params, "fuseSeconds", 2.0)
-		EffectsManager.spawnExplosiveSeals(targetPlayer, amount, power, fuseSeconds)
 	end
 
-	-- 2. METEOR_SHOWER (Sabotaje)
-	local function handleMeteorShower(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- ========================================================================
+	-- 8 SABOTAJES (VILLANOS)
+	-- ========================================================================
+
+	-- 1. SUKUNA_SLASH (Corte Desmantelar — Sukuna)
+	local function handleSukunaSlash(params: { [string]: any }, event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Meteoros de Madara") then
+		if EffectsManager.tryConsumeShield(targetPlayer, "Corte Desmantelar de Sukuna") then
+			return
+		end
+		local force = readNumber(params, "force", 95)
+		local onHit = buildRollbackCallback(targetPlayer, params, event)
+		EffectsManager.spawnSukunaSlash(targetPlayer, force, onHit)
+	end
+
+	-- 2. FRIEZA_DEATH_BEAM (Rayo Mortal — Golden Frieza)
+	local function handleFriezaDeathBeam(params: { [string]: any }, event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		if EffectsManager.tryConsumeShield(targetPlayer, "Rayo Mortal de Golden Frieza") then
+			return
+		end
+		local force = readNumber(params, "force", 110)
+		local onHit = buildRollbackCallback(targetPlayer, params, event)
+		EffectsManager.spawnFriezaDeathBeam(targetPlayer, force, onHit)
+	end
+
+	-- 3. MAJIN_EXPLOSION (Onda Explosiva — Majin Buu)
+	local function handleMajinExplosion(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		if EffectsManager.tryConsumeShield(targetPlayer, "Onda Explosiva de Majin Buu") then
+			return
+		end
+		local force = readNumber(params, "force", 105)
+		local liftForce = readNumber(params, "liftForce", 72)
+		EffectsManager.spawnMajinExplosion(targetPlayer, force, liftForce)
+	end
+
+	-- 4. MADARA_METEOR (Tengai Shinsei — Madara)
+	local function handleMadaraMeteor(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		if EffectsManager.tryConsumeShield(targetPlayer, "Tengai Shinsei de Madara") then
 			return
 		end
 		local duration = readNumber(params, "duration", 7)
@@ -91,8 +154,34 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.spawnMadaraMeteorShower(targetPlayer, duration, meteorCount)
 	end
 
-	-- 3. LOW_GRAVITY / HIGH_GRAVITY (Sabotaje)
-	local function handleGravity(
+	-- 5. DEIDARA_BOMBS (Arcilla Explosiva — Deidara)
+	local function handleDeidaraBombs(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		if EffectsManager.tryConsumeShield(targetPlayer, "Arcilla Explosiva de Deidara") then
+			return
+		end
+		local amount = readNumber(params, "amount", 3)
+		local power = readNumber(params, "power", 68)
+		local fuseSeconds = readNumber(params, "fuseSeconds", 2.0)
+		EffectsManager.spawnExplosiveSeals(targetPlayer, amount, power, fuseSeconds)
+	end
+
+	-- 6. DOUMA_ICE_FLOOR (Hielo Cristalino — Douma)
+	local function handleDoumaIceFloor(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		if EffectsManager.tryConsumeShield(targetPlayer, "Hielo Cristalino de Douma") then
+			return
+		end
+		local duration = readNumber(params, "duration", 10)
+		EffectsManager.applySlipperyFloor(targetPlayer, duration)
+	end
+
+	-- 7. AKAZA_GRAVITY (Aguja de Brújula — Akaza)
+	local function handleAkazaGravity(
 		defaultMode: "low" | "high",
 		params: { [string]: any },
 		_event: any,
@@ -109,7 +198,7 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 
 		if EffectsManager.tryConsumeShield(
 			targetPlayer,
-			if isHigh then "Gravedad Pesada" else "Gravedad Alterada"
+			if isHigh then "Aguja de Brújula (Gravedad Pesada)" else "Aguja de Brújula (Gravedad Lunar)"
 		) then
 			return
 		end
@@ -117,15 +206,16 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.applyIndividualGravity(targetPlayer, gravityScale, duration)
 	end
 
-	-- 4. GIANT_OR_TINY (Sabotaje)
-	local function handleGiantOrTiny(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- 8. DEMON_CURSE_SIZE (Maldición Demoníaca — Muzan / Kokushibo)
+	local function handleDemonCurseSize(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Cambio de Tamaño") then
+		if EffectsManager.tryConsumeShield(targetPlayer, "Maldición Demoníaca") then
 			return
 		end
 		local mode = string.lower(readString(params, "mode", "random"))
+		local character = readString(params, "character", "random")
 		local scale = readNumber(params, "scale", 0)
 		if scale <= 0 then
 			if mode == "giant" then
@@ -137,82 +227,25 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 			end
 		end
 		local duration = readNumber(params, "duration", 12)
-		EffectsManager.applyCharacterScale(targetPlayer, scale, duration)
+		EffectsManager.applyDemonCurseSize(targetPlayer, scale, duration, character)
 	end
 
-	-- 5. SLIPPERY_FLOOR (Sabotaje)
-	local function handleSlipperyFloor(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- ========================================================================
+	-- 8 AYUDAS (HÉROES)
+	-- ========================================================================
+
+	-- 9. GOKU_KAMEHAMEHA_BRIDGE (Puente Kamehameha — Goku)
+	local function handleKamehamehaBridge(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Jutsu de Hielo") then
-			return
-		end
-		local duration = readNumber(params, "duration", 10)
-		EffectsManager.applySlipperyFloor(targetPlayer, duration)
-	end
-
-	-- 6. PUSH_BACK (Sabotaje — Goku Kamehameha o Naruto Rasengan)
-	local function handlePushBack(params: { [string]: any }, event: any, targetPlayer: Player?): ()
-		if not targetPlayer then
-			return
-		end
-		if EffectsManager.tryConsumeShield(targetPlayer, "Ataque Anime (Empujón)") then
-			return
-		end
-
-		local characterChoice = string.lower(readString(params, "character", "random"))
-		if characterChoice ~= "goku" and characterChoice ~= "naruto" then
-			characterChoice = if math.random(1, 2) == 1 then "goku" else "naruto"
-		end
-
-		local force = readNumber(params, "force", 95)
-		local coinValue = if type(event) == "table" and type(event.source) == "table"
-			then tonumber(event.source.coinValue) or 0
-			else 0
-		local rollbackStages = readNumber(
-			params,
-			"rollbackStages",
-			if coinValue >= 500 then 1 else 0
-		)
-
-		local onHit: (() -> ())? = nil
-		if rollbackStages >= 1 then
-			onHit = function()
-				local currentStage = controller.getPlayerStage(targetPlayer)
-				if currentStage > 0 then
-					local prevStage = math.max(0, currentStage - math.floor(rollbackStages))
-					controller.setPlayerStage(targetPlayer, prevStage)
-					local prevCF = controller.getCheckpointCFrame(prevStage)
-					local char = targetPlayer.Character
-					local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
-					if hrp and hrp:IsA("BasePart") then
-						hrp.CFrame = prevCF
-						hrp.AssemblyLinearVelocity = Vector3.zero
-					end
-				end
-			end
-		end
-
-		if characterChoice == "goku" then
-			EffectsManager.spawnGokuKamehameha(targetPlayer, force, onHit)
-		else
-			EffectsManager.spawnNarutoRasengan(targetPlayer, force, onHit)
-		end
-	end
-
-	-- 7. SPAWN_BRIDGE (Ayuda — Puente Susanoo)
-	local function handleSpawnBridge(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
-		if not targetPlayer then
-			return
-		end
-		local length = readNumber(params, "length", 36)
+		local length = readNumber(params, "length", 40)
 		local duration = readNumber(params, "duration", 14)
-		EffectsManager.spawnSusanooBridge(targetPlayer, length, duration)
+		EffectsManager.spawnKamehamehaBridge(targetPlayer, length, duration)
 	end
 
-	-- 8. SUPER_SPEED (Ayuda — Aura Super Saiyajin / Chakra)
-	local function handleSuperSpeed(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- 10. SUPER_SAIYAN_BOOST (Modo Super Saiyajin — Goku)
+	local function handleSuperSaiyanBoost(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
@@ -222,8 +255,19 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.applySuperSpeed(targetPlayer, walkSpeed, jumpPower, duration)
 	end
 
-	-- 9. GIVE_SHIELD (Ayuda — Cúpula Protectora de Gojo)
-	local function handleGiveShield(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- 11. RENGOKU_FLAME_DASH (Respiración de la Llama — Rengoku)
+	local function handleRengokuFlameDash(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		local walkSpeed = readNumber(params, "walkSpeed", 38)
+		local dashForce = readNumber(params, "dashForce", 85)
+		local duration = readNumber(params, "duration", 10)
+		EffectsManager.applyRengokuFlameDash(targetPlayer, walkSpeed, dashForce, duration)
+	end
+
+	-- 12. GOJO_INFINITY_SHIELD (Infinito — Gojo)
+	local function handleGojoInfinityShield(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
@@ -232,39 +276,26 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		EffectsManager.grantGojoShield(targetPlayer, duration, charges)
 	end
 
-	-- 10. SKIP_STAGE (Ayuda — Nube Voladora al siguiente checkpoint)
-	local function handleSkipStage(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- 13. SHINOBU_HEAL_CHECKPOINT (Bendición Mariposa — Shinobu)
+	local function handleShinobuHealCheckpoint(_params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		local stagesToSkip = math.max(1, math.floor(readNumber(params, "stages", 1)))
-		local currentStage = controller.getPlayerStage(targetPlayer)
-		local maxStages = controller.getTotalStages()
-		local nextStage = math.min(maxStages, currentStage + stagesToSkip)
-		local destCF = controller.getCheckpointCFrame(nextStage)
-
-		controller.setPlayerStage(targetPlayer, nextStage)
-		EffectsManager.flyOnNimbusToCFrame(targetPlayer, destCF)
-	end
-
-	-- 11. HEAL_AND_CHECKPOINT (Ayuda — Semilla del Ermitaño)
-	local function handleHealAndCheckpoint(_params: { [string]: any }, _event: any, targetPlayer: Player?): ()
-		if not targetPlayer then
-			return
-		end
-		local savedCF = EffectsManager.applySenzuHeal(targetPlayer)
+		local savedCF = EffectsManager.applyShinobuHealCheckpoint(targetPlayer)
 		if savedCF then
 			controller.saveCustomCheckpoint(targetPlayer, savedCF)
 		end
 	end
 
-	-- 12. SPAWN_PET_HELPER (Ayuda — Esfera de Chakra Kurama salvavidas)
-	local function handleSpawnPetHelper(_params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+	-- 14. NARUTO_CLONE_RESCUE (Rescate Ninja — Naruto)
+	local function handleNarutoCloneRescue(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
 		if not targetPlayer then
 			return
 		end
-		EffectsManager.grantKuramaHelper(
+		local duration = readNumber(params, "duration", 120)
+		EffectsManager.grantNarutoCloneRescue(
 			targetPlayer,
+			duration,
 			function()
 				return controller.getPlayerSafeY(targetPlayer)
 			end,
@@ -274,35 +305,83 @@ function ActionHandlers.create(controller: StageController): { [string]: ActionH
 		)
 	end
 
-	-- Registro oficial de las 12 acciones + HIGH_GRAVITY y alias retrocompatibles
+	-- 15. GYOMEI_STONE_GUARD (Postura de Roca — Gyomei)
+	local function handleGyomeiStoneGuard(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		local duration = readNumber(params, "duration", 14)
+		EffectsManager.grantGyomeiStoneGuard(targetPlayer, duration)
+	end
+
+	-- 16. NIMBUS_SKIP_CHECKPOINT (Impulso Celestial — Goku / Naruto)
+	local function handleNimbusSkipCheckpoint(params: { [string]: any }, _event: any, targetPlayer: Player?): ()
+		if not targetPlayer then
+			return
+		end
+		local skips = math.max(1, math.floor(readNumber(params, "stages", 1)))
+		local heroChoice = readString(params, "character", "random")
+		local currentCp = controller.getPlayerCheckpoint(targetPlayer)
+		local totalCheckpoints = controller.getTotalCheckpoints()
+		local nextCp = currentCp + skips
+
+		if nextCp > totalCheckpoints then
+			local finishCF = controller.getFinishCFrame()
+			EffectsManager.flyOnNimbusToCFrame(targetPlayer, finishCF, heroChoice)
+		else
+			local destCF = controller.getCheckpointCFrame(nextCp)
+			controller.setPlayerCheckpoint(targetPlayer, nextCp)
+			EffectsManager.flyOnNimbusToCFrame(targetPlayer, destCF, heroChoice)
+		end
+	end
+
+	-- Registro oficial de las 16 acciones + alias retrocompatibles para reglas previas
 	return {
-		-- 6 Sabotajes oficiales
-		SPAWN_TNT = handleSpawnTNT,
-		METEOR_SHOWER = handleMeteorShower,
+		-- 8 Sabotajes oficiales
+		SUKUNA_SLASH = handleSukunaSlash,
+		FRIEZA_DEATH_BEAM = handleFriezaDeathBeam,
+		MAJIN_EXPLOSION = handleMajinExplosion,
+		MADARA_METEOR = handleMadaraMeteor,
+		DEIDARA_BOMBS = handleDeidaraBombs,
+		DOUMA_ICE_FLOOR = handleDoumaIceFloor,
+		AKAZA_GRAVITY = function(params, event, targetPlayer)
+			handleAkazaGravity("low", params, event, targetPlayer)
+		end,
+		DEMON_CURSE_SIZE = handleDemonCurseSize,
+
+		-- 8 Ayudas oficiales
+		GOKU_KAMEHAMEHA_BRIDGE = handleKamehamehaBridge,
+		SUPER_SAIYAN_BOOST = handleSuperSaiyanBoost,
+		RENGOKU_FLAME_DASH = handleRengokuFlameDash,
+		GOJO_INFINITY_SHIELD = handleGojoInfinityShield,
+		SHINOBU_HEAL_CHECKPOINT = handleShinobuHealCheckpoint,
+		NARUTO_CLONE_RESCUE = handleNarutoCloneRescue,
+		GYOMEI_STONE_GUARD = handleGyomeiStoneGuard,
+		NIMBUS_SKIP_CHECKPOINT = handleNimbusSkipCheckpoint,
+
+		-- Alias retrocompatibles (para eventos en cola o configuraciones previas)
+		SPAWN_TNT = handleDeidaraBombs,
+		METEOR_SHOWER = handleMadaraMeteor,
 		LOW_GRAVITY = function(params, event, targetPlayer)
-			handleGravity("low", params, event, targetPlayer)
+			handleAkazaGravity("low", params, event, targetPlayer)
 		end,
 		HIGH_GRAVITY = function(params, event, targetPlayer)
-			handleGravity("high", params, event, targetPlayer)
+			handleAkazaGravity("high", params, event, targetPlayer)
 		end,
-		GIANT_OR_TINY = handleGiantOrTiny,
-		SLIPPERY_FLOOR = handleSlipperyFloor,
-		PUSH_BACK = handlePushBack,
-
-		-- 6 Ayudas oficiales
-		SPAWN_BRIDGE = handleSpawnBridge,
-		SUPER_SPEED = handleSuperSpeed,
-		GIVE_SHIELD = handleGiveShield,
-		SKIP_STAGE = handleSkipStage,
-		HEAL_AND_CHECKPOINT = handleHealAndCheckpoint,
-		SPAWN_PET_HELPER = handleSpawnPetHelper,
-
-		-- Alias retrocompatibles con nombres previos del seed de Fase A
-		PUSH_PLAYER = handlePushBack,
-		SPAWN_BOULDER = handleMeteorShower,
-		SPEED_BOOST = handleSuperSpeed,
-		SHIELD_INVINCIBLE = handleGiveShield,
-		SAFE_PLATFORM = handleSpawnBridge,
+		GIANT_OR_TINY = handleDemonCurseSize,
+		SLIPPERY_FLOOR = handleDoumaIceFloor,
+		PUSH_BACK = handleSukunaSlash,
+		PUSH_PLAYER = handleSukunaSlash,
+		SPAWN_BOULDER = handleMadaraMeteor,
+		SPAWN_BRIDGE = handleKamehamehaBridge,
+		SUPER_SPEED = handleSuperSaiyanBoost,
+		SPEED_BOOST = handleSuperSaiyanBoost,
+		GIVE_SHIELD = handleGojoInfinityShield,
+		SHIELD_INVINCIBLE = handleGojoInfinityShield,
+		SKIP_STAGE = handleNimbusSkipCheckpoint,
+		HEAL_AND_CHECKPOINT = handleShinobuHealCheckpoint,
+		SPAWN_PET_HELPER = handleNarutoCloneRescue,
+		SAFE_PLATFORM = handleKamehamehaBridge,
 	}
 end
 

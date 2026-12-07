@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { EventType, GiftCatalogItem, StreakMode } from '@tiksync/shared';
+import type { EventType, GiftCatalogItem } from '@tiksync/shared';
 import {
+  Check,
   Coins,
   Edit3,
   Flame,
@@ -11,13 +12,16 @@ import {
   Save,
   Search,
   Shield,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { api, type EventMappingWithAction } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
 import { GiftAvatar } from './GiftAvatar';
-import { ParamEditor } from './ParamEditor';
+import { GiftPicker } from './GiftPicker';
+import { TutorialButton } from './TutorialButton';
 
 const EVENT_TYPE_LABELS: Record<EventType, string> = {
   GIFT: 'Regalo (Gift)',
@@ -38,10 +42,6 @@ interface MappingFormState {
   giftImageUrl: string;
   threshold: string;
   chatKeyword: string;
-  paramsOverrideJson: string;
-  cooldownMs: string;
-  priority: string;
-  streakMode: StreakMode;
   isEnabled: boolean;
 }
 
@@ -55,15 +55,10 @@ const EMPTY_FORM: MappingFormState = {
   giftImageUrl: '',
   threshold: '100',
   chatKeyword: '!caos',
-  paramsOverrideJson: '{}',
-  cooldownMs: '1500',
-  priority: '10',
-  streakMode: 'ON_REPEAT_END',
   isEnabled: true,
 };
 
 export function MappingsView() {
-  const user = useTikSyncStore((s) => s.user);
   const games = useTikSyncStore((s) => s.games);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectedGameDetail = useTikSyncStore((s) => s.selectedGameDetail);
@@ -79,11 +74,10 @@ export function MappingsView() {
   const [helpTitle, setHelpTitle] = useState('AYUDAS');
   const [isSavingTitles, setIsSavingTitles] = useState(false);
 
-  // Sincronización de regalos TikTok
-  const [isSyncingGifts, setIsSyncingGifts] = useState(false);
-
   // Filtro de catálogo visual y modal de regla
   const [giftSearch, setGiftSearch] = useState('');
+  const [visibleCatalogLimit, setVisibleCatalogLimit] = useState(60);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<MappingFormState>(EMPTY_FORM);
   const [isSavingMapping, setIsSavingMapping] = useState(false);
@@ -94,6 +88,10 @@ export function MappingsView() {
   const [customGiftName, setCustomGiftName] = useState('');
   const [customGiftDiamonds, setCustomGiftDiamonds] = useState('1');
   const [customGiftUrl, setCustomGiftUrl] = useState('');
+
+  // Modal de confirmación para eliminar regla
+  const [mappingToDelete, setMappingToDelete] = useState<EventMappingWithAction | null>(null);
+  const [isDeletingMapping, setIsDeletingMapping] = useState(false);
 
   useEffect(() => {
     if (selectedGameDetail?.config) {
@@ -106,12 +104,72 @@ export function MappingsView() {
     const q = giftSearch.trim().toLowerCase();
     if (!q) return gifts;
     return gifts.filter(
-      (g) => g.name.toLowerCase().includes(q) || String(g.giftId).includes(q),
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        String(g.diamondCount).includes(q) ||
+        String(g.giftId).includes(q),
     );
   }, [gifts, giftSearch]);
 
+  const visibleCatalogGifts = useMemo(
+    () => filteredGifts.slice(0, visibleCatalogLimit),
+    [filteredGifts, visibleCatalogLimit],
+  );
+
+  const handleSyncCatalogGifts = async (): Promise<void> => {
+    setIsSyncingCatalog(true);
+    try {
+      const res = await api.syncTikTokGifts({
+        countryCode: giftsCountryCode,
+        force: true,
+      });
+      await refreshGifts(res.countryCode);
+      if (selectedGameId) {
+        await refreshSelectedGame(selectedGameId);
+      }
+      pushToast('success', res.message);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'No se pudo sincronizar el catálogo de TikTok.';
+      pushToast('error', msg);
+    } finally {
+      setIsSyncingCatalog(false);
+    }
+  };
+
   const actions = selectedGameDetail?.actions ?? [];
   const mappings = selectedGameDetail?.mappings ?? [];
+
+  const sabotageActions = useMemo(
+    () => actions.filter((a) => a.category.toLowerCase().includes('sabot')),
+    [actions],
+  );
+  const helpActions = useMemo(
+    () => actions.filter((a) => !a.category.toLowerCase().includes('sabot')),
+    [actions],
+  );
+
+  const mappedActionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of mappings) {
+      counts.set(m.gameActionId, (counts.get(m.gameActionId) ?? 0) + 1);
+    }
+    return counts;
+  }, [mappings]);
+
+  const selectedFormAction = useMemo(
+    () => actions.find((a) => a.id === form.gameActionId) ?? null,
+    [actions, form.gameActionId],
+  );
+
+  const sabotageMappings = useMemo(
+    () => mappings.filter((m) => m.gameAction.category.toLowerCase().includes('sabot')),
+    [mappings],
+  );
+  const helpMappings = useMemo(
+    () => mappings.filter((m) => !m.gameAction.category.toLowerCase().includes('sabot')),
+    [mappings],
+  );
 
   const handleSaveColumnTitles = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -132,30 +190,26 @@ export function MappingsView() {
     }
   };
 
-  const handleSyncGifts = async (): Promise<void> => {
-    setIsSyncingGifts(true);
-    try {
-      const res = await api.syncTikTokGifts({
-        username: user?.tiktokUsername ?? undefined,
-        countryCode: user?.countryCode ?? giftsCountryCode,
-        force: true,
-      });
-      await refreshGifts(res.countryCode);
-      pushToast(res.source === 'tiktok_live' ? 'success' : 'info', res.message);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron sincronizar los regalos.';
-      pushToast('error', msg);
-    } finally {
-      setIsSyncingGifts(false);
-    }
-  };
+  const openCreateModal = (
+    preselectedGift?: GiftCatalogItem,
+    preferredBand?: 'sabotage' | 'help',
+    preselectedActionId?: string,
+  ): void => {
+    const explicitAction = preselectedActionId
+      ? actions.find((a) => a.id === preselectedActionId)
+      : undefined;
+    const preferredAction =
+      explicitAction ??
+      (preferredBand === 'sabotage'
+        ? sabotageActions[0]
+        : preferredBand === 'help'
+          ? helpActions[0]
+          : undefined);
 
-  const openCreateModal = (preselectedGift?: GiftCatalogItem): void => {
-    const firstAction = actions[0];
+    const firstAction = preferredAction ?? actions[0];
     setForm({
       ...EMPTY_FORM,
       gameActionId: firstAction?.id ?? '',
-      paramsOverrideJson: firstAction?.defaultParamsJson ?? '{}',
       ...(preselectedGift
         ? {
             eventType: 'GIFT',
@@ -180,10 +234,6 @@ export function MappingsView() {
       giftImageUrl: mapping.giftImageUrl ?? '',
       threshold: mapping.threshold !== null ? String(mapping.threshold) : '100',
       chatKeyword: mapping.chatKeyword ?? '',
-      paramsOverrideJson: mapping.paramsOverrideJson ?? mapping.gameAction.defaultParamsJson ?? '{}',
-      cooldownMs: String(mapping.cooldownMs),
-      priority: String(mapping.priority),
-      streakMode: mapping.streakMode,
       isEnabled: mapping.isEnabled,
     });
     setIsModalOpen(true);
@@ -202,6 +252,16 @@ export function MappingsView() {
   const handleSaveMapping = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!selectedGameId) return;
+
+    if (form.eventType === 'GIFT' && !form.tiktokGiftId.trim()) {
+      pushToast('warning', 'Selecciona primero un regalo de TikTok del catálogo visual.');
+      return;
+    }
+
+    if (!form.gameActionId) {
+      pushToast('warning', 'Selecciona la acción del juego que se activará.');
+      return;
+    }
 
     setIsSavingMapping(true);
     try {
@@ -232,15 +292,27 @@ export function MappingsView() {
           form.eventType === 'CHAT_COMMAND' && form.chatKeyword.trim()
             ? form.chatKeyword.trim()
             : null,
-        paramsOverrideJson: form.paramsOverrideJson.trim() || '{}',
-        cooldownMs: Number(form.cooldownMs) || 0,
-        priority: Number(form.priority) || 0,
-        streakMode: form.streakMode,
+        // Hereda automáticamente los parámetros globales configurados por el Administrador
+        paramsOverrideJson: null,
+        cooldownMs: 1500,
+        priority: 10,
+        streakMode: 'ON_REPEAT_END' as const,
         isEnabled: form.isEnabled,
       };
 
       if (form.id) {
-        await api.updateMapping(selectedGameId, form.id, payload);
+        await api.updateMapping(selectedGameId, form.id, {
+          gameActionId: payload.gameActionId,
+          eventType: payload.eventType,
+          tiktokGiftId: payload.tiktokGiftId,
+          tiktokGiftName: payload.tiktokGiftName,
+          giftCoinValue: payload.giftCoinValue,
+          giftImageUrl: payload.giftImageUrl,
+          threshold: payload.threshold,
+          chatKeyword: payload.chatKeyword,
+          paramsOverrideJson: null,
+          isEnabled: payload.isEnabled,
+        });
         pushToast('success', 'Regla actualizada correctamente.');
       } else {
         await api.createMapping(selectedGameId, payload);
@@ -268,16 +340,24 @@ export function MappingsView() {
     }
   };
 
-  const handleDeleteMapping = async (mapping: EventMappingWithAction): Promise<void> => {
+  const handleDeleteMapping = (mapping: EventMappingWithAction): void => {
     if (!selectedGameId) return;
-    if (!window.confirm('¿Eliminar esta regla de tu configuración?')) return;
+    setMappingToDelete(mapping);
+  };
+
+  const confirmDeleteMapping = async (): Promise<void> => {
+    if (!selectedGameId || !mappingToDelete) return;
+    setIsDeletingMapping(true);
     try {
-      await api.deleteMapping(selectedGameId, mapping.id);
+      await api.deleteMapping(selectedGameId, mappingToDelete.id);
       await refreshSelectedGame(selectedGameId);
+      setMappingToDelete(null);
       pushToast('info', 'Regla eliminada.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar la regla.';
       pushToast('error', msg);
+    } finally {
+      setIsDeletingMapping(false);
     }
   };
 
@@ -320,41 +400,22 @@ export function MappingsView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <TutorialButton section="rules" />
           <select
             value={selectedGameId ?? ''}
             onChange={(e) => void selectGame(e.target.value || null, true)}
             className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
           >
-            {games.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            disabled={isSyncingGifts}
-            onClick={() => void handleSyncGifts()}
-            className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
-          >
-            {isSyncingGifts ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+            {games.filter((g) => g.hasAccess).length === 0 ? (
+              <option value="">Sin juegos desbloqueados (revisa Suscripción)</option>
             ) : (
-              <RefreshCw className="h-4 w-4" />
+              games.map((g) => (
+                <option key={g.id} value={g.id} disabled={!g.hasAccess}>
+                  {g.hasAccess ? g.name : `${g.name} (Requiere suscripción)`}
+                </option>
+              ))
             )}
-            Sincronizar Regalos de mi Cuenta TikTok
-          </button>
-
-          <button
-            type="button"
-            disabled={!selectedGameId || actions.length === 0}
-            onClick={() => openCreateModal()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva Regla
-          </button>
+          </select>
         </div>
       </div>
 
@@ -411,129 +472,277 @@ export function MappingsView() {
         </form>
       )}
 
-      {/* Tus reglas activas para este juego */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-white">
-            Mis Reglas Configuradas ({mappings.length})
-          </h3>
-        </div>
+      {/* Columnas de Bandos (SABOTAJES / AYUDAS) con botón "+ Nueva Regla" debajo de los títulos */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {(
+          [
+            {
+              key: 'sabotage' as const,
+              title: sabotageTitle || 'SABOTAJES',
+              items: sabotageMappings,
+              accentBorder: 'border-rose-500/30',
+              headerBg: 'bg-rose-500/10',
+              titleColor: 'text-rose-300',
+              btnClass:
+                'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25',
+              Icon: Flame,
+            },
+            {
+              key: 'help' as const,
+              title: helpTitle || 'AYUDAS',
+              items: helpMappings,
+              accentBorder: 'border-emerald-500/30',
+              headerBg: 'bg-emerald-500/10',
+              titleColor: 'text-emerald-300',
+              btnClass:
+                'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
+              Icon: Shield,
+            },
+          ] as const
+        ).map((column) => {
+          const BandIcon = column.Icon;
+          return (
+            <div
+              key={column.key}
+              className={`flex flex-col space-y-3 rounded-2xl border ${column.accentBorder} bg-zinc-900/50 p-4`}
+            >
+              {/* Título de la columna */}
+              <div
+                className={`flex items-center justify-between rounded-xl ${column.headerBg} px-4 py-2.5`}
+              >
+                <div className={`flex items-center gap-2 text-sm font-extrabold tracking-wide uppercase ${column.titleColor}`}>
+                  <BandIcon className="h-4 w-4" />
+                  <span>{column.title}</span>
+                </div>
+                <span className="rounded-full bg-zinc-950/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                  {column.items.length} reglas
+                </span>
+              </div>
 
-        {mappings.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
-            <p className="text-sm text-zinc-400">
-              Todavía no tienes reglas configuradas para este juego. Haz clic en cualquier regalo del
-              catálogo inferior o en <strong>Nueva Regla</strong>.
-            </p>
+              {/* Botón "+ Nueva Regla" ubicado debajo del título de cada columna */}
+              <button
+                type="button"
+                disabled={!selectedGameId || actions.length === 0}
+                onClick={() => openCreateModal(undefined, column.key)}
+                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${column.btnClass}`}
+              >
+                <Plus className="h-4 w-4" />
+                + Nueva Regla para {column.title}
+              </button>
+
+              {column.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
+                  Aún no tienes reglas en <strong>{column.title}</strong>. Usa el botón superior o
+                  elige un regalo del catálogo.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {column.items.map((mapping) => (
+                    <div
+                      key={mapping.id}
+                      className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${
+                        mapping.isEnabled
+                          ? 'border-zinc-800 bg-zinc-950/70'
+                          : 'border-zinc-800/50 bg-zinc-950/40 opacity-60'
+                      }`}
+                    >
+                      {mapping.eventType === 'GIFT' ? (
+                        <GiftAvatar
+                          name={mapping.tiktokGiftName ?? 'Regalo'}
+                          imageUrl={mapping.giftImageUrl}
+                          diamondCount={mapping.giftCoinValue}
+                          size="md"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-fuchsia-400">
+                          <Gift className="h-5 w-5" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-bold text-white">
+                            {mapping.eventType === 'GIFT'
+                              ? mapping.tiktokGiftName ?? `Regalo #${mapping.tiktokGiftId}`
+                              : mapping.eventType === 'LIKE_THRESHOLD'
+                                ? `Cada ${mapping.threshold} Likes`
+                                : mapping.eventType === 'CHAT_COMMAND'
+                                  ? `Chat: ${mapping.chatKeyword}`
+                                  : EVENT_TYPE_LABELS[mapping.eventType]}
+                          </span>
+                          {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                              <Coins className="h-2.5 w-2.5" />
+                              {mapping.giftCoinValue}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="mt-0.5 truncate text-xs text-zinc-200">
+                          → <strong>{mapping.gameAction.displayName}</strong>
+                        </p>
+                        {mapping.gameAction.description && (
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                            {mapping.gameAction.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleMapping(mapping)}
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                            mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
+                          }`}
+                          title={mapping.isEnabled ? 'Desactivar regla' : 'Activar regla'}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                              mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(mapping)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                          title="Editar regla"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMapping(mapping)}
+                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                          title="Eliminar regla"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Catálogo de Acciones del Juego organizadas en Sabotajes y Ayudas */}
+      {selectedGameId && actions.length > 0 && (
+        <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Catálogo de Acciones de {selectedGameDetail?.name ?? 'este juego'} (
+                {actions.length} disponibles)
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Haz clic en cualquier acción de{' '}
+                <span className="font-semibold text-rose-300">{sabotageTitle || 'SABOTAJES'}</span>{' '}
+                o <span className="font-semibold text-emerald-300">{helpTitle || 'AYUDAS'}</span>{' '}
+                para asignarla directamente a un regalo o evento de TikTok.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
+                <Flame className="h-3 w-3" />
+                {sabotageActions.length} Sabotajes
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                <Shield className="h-3 w-3" />
+                {helpActions.length} Ayudas
+              </span>
+            </div>
           </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {mappings.map((mapping) => {
-              const isSabotage = mapping.gameAction.category.toLowerCase().includes('sabot');
-              const bandLabel = isSabotage ? sabotageTitle : helpTitle;
 
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(
+              [
+                {
+                  key: 'sabotage' as const,
+                  heading: sabotageTitle || 'SABOTAJES',
+                  list: sabotageActions,
+                  borderClass: 'border-rose-500/25',
+                  bgClass: 'bg-rose-950/15',
+                  headingColor: 'text-rose-300',
+                  badgeClass: 'bg-rose-500/15 text-rose-200',
+                  hoverClass: 'hover:border-rose-500/55 hover:bg-rose-950/30',
+                  Icon: Flame,
+                },
+                {
+                  key: 'help' as const,
+                  heading: helpTitle || 'AYUDAS',
+                  list: helpActions,
+                  borderClass: 'border-emerald-500/25',
+                  bgClass: 'bg-emerald-950/15',
+                  headingColor: 'text-emerald-300',
+                  badgeClass: 'bg-emerald-500/15 text-emerald-200',
+                  hoverClass: 'hover:border-emerald-500/55 hover:bg-emerald-950/30',
+                  Icon: Shield,
+                },
+              ] as const
+            ).map((group) => {
+              const GroupIcon = group.Icon;
               return (
                 <div
-                  key={mapping.id}
-                  className={`flex items-center gap-3 rounded-2xl border p-4 transition ${
-                    mapping.isEnabled
-                      ? 'border-zinc-800 bg-zinc-900/70'
-                      : 'border-zinc-800/50 bg-zinc-950/60 opacity-60'
-                  }`}
+                  key={group.key}
+                  className={`space-y-2.5 rounded-xl border ${group.borderClass} ${group.bgClass} p-3.5`}
                 >
-                  {mapping.eventType === 'GIFT' ? (
-                    <GiftAvatar
-                      name={mapping.tiktokGiftName ?? 'Regalo'}
-                      imageUrl={mapping.giftImageUrl}
-                      diamondCount={mapping.giftCoinValue}
-                      size="md"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 text-fuchsia-400">
-                      <Gift className="h-5 w-5" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-bold text-white">
-                        {mapping.eventType === 'GIFT'
-                          ? mapping.tiktokGiftName ?? `Regalo #${mapping.tiktokGiftId}`
-                          : mapping.eventType === 'LIKE_THRESHOLD'
-                            ? `Cada ${mapping.threshold} Likes`
-                            : mapping.eventType === 'CHAT_COMMAND'
-                              ? `Chat: ${mapping.chatKeyword}`
-                              : EVENT_TYPE_LABELS[mapping.eventType]}
-                      </span>
-                      {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                          <Coins className="h-2.5 w-2.5" />
-                          {mapping.giftCoinValue}
-                        </span>
-                      )}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          isSabotage
-                            ? 'bg-rose-500/15 text-rose-300'
-                            : 'bg-emerald-500/15 text-emerald-300'
-                        }`}
-                      >
-                        {bandLabel}
-                      </span>
-                    </div>
-
-                    <p className="mt-0.5 truncate text-xs text-zinc-300">
-                      → <strong>{mapping.gameAction.displayName}</strong>{' '}
-                      <span className="font-mono text-[10px] text-zinc-500">
-                        ({mapping.gameAction.actionKey})
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-500">
-                      Prioridad {mapping.priority} · Cooldown {mapping.cooldownMs}ms ·{' '}
-                      {mapping.streakMode === 'PER_UNIT' ? 'Por unidad' : 'Al terminar combo'}
-                    </p>
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide uppercase ${group.headingColor}`}
+                    >
+                      <GroupIcon className="h-3.5 w-3.5" />
+                      {group.heading} ({group.list.length})
+                    </span>
                   </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleMapping(mapping)}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                        mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
-                      }`}
-                      title={mapping.isEnabled ? 'Desactivar regla' : 'Activar regla'}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                          mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(mapping)}
-                      className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-                      title="Editar regla"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteMapping(mapping)}
-                      className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
-                      title="Eliminar regla"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {group.list.map((action) => {
+                      const assignedCount = mappedActionCounts.get(action.id) ?? 0;
+                      return (
+                        <button
+                          key={action.id}
+                          type="button"
+                          onClick={() => openCreateModal(undefined, group.key, action.id)}
+                          className={`group flex flex-col justify-between rounded-xl border border-zinc-800/90 bg-zinc-950/80 p-3 text-left transition ${group.hoverClass}`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-bold text-white">{action.displayName}</p>
+                              {assignedCount > 0 && (
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${group.badgeClass}`}
+                                >
+                                  {assignedCount} {assignedCount === 1 ? 'regla' : 'reglas'}
+                                </span>
+                              )}
+                            </div>
+                            {action.description && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                                {action.description}
+                              </p>
+                            )}
+                          </div>
+                          <div className="mt-2 flex items-center justify-end pt-1">
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-fuchsia-300 opacity-80 group-hover:opacity-100">
+                              <Plus className="h-3 w-3" />
+                              Asignar regalo
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Catálogo visual de regalos por país */}
       <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
@@ -547,17 +756,34 @@ export function MappingsView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
                 value={giftSearch}
-                onChange={(e) => setGiftSearch(e.target.value)}
-                placeholder="Buscar regalo o ID..."
-                className="w-48 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
+                onChange={(e) => {
+                  setGiftSearch(e.target.value);
+                  setVisibleCatalogLimit(60);
+                }}
+                placeholder="Buscar por nombre, monedas o ID..."
+                className="w-56 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
               />
             </div>
+
+            <button
+              type="button"
+              disabled={isSyncingCatalog}
+              onClick={() => void handleSyncCatalogGifts()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-1.5 text-xs font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:opacity-50"
+            >
+              {isSyncingCatalog ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Sincronizar TikTok
+            </button>
 
             <button
               type="button"
@@ -570,42 +796,81 @@ export function MappingsView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {filteredGifts.map((gift) => (
-            <button
-              key={gift.id}
-              type="button"
-              onClick={() => openCreateModal(gift)}
-              className="group flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 text-center transition hover:border-fuchsia-500/60 hover:bg-zinc-900"
-            >
-              <GiftAvatar
-                name={gift.name}
-                imageUrl={gift.imageUrl}
-                diamondCount={gift.diamondCount}
-                size="lg"
-              />
-              <div className="w-full">
-                <p className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
-                  {gift.name}
-                </p>
-                <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-300">
-                  <Coins className="h-3 w-3" />
-                  {gift.diamondCount.toLocaleString()}
-                </p>
+        {visibleCatalogGifts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 py-10 text-center text-xs text-zinc-500">
+            No se encontraron regalos que coincidan con "{giftSearch}".
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {visibleCatalogGifts.map((gift) => (
+                <button
+                  key={gift.id}
+                  type="button"
+                  onClick={() => openCreateModal(gift)}
+                  title={`${gift.name} — ${gift.diamondCount.toLocaleString()} monedas (ID ${gift.giftId})`}
+                  className="group flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 text-center transition hover:border-fuchsia-500/60 hover:bg-zinc-900"
+                >
+                  <GiftAvatar
+                    name={gift.name}
+                    imageUrl={gift.imageUrl}
+                    diamondCount={gift.diamondCount}
+                    size="lg"
+                  />
+                  <div className="w-full">
+                    <p className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
+                      {gift.name}
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-300">
+                      <Coins className="h-3 w-3" />
+                      {gift.diamondCount.toLocaleString()}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {filteredGifts.length > visibleCatalogLimit && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
+                <span className="text-xs text-zinc-400">
+                  Mostrando {visibleCatalogGifts.length} de {filteredGifts.length} regalos
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit((prev) => prev + 60)}
+                    className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-fuchsia-500/60 hover:text-white"
+                  >
+                    Cargar más (+60)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogLimit(filteredGifts.length)}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
+                  >
+                    Ver todos ({filteredGifts.length})
+                  </button>
+                </div>
               </div>
-            </button>
-          ))}
-        </div>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Modal Crear / Editar Regla */}
+      {/* Modal Simplificado: Crear / Editar Regla */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">
-                {form.id ? 'Editar Regla de Evento' : 'Nueva Regla de Evento'}
-              </h3>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-white">
+                  {form.id ? 'Editar Regla' : 'Nueva Regla Interactiva'}
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Elige el regalo o evento de TikTok y selecciona qué ocurrirá en tu partida de
+                  Roblox.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -615,16 +880,19 @@ export function MappingsView() {
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleSaveMapping(e)} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">Tipo de Evento TikTok</label>
+            <form onSubmit={(e) => void handleSaveMapping(e)} className="space-y-5">
+              {/* Paso 1: Disparador de TikTok */}
+              <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <label className="text-xs font-bold tracking-wide text-cyan-300 uppercase">
+                    1. ¿Qué dispara esta regla en TikTok Live?
+                  </label>
                   <select
                     value={form.eventType}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, eventType: e.target.value as EventType }))
                     }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
+                    className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
                   >
                     {Object.entries(EVENT_TYPE_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
@@ -634,177 +902,209 @@ export function MappingsView() {
                   </select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">Acción en Roblox</label>
-                  <select
-                    required
-                    value={form.gameActionId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      const found = actions.find((a) => a.id === nextId);
-                      setForm((prev) => ({
-                        ...prev,
-                        gameActionId: nextId,
-                        paramsOverrideJson: found?.defaultParamsJson ?? prev.paramsOverrideJson,
-                      }));
-                    }}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-                  >
-                    {actions.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        [{a.category}] {a.displayName} ({a.actionKey})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                {form.eventType === 'GIFT' && (
+                  <GiftPicker
+                    gifts={gifts}
+                    countryCode={giftsCountryCode}
+                    selectedGiftId={form.tiktokGiftId}
+                    selectedGiftName={form.tiktokGiftName}
+                    selectedGiftCoins={form.giftCoinValue}
+                    selectedGiftImageUrl={form.giftImageUrl}
+                    onSelectGift={handleSelectGiftInForm}
+                  />
+                )}
 
-              {form.eventType === 'GIFT' && (
-                <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-                  <div className="flex items-center gap-3">
-                    <GiftAvatar
-                      name={form.tiktokGiftName || 'Regalo'}
-                      imageUrl={form.giftImageUrl || null}
-                      diamondCount={Number(form.giftCoinValue) || 1}
-                      size="md"
+                {form.eventType === 'LIKE_THRESHOLD' && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-300">
+                      ¿Cada cuántos likes acumulados se activa?
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={form.threshold}
+                      onChange={(e) => setForm((prev) => ({ ...prev, threshold: e.target.value }))}
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
                     />
-                    <div className="flex-1">
-                      <label className="text-xs font-medium text-zinc-300">
-                        Elegir rápido del catálogo ({giftsCountryCode})
-                      </label>
-                      <select
-                        value={form.tiktokGiftId}
-                        onChange={(e) => {
-                          const found = gifts.find((g) => String(g.giftId) === e.target.value);
-                          if (found) handleSelectGiftInForm(found);
-                        }}
-                        className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-                      >
-                        <option value="">-- Seleccionar regalo --</option>
-                        {gifts.map((g) => (
-                          <option key={g.id} value={String(g.giftId)}>
-                            {g.name} ({g.diamondCount} diamantes — ID {g.giftId})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                   </div>
+                )}
 
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Gift ID</label>
-                      <input
-                        type="number"
-                        value={form.tiktokGiftId}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, tiktokGiftId: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Nombre Regalo</label>
-                      <input
-                        type="text"
-                        value={form.tiktokGiftName}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, tiktokGiftName: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Diamantes</label>
-                      <input
-                        type="number"
-                        value={form.giftCoinValue}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, giftCoinValue: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
-                      />
-                    </div>
+                {form.eventType === 'CHAT_COMMAND' && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-300">
+                      Palabra o comando en el chat (ej: !saltar)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={form.chatKeyword}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, chatKeyword: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
+                    />
                   </div>
-                </div>
-              )}
-
-              {form.eventType === 'LIKE_THRESHOLD' && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">
-                    Umbral de likes acumulados
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={form.threshold}
-                    onChange={(e) => setForm((prev) => ({ ...prev, threshold: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  />
-                </div>
-              )}
-
-              {form.eventType === 'CHAT_COMMAND' && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">
-                    Comando en chat (ej: !tnt)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.chatKeyword}
-                    onChange={(e) => setForm((prev) => ({ ...prev, chatKeyword: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  />
-                </div>
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Cooldown (ms)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.cooldownMs}
-                    onChange={(e) => setForm((prev) => ({ ...prev, cooldownMs: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Prioridad (0-100)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={form.priority}
-                    onChange={(e) => setForm((prev) => ({ ...prev, priority: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Modo Racha (Streaks)</label>
-                  <select
-                    value={form.streakMode}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, streakMode: e.target.value as StreakMode }))
-                    }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  >
-                    <option value="ON_REPEAT_END">Al finalizar combo</option>
-                    <option value="PER_UNIT">Por cada unidad</option>
-                  </select>
-                </div>
+                )}
               </div>
 
-              <ParamEditor
-                label="Parámetros personalizados de la acción"
-                valueJson={form.paramsOverrideJson}
-                onChangeJson={(nextJson) =>
-                  setForm((prev) => ({ ...prev, paramsOverrideJson: nextJson }))
-                }
-              />
+              {/* Paso 2: Selector visual de Acción del Juego agrupada en Ayudas y Sabotajes */}
+              <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold tracking-wide text-fuchsia-300 uppercase">
+                    2. ¿Qué acción ocurrirá en el juego?
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
+                    <Sparkles className="h-3 w-3 text-cyan-400" />
+                    Parámetros equilibrados automáticamente
+                  </span>
+                </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+                <div className="max-h-64 space-y-4 overflow-y-auto pr-1">
+                  {helpActions.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-wide text-emerald-300 uppercase">
+                        <Shield className="h-3.5 w-3.5" />
+                        {helpTitle || 'AYUDAS'} ({helpActions.length})
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {helpActions.map((action) => {
+                          const selected = form.gameActionId === action.id;
+                          return (
+                            <button
+                              key={action.id}
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({ ...prev, gameActionId: action.id }))
+                              }
+                              className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                                selected
+                                  ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40'
+                                  : 'border-zinc-800 bg-zinc-900/75 hover:border-emerald-500/40'
+                              }`}
+                            >
+                              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300">
+                                <Shield className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <p className="truncate text-xs font-bold text-white">
+                                    {action.displayName}
+                                  </p>
+                                  {selected && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                                  )}
+                                </div>
+                                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                                  {action.description || 'Otorga una ventaja al jugador en Roblox.'}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {sabotageActions.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-wide text-rose-300 uppercase">
+                        <Flame className="h-3.5 w-3.5" />
+                        {sabotageTitle || 'SABOTAJES'} ({sabotageActions.length})
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {sabotageActions.map((action) => {
+                          const selected = form.gameActionId === action.id;
+                          return (
+                            <button
+                              key={action.id}
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({ ...prev, gameActionId: action.id }))
+                              }
+                              className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                                selected
+                                  ? 'border-rose-400 bg-rose-500/15 ring-1 ring-rose-400/40'
+                                  : 'border-zinc-800 bg-zinc-900/75 hover:border-rose-500/40'
+                              }`}
+                            >
+                              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-300">
+                                <Flame className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <p className="truncate text-xs font-bold text-white">
+                                    {action.displayName}
+                                  </p>
+                                  {selected && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                                  )}
+                                </div>
+                                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                                  {action.description ||
+                                    'Lanza un obstáculo o trampa contra el jugador en Roblox.'}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {selectedFormAction?.description && (
+                  <div
+                    className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      selectedFormAction.category.toLowerCase().includes('sabot')
+                        ? 'border-rose-500/25 bg-rose-950/20 text-rose-200'
+                        : 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                    }`}
+                  >
+                    {selectedFormAction.category.toLowerCase().includes('sabot') ? (
+                      <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                    ) : (
+                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    )}
+                    <p className="leading-relaxed">
+                      <strong>{selectedFormAction.displayName}:</strong>{' '}
+                      {selectedFormAction.description}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Paso 3: Interruptor simple Activa / Inactiva */}
+              <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-950/70 px-4 py-3.5">
+                <div>
+                  <p className="text-xs font-bold text-white">Estado de la regla</p>
+                  <p className="text-[11px] text-zinc-400">
+                    {form.isEnabled
+                      ? 'Activa: se ejecutará inmediatamente cuando llegue el evento en tu live.'
+                      : 'Inactiva: guardada pero pausada temporalmente.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={form.isEnabled}
+                  onClick={() => setForm((prev) => ({ ...prev, isEnabled: !prev.isEnabled }))}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                    form.isEnabled
+                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      form.isEnabled ? 'bg-emerald-400' : 'bg-zinc-600'
+                    }`}
+                  />
+                  {form.isEnabled ? 'Activa' : 'Inactiva'}
+                </button>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
@@ -815,7 +1115,7 @@ export function MappingsView() {
                 <button
                   type="submit"
                   disabled={isSavingMapping}
-                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-600/20 hover:brightness-110 disabled:opacity-50"
                 >
                   {isSavingMapping && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {form.id ? 'Guardar Cambios' : 'Crear Regla'}
@@ -904,6 +1204,22 @@ export function MappingsView() {
           </div>
         </div>
       )}
+
+      {/* Modal de Confirmación para Eliminar Regla */}
+      <ConfirmModal
+        open={mappingToDelete !== null}
+        variant="danger"
+        title="Eliminar Regla"
+        description={
+          mappingToDelete
+            ? `¿Eliminar la regla asociada a "${mappingToDelete.gameAction.displayName}"${mappingToDelete.tiktokGiftName ? ` (${mappingToDelete.tiktokGiftName})` : ''}? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Eliminar Regla"
+        isLoading={isDeletingMapping}
+        onConfirm={confirmDeleteMapping}
+        onCancel={() => setMappingToDelete(null)}
+      />
     </div>
   );
 }

@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { SUPPORTED_COUNTRIES, type UserRole } from '@tiksync/shared';
 import {
+  DEFAULT_ALLOWED_MENUS,
+  MENU_PERMISSION_DEFINITIONS,
+  SUPPORTED_COUNTRIES,
+  type UserRole,
+} from '@tiksync/shared';
+import {
+  Ban,
   CheckCircle2,
+  Crown,
   Edit3,
+  KeyRound,
   Loader2,
+  MailCheck,
+  MailWarning,
   Plus,
   RefreshCw,
   Search,
@@ -15,16 +25,20 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, type AdminUserRow } from '../lib/api';
+import { api, type AdminSubscriptionPlanRow, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { ConfirmModal } from './ConfirmModal';
+import { UserMenuPermissionsModal } from './UserMenuPermissionsModal';
 
 interface UserFormState {
   id: string | null;
+  username: string;
   name: string;
   email: string;
   password: string;
   role: UserRole;
   isActive: boolean;
+  emailVerified: boolean;
   tiktokUsername: string;
   robloxUsername: string;
   countryCode: string;
@@ -32,11 +46,13 @@ interface UserFormState {
 
 const EMPTY_USER_FORM: UserFormState = {
   id: null,
+  username: '',
   name: '',
   email: '',
   password: '',
   role: 'STREAMER',
   isActive: true,
+  emailVerified: true,
   tiktokUsername: '',
   robloxUsername: '',
   countryCode: 'VE',
@@ -55,17 +71,90 @@ export function AdminUsersPanel() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<UserFormState>(EMPTY_USER_FORM);
   const [isSaving, setIsSaving] = useState(false);
+  const [permissionsUser, setPermissionsUser] = useState<AdminUserRow | null>(null);
+  const [userToDelete, setUserToDelete] = useState<AdminUserRow | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  // Asignación manual de plan a un usuario y cancelación de plan actual (Regla de Plan Único)
+  const [plans, setPlans] = useState<AdminSubscriptionPlanRow[]>([]);
+  const [assignUser, setAssignUser] = useState<AdminUserRow | null>(null);
+  const [assignPlanId, setAssignPlanId] = useState('');
+  const [assignGrantBonus, setAssignGrantBonus] = useState(true);
+  const [assignReference, setAssignReference] = useState('');
+  const [isAssigningPlan, setIsAssigningPlan] = useState(false);
+  const [cancelPlanUser, setCancelPlanUser] = useState<AdminUserRow | null>(null);
+  const [isCancellingPlan, setIsCancellingPlan] = useState(false);
 
   const loadUsers = async (): Promise<void> => {
     setIsLoading(true);
     try {
-      const list = await api.adminGetUsers();
+      const [list, planList] = await Promise.all([api.adminGetUsers(), api.adminGetPlans()]);
       setUsers(list);
+      setPlans(planList);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudieron cargar los usuarios.';
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openAssignPlanModal = (u: AdminUserRow): void => {
+    if (u.activeSubscription) {
+      setCancelPlanUser(u);
+      return;
+    }
+    setAssignUser(u);
+    setAssignPlanId(plans.find((p) => p.isActive)?.id ?? plans[0]?.id ?? '');
+    setAssignGrantBonus(true);
+    setAssignReference('');
+  };
+
+  const confirmCancelActivePlan = async (): Promise<void> => {
+    if (!cancelPlanUser?.activeSubscription) return;
+    setIsCancellingPlan(true);
+    setBusyId(cancelPlanUser.id);
+    try {
+      await api.adminCancelSubscription(cancelPlanUser.activeSubscription.id);
+      pushToast(
+        'warning',
+        `Plan "${cancelPlanUser.activeSubscription.planName}" cancelado para @${cancelPlanUser.username}. Ahora puedes asignarle un nuevo plan.`,
+      );
+      setCancelPlanUser(null);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cancelar el plan actual.';
+      pushToast('error', msg);
+    } finally {
+      setIsCancellingPlan(false);
+      setBusyId(null);
+    }
+  };
+
+  const handleAssignPlan = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!assignUser || !assignPlanId) return;
+    setIsAssigningPlan(true);
+    try {
+      const res = await api.adminAssignSubscription({
+        userId: assignUser.id,
+        planId: assignPlanId,
+        grantBonusDays: assignGrantBonus,
+        paymentReference: assignReference.trim() || null,
+      });
+      pushToast(
+        'success',
+        res.emailDelivery?.deliveredVia === 'smtp'
+          ? `Plan asignado a @${assignUser.username} y notificación enviada a ${assignUser.email}.`
+          : `Plan asignado y activado correctamente para @${assignUser.username}.`,
+      );
+      setAssignUser(null);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo asignar el plan.';
+      pushToast('error', msg);
+    } finally {
+      setIsAssigningPlan(false);
     }
   };
 
@@ -80,6 +169,7 @@ export function AdminUsersPanel() {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (!q) return true;
       return (
+        u.username.toLowerCase().includes(q) ||
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         (u.tiktokUsername?.toLowerCase().includes(q) ?? false) ||
@@ -105,11 +195,13 @@ export function AdminUsersPanel() {
   const openEditModal = (u: AdminUserRow): void => {
     setForm({
       id: u.id,
+      username: u.username,
       name: u.name,
       email: u.email,
       password: '',
       role: u.role,
       isActive: u.isActive,
+      emailVerified: u.emailVerified,
       tiktokUsername: u.tiktokUsername ?? '',
       robloxUsername: u.robloxUsername ?? '',
       countryCode: u.countryCode ?? 'VE',
@@ -123,28 +215,34 @@ export function AdminUsersPanel() {
     try {
       if (form.id) {
         await api.adminUpdateUser(form.id, {
+          username: form.username.trim(),
           name: form.name.trim(),
           email: form.email.trim(),
           ...(form.password.trim() ? { password: form.password } : {}),
           role: form.role,
           isActive: form.isActive,
+          emailVerified: form.emailVerified,
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
           countryCode: form.countryCode,
         });
-        pushToast('success', `Usuario ${form.name} actualizado.`);
+        pushToast('success', `Usuario @${form.username.trim()} actualizado.`);
       } else {
         await api.adminCreateUser({
+          username: form.username.trim(),
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
           role: form.role,
           isActive: form.isActive,
+          emailVerified: form.emailVerified,
+          subscriptionStatus: 'FREE',
+          allowedMenus: [...DEFAULT_ALLOWED_MENUS],
           tiktokUsername: form.tiktokUsername.trim() || null,
           robloxUsername: form.robloxUsername.trim() || null,
           countryCode: form.countryCode,
         });
-        pushToast('success', `Usuario ${form.name} (${form.role}) creado correctamente.`);
+        pushToast('success', `Usuario @${form.username.trim()} (${form.role}) creado correctamente.`);
       }
       setIsModalOpen(false);
       await loadUsers();
@@ -191,19 +289,24 @@ export function AdminUsersPanel() {
     }
   };
 
-  const handleDeleteUser = async (u: AdminUserRow): Promise<void> => {
-    if (!window.confirm(`¿Eliminar permanentemente a "${u.name}" (${u.email}) y sus reglas?`)) {
-      return;
-    }
-    setBusyId(u.id);
+  const handleDeleteUser = (u: AdminUserRow): void => {
+    setUserToDelete(u);
+  };
+
+  const confirmDeleteUser = async (): Promise<void> => {
+    if (!userToDelete) return;
+    setIsDeletingUser(true);
+    setBusyId(userToDelete.id);
     try {
-      await api.adminDeleteUser(u.id);
-      pushToast('info', `Usuario ${u.name} eliminado.`);
+      await api.adminDeleteUser(userToDelete.id);
+      pushToast('info', `Usuario ${userToDelete.name} eliminado.`);
+      setUserToDelete(null);
       await loadUsers();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo eliminar el usuario.';
       pushToast('error', msg);
     } finally {
+      setIsDeletingUser(false);
       setBusyId(null);
     }
   };
@@ -299,9 +402,9 @@ export function AdminUsersPanel() {
               <tr>
                 <th className="px-4 py-3">Usuario</th>
                 <th className="px-4 py-3">TikTok / Roblox</th>
-                <th className="px-4 py-3">Rol</th>
+                <th className="px-4 py-3">Rol / Plan</th>
                 <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Reglas</th>
+                <th className="px-4 py-3">Menús / Reglas</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
@@ -313,10 +416,28 @@ export function AdminUsersPanel() {
                   <tr key={u.id} className="transition hover:bg-zinc-900/80">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-white">
-                        {u.name}{' '}
+                        <span className="font-mono text-cyan-300">@{u.username}</span>{' '}
+                        <span className="text-zinc-300">· {u.name}</span>{' '}
                         {isSelf && <span className="text-[10px] text-fuchsia-400">(Tú)</span>}
                       </p>
-                      <p className="text-zinc-400">{u.email}</p>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-zinc-400">
+                        <span>{u.email}</span>
+                        {u.emailVerified ? (
+                          <span
+                            title="Correo verificado"
+                            className="inline-flex items-center text-emerald-400"
+                          >
+                            <MailCheck className="h-3 w-3" />
+                          </span>
+                        ) : (
+                          <span
+                            title="Correo pendiente de verificación"
+                            className="inline-flex items-center text-amber-400"
+                          >
+                            <MailWarning className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">
                       <div className="text-zinc-300">
@@ -326,16 +447,36 @@ export function AdminUsersPanel() {
                       <div className="text-[10px] text-zinc-500">País: {u.countryCode ?? 'VE'}</div>
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          u.role === 'ADMIN'
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                            : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
-                        }`}
-                      >
-                        <Shield className="h-3 w-3" />
-                        {u.role}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={`inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            u.role === 'ADMIN'
+                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                              : 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300'
+                          }`}
+                        >
+                          <Shield className="h-3 w-3" />
+                          {u.role}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="w-fit rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                            {u.activeSubscription
+                              ? u.activeSubscription.planName
+                              : `Plan ${u.subscriptionStatus}`}
+                          </span>
+                          {u.activeSubscription?.isTrial && (
+                            <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-300 uppercase">
+                              PRUEBA
+                            </span>
+                          )}
+                        </div>
+                        {u.activeSubscription?.expiresAt && (
+                          <span className="text-[10px] text-emerald-400">
+                            Vence:{' '}
+                            {new Date(u.activeSubscription.expiresAt).toLocaleDateString('es-ES')}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col gap-1">
@@ -364,10 +505,50 @@ export function AdminUsersPanel() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-zinc-300">
-                      {u._count.mappings} reglas · {u._count.eventLogs} logs
+                      <div className="font-semibold text-cyan-300">
+                        {u.allowedMenus.length}/{MENU_PERMISSION_DEFINITIONS.length} menús
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        {u._count.mappings} reglas · {u._count.eventLogs} logs
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        {u.activeSubscription ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setCancelPlanUser(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-40"
+                            title="El usuario ya tiene un plan activo. Quítalo o cancélalo antes de asignar otro."
+                          >
+                            <Ban className="h-3 w-3" />
+                            Quitar / Cancelar Plan
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy || plans.length === 0}
+                            onClick={() => openAssignPlanModal(u)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-40"
+                            title="Asignar plan de suscripción manualmente"
+                          >
+                            <Crown className="h-3 w-3" />
+                            Asignar Plan
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setPermissionsUser(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-40"
+                          title="Configurar Permisos de Acceso al Menú"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          Permisos
+                        </button>
+
                         <button
                           type="button"
                           disabled={isBusy || isSelf}
@@ -412,7 +593,7 @@ export function AdminUsersPanel() {
                         <button
                           type="button"
                           disabled={isBusy || isSelf}
-                          onClick={() => void handleDeleteUser(u)}
+                          onClick={() => handleDeleteUser(u)}
                           className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-30"
                           title="Eliminar usuario"
                         >
@@ -447,8 +628,22 @@ export function AdminUsersPanel() {
 
             <form onSubmit={(e) => void handleSaveUser(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-medium text-zinc-300">Nombre</label>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Alias único (`@username`)</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    value={form.username}
+                    onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                    placeholder="ej: streamer_pro"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
                   <input
                     type="text"
                     required
@@ -534,15 +729,27 @@ export function AdminUsersPanel() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-fuchsia-500"
-                />
-                Cuenta activa (puede iniciar sesión y conectar TikTok Live)
-              </label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-fuchsia-500"
+                  />
+                  Cuenta activa (puede iniciar sesión y conectar TikTok Live)
+                </label>
+
+                <label className="flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={form.emailVerified}
+                    onChange={(e) => setForm((p) => ({ ...p, emailVerified: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-cyan-400"
+                  />
+                  Correo electrónico verificado
+                </label>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -565,6 +772,133 @@ export function AdminUsersPanel() {
           </div>
         </div>
       )}
+      {/* Modal Permisos de Acceso al Menú */}
+      {permissionsUser && (
+        <UserMenuPermissionsModal
+          key={permissionsUser.id}
+          user={permissionsUser}
+          onClose={() => setPermissionsUser(null)}
+          onSaved={loadUsers}
+        />
+      )}
+
+      {/* Modal Asignación Manual de Plan */}
+      {assignUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Crown className="h-4 w-4 text-amber-400" />
+                  Asignar Plan Manualmente
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Usuario: <span className="font-mono text-cyan-300">@{assignUser.username}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignUser(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleAssignPlan(e)} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-zinc-300">Plan de Suscripción</label>
+                <select
+                  required
+                  value={assignPlanId}
+                  onChange={(e) => setAssignPlanId(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays} días
+                      {p.freeDays > 0 ? ` + hasta ${p.freeDays} gratis` : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-zinc-300">
+                  Referencia / Motivo (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={assignReference}
+                  onChange={(e) => setAssignReference(e.target.value)}
+                  placeholder="Ej: Cortesía Partner / Pago validado por Discord"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={assignGrantBonus}
+                  onChange={(e) => setAssignGrantBonus(e.target.checked)}
+                  className="h-4 w-4 rounded accent-amber-400"
+                />
+                Aplicar días gratuitos promocionales si el usuario califica
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignUser(null)}
+                  className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAssigningPlan || !assignPlanId}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {isAssigningPlan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Activar Plan Ahora
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmación para Quitar / Cancelar Plan Actual (Regla de Plan Único) */}
+      <ConfirmModal
+        open={cancelPlanUser !== null}
+        variant="warning"
+        title="Quitar / Cancelar Plan Actual"
+        description={
+          cancelPlanUser?.activeSubscription
+            ? `El usuario @${cancelPlanUser.username} posee actualmente "${cancelPlanUser.activeSubscription.planName}"${cancelPlanUser.activeSubscription.isTrial ? ' (Prueba Gratuita)' : ''}${cancelPlanUser.activeSubscription.expiresAt ? ` vigente hasta el ${new Date(cancelPlanUser.activeSubscription.expiresAt).toLocaleDateString('es-ES')}` : ''}. Un usuario no puede tener múltiples planes activos al mismo tiempo. ¿Deseas cancelar su plan actual ahora para bloquear sus juegos y habilitar la asignación de otro plan?`
+            : ''
+        }
+        confirmLabel="Quitar / Cancelar Plan Actual"
+        isLoading={isCancellingPlan}
+        onConfirm={confirmCancelActivePlan}
+        onCancel={() => setCancelPlanUser(null)}
+      />
+
+      {/* Modal de Confirmación para Eliminar Usuario */}
+      <ConfirmModal
+        open={userToDelete !== null}
+        variant="danger"
+        title="Eliminar Usuario Permanentemente"
+        description={
+          userToDelete
+            ? `¿Eliminar permanentemente a "${userToDelete.name}" (@${userToDelete.username} · ${userToDelete.email}) junto con sus reglas, configuraciones y suscripciones? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Eliminar Usuario"
+        isLoading={isDeletingUser}
+        onConfirm={confirmDeleteUser}
+        onCancel={() => setUserToDelete(null)}
+      />
     </div>
   );
 }

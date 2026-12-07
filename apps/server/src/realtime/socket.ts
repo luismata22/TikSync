@@ -114,6 +114,32 @@ class RealtimeHub {
   }
 
   /**
+   * Devuelve el conteo en tiempo real de sockets activos y usuarios únicos conectados.
+   */
+  public getConnectionStats(): {
+    connectedSocketsCount: number;
+    uniqueConnectedUsersCount: number;
+  } {
+    if (!this.io) {
+      return { connectedSocketsCount: 0, uniqueConnectedUsersCount: 0 };
+    }
+
+    const sockets = this.io.sockets.sockets;
+    const uniqueUsers = new Set<string>();
+    for (const socket of sockets.values()) {
+      const uid = socket.data['userId'];
+      if (typeof uid === 'string' && uid.length > 0) {
+        uniqueUsers.add(uid);
+      }
+    }
+
+    return {
+      connectedSocketsCount: sockets.size,
+      uniqueConnectedUsersCount: uniqueUsers.size,
+    };
+  }
+
+  /**
    * Desconecta los sockets activos de un usuario cuando su cuenta es inhabilitada.
    */
   public disconnectUserSockets(userId: string): void {

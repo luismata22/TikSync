@@ -2,15 +2,20 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
-import { adminRouter } from './routes/admin.js';
-import { authRouter } from './routes/auth.js';
+import { adminRouter } from './routes/admin.routes.js';
+import { announcementsRouter } from './routes/announcements.routes.js';
+import { authRouter } from './routes/auth.routes.js';
+import { feedbackRouter } from './routes/feedback.routes.js';
 import { gamesRouter } from './routes/games.js';
 import { giftsRouter } from './routes/gifts.js';
 import { liveRouter } from './routes/live.js';
 import { logsRouter } from './routes/logs.js';
+import { platformRouter } from './routes/platform.routes.js';
 import { robloxRouter } from './routes/roblox.js';
 import { simulateRouter } from './routes/simulate.js';
-import { tiktokRouter } from './routes/tiktok.js';
+import { subscriptionsRouter } from './routes/subscriptions.routes.js';
+import { tiktokRouter } from './routes/tiktok.routes.js';
+import { webhooksRouter } from './routes/webhooks.routes.js';
 import { asyncHandler, errorHandler } from './utils/errors.js';
 
 /**
@@ -25,7 +30,14 @@ export function createApp(): Express {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
 
   // Endpoint público de salud y verificación de conexión a base de datos
   app.get(
@@ -40,7 +52,10 @@ export function createApp(): Express {
     }),
   );
 
-  // Autenticación y perfil de streamer
+  // Configuración pública de la plataforma (Términos y Condiciones + Redes Sociales)
+  app.use('/api/platform', platformRouter);
+
+  // Autenticación, OAuth 2.0 y perfil de streamer
   app.use('/api/auth', authRouter);
 
   // Rutas exclusivas de Administrador (requireAuth + requireAdmin)
@@ -53,6 +68,12 @@ export function createApp(): Express {
   app.use('/api/logs', logsRouter);
   app.use('/api/live', liveRouter);
   app.use('/api/simulate', simulateRouter);
+  app.use('/api/subscriptions', subscriptionsRouter);
+  app.use('/api/feedback', feedbackRouter);
+  app.use('/api/announcements', announcementsRouter);
+
+  // Webhooks automáticos de pasarelas de pago (Binance Pay / PayPal)
+  app.use('/api/webhooks', webhooksRouter);
 
   // Puente Multi-Streamer para servidores de Roblox (autenticado por x-game-api-key)
   app.use('/api/roblox', robloxRouter);

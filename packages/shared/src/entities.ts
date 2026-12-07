@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
+  DEFAULT_ALLOWED_MENUS,
   DeliveryModeSchema,
   EventLogStatusSchema,
   EventTypeSchema,
+  MenuKeySchema,
   StreakModeSchema,
+  SubscriptionStatusSchema,
   UserRoleSchema,
 } from './enums.js';
 import { ActionParamsSchema } from './json.js';
@@ -68,16 +71,32 @@ const OptionalCountryCodeSchema = z
   .nullable()
   .optional();
 
+export const UsernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'El alias / nombre de usuario debe tener al menos 3 caracteres')
+  .max(30, 'El alias / nombre de usuario no puede superar 30 caracteres')
+  .regex(
+    /^[a-zA-Z0-9_.-]+$/,
+    'El alias solo puede contener letras, números, puntos, guiones y guiones bajos',
+  );
+
 // ============================================================================
 // 0. User (Usuarios SaaS: ADMIN | STREAMER)
 // ============================================================================
 
 export const PublicUserSchema = z.object({
   id: z.string().uuid(),
+  username: z.string().min(3).max(30),
   name: z.string().min(1).max(100),
   email: z.string().email(),
   role: UserRoleSchema,
   isActive: z.boolean(),
+  emailVerified: z.boolean(),
+  acceptedTermsAt: z.string().datetime().nullable(),
+  oauthProvider: z.string().nullable(),
+  subscriptionStatus: SubscriptionStatusSchema,
+  allowedMenus: z.array(MenuKeySchema),
   tiktokUsername: z.string().nullable(),
   robloxUsername: z.string().nullable(),
   countryCode: z.string().nullable(),
@@ -87,25 +106,79 @@ export const PublicUserSchema = z.object({
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 
 export const RegisterSchema = z.object({
-  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100),
+  username: UsernameSchema,
+  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100).optional(),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
   password: z
     .string()
     .min(6, 'La contraseña debe tener al menos 6 caracteres')
     .max(128, 'La contraseña es demasiado larga'),
-  tiktokUsername: OptionalHandleSchema,
-  robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,
+  acceptTerms: z.literal(true, {
+    errorMap: () => ({ message: 'Debes aceptar los Términos y Condiciones de TikSync' }),
+  }),
 });
 export type RegisterInput = z.infer<typeof RegisterSchema>;
+
+export const VerifyEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de verificación debe tener 6 dígitos numéricos'),
+});
+export type VerifyEmailInput = z.infer<typeof VerifyEmailSchema>;
+
+export const ResendVerificationSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
+});
+export type ResendVerificationInput = z.infer<typeof ResendVerificationSchema>;
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+});
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
+
+export const VerifyResetCodeSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de recuperación debe tener 6 dígitos numéricos'),
+});
+export type VerifyResetCodeInput = z.infer<typeof VerifyResetCodeSchema>;
+
+export const ResetPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'El código de recuperación debe tener 6 dígitos numéricos'),
+  newPassword: z
+    .string()
+    .min(6, 'La nueva contraseña debe tener al menos 6 caracteres')
+    .max(128, 'La nueva contraseña es demasiado larga'),
+});
+export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
+
+export const RegisterResponseSchema = z.object({
+  requiresEmailVerification: z.boolean(),
+  email: z.string().email(),
+  message: z.string(),
+  token: z.string().min(1).optional(),
+  user: PublicUserSchema.optional(),
+});
+export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
 
 export const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
   password: z.string().min(1, 'Debes ingresar tu contraseña'),
+  rememberMe: z.boolean().optional().default(false),
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 
 export const UpdateProfileSchema = z.object({
+  username: UsernameSchema.optional(),
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100).optional(),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
@@ -113,12 +186,22 @@ export const UpdateProfileSchema = z.object({
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
+export const DeleteAccountSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  confirmationText: z.string().trim().max(32).optional(),
+});
+export type DeleteAccountInput = z.infer<typeof DeleteAccountSchema>;
+
 export const AdminCreateUserSchema = z.object({
+  username: UsernameSchema,
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(100),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').max(128),
   role: UserRoleSchema.default('STREAMER'),
   isActive: z.boolean().default(true),
+  emailVerified: z.boolean().default(true),
+  subscriptionStatus: SubscriptionStatusSchema.default('FREE'),
+  allowedMenus: z.array(MenuKeySchema).default([...DEFAULT_ALLOWED_MENUS]),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,
@@ -126,11 +209,15 @@ export const AdminCreateUserSchema = z.object({
 export type AdminCreateUserInput = z.infer<typeof AdminCreateUserSchema>;
 
 export const AdminUpdateUserSchema = z.object({
+  username: UsernameSchema.optional(),
   name: z.string().trim().min(2).max(100).optional(),
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(160).optional(),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres').max(128).optional(),
   role: UserRoleSchema.optional(),
   isActive: z.boolean().optional(),
+  emailVerified: z.boolean().optional(),
+  subscriptionStatus: SubscriptionStatusSchema.optional(),
+  allowedMenus: z.array(MenuKeySchema).optional(),
   tiktokUsername: OptionalHandleSchema,
   robloxUsername: OptionalHandleSchema,
   countryCode: OptionalCountryCodeSchema,
@@ -161,6 +248,8 @@ export const GameSchema = z.object({
   slug: SlugSchema,
   description: z.string().max(500).nullable(),
   thumbnailUrl: z.string().url().nullable(),
+  imageUrl: z.string().nullable(),
+  isBeta: z.boolean(),
   robloxUniverseId: z.string().max(64).nullable(),
   robloxPlaceId: z.string().max(64).nullable(),
   apiKey: z.string().min(16),
@@ -180,6 +269,8 @@ export const CreateGameSchema = z.object({
   slug: SlugSchema,
   description: z.string().trim().max(500).nullable().optional(),
   thumbnailUrl: z.string().trim().url('URL de miniatura inválida').nullable().optional(),
+  imageUrl: z.string().trim().url('URL de portada inválida').nullable().optional(),
+  isBeta: z.boolean().default(false),
   robloxUniverseId: z.string().trim().max(64).nullable().optional(),
   robloxPlaceId: z.string().trim().max(64).nullable().optional(),
   isActive: z.boolean().default(true),
@@ -339,6 +430,31 @@ export const EventLogQuerySchema = z.object({
 });
 export type EventLogQuery = z.infer<typeof EventLogQuerySchema>;
 
+export const RobloxAssetIdSchema = z
+  .string()
+  .trim()
+  .max(200, 'El Asset ID de Roblox es demasiado largo')
+  .transform((val) => {
+    if (!val) return null;
+    if (/^\d+$/.test(val)) {
+      return `rbxassetid://${val}`;
+    }
+    return val;
+  })
+  .refine(
+    (val) =>
+      val === null ||
+      val.startsWith('rbxassetid://') ||
+      val.startsWith('rbxthumb://') ||
+      val.startsWith('rbxasset://'),
+    {
+      message:
+        'Debe ser un asset válido de Roblox (ej: rbxassetid://123456789 o rbxthumb://...)',
+    },
+  )
+  .nullable()
+  .optional();
+
 // ============================================================================
 // 6. GiftCatalog (Caché regional de regalos por país)
 // ============================================================================
@@ -349,6 +465,7 @@ export const GiftCatalogItemSchema = z.object({
   name: z.string().min(1).max(100),
   diamondCount: z.number().int().nonnegative(),
   imageUrl: z.string().nullable(),
+  robloxAssetId: z.string().nullable().optional(),
   countryCode: CountryCodeSchema,
   isCustom: z.boolean(),
   createdAt: z.string().datetime(),
@@ -361,10 +478,19 @@ export const CreateGiftCatalogItemSchema = z.object({
   name: z.string().trim().min(1, 'El nombre del regalo es obligatorio').max(100),
   diamondCount: z.number().int().nonnegative().default(1),
   imageUrl: z.string().trim().url('URL de imagen inválida').nullable().optional(),
+  robloxAssetId: RobloxAssetIdSchema,
   countryCode: CountryCodeSchema.default('VE'),
   isCustom: z.boolean().default(true),
 });
 export type CreateGiftCatalogItemInput = z.infer<typeof CreateGiftCatalogItemSchema>;
+
+export const AdminUpdateGiftCatalogItemSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre del regalo es obligatorio').max(100).optional(),
+  diamondCount: z.number().int().nonnegative().optional(),
+  imageUrl: z.string().trim().url('URL de imagen inválida').nullable().optional(),
+  robloxAssetId: RobloxAssetIdSchema,
+});
+export type AdminUpdateGiftCatalogItemInput = z.infer<typeof AdminUpdateGiftCatalogItemSchema>;
 
 // Alias de compatibilidad para el catálogo de respaldo
 export type DefaultGiftSeedItem = {
@@ -372,6 +498,7 @@ export type DefaultGiftSeedItem = {
   name: string;
   diamondCount: number;
   imageUrl: string;
+  robloxAssetId: string;
   isCustom: boolean;
 };
 

@@ -23,6 +23,7 @@ import {
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
+import { TutorialButton } from './TutorialButton';
 
 const CONNECTION_BADGE: Record<TikTokConnectionStatus, { label: string; className: string }> = {
   DISCONNECTED: {
@@ -228,19 +229,20 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TutorialButton section="live" />
           <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
           <select
             value={selectedGameId ?? ''}
             onChange={(e) => void selectGame(e.target.value || null, true)}
             className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
           >
-            {games.length === 0 ? (
-              <option value="">Sin juegos habilitados</option>
+            {games.filter((g) => g.hasAccess).length === 0 ? (
+              <option value="">Sin juegos desbloqueados (revisa Suscripción)</option>
             ) : (
               games.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
+                <option key={g.id} value={g.id} disabled={!g.hasAccess}>
+                  {g.hasAccess ? g.name : `${g.name} (Requiere suscripción)`}
                 </option>
               ))
             )}
@@ -514,41 +516,78 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
             </div>
           )}
 
-          {/* Disparo directo por acciones del juego */}
-          <div className="space-y-2">
+          {/* Disparo directo por acciones del juego (separado en Sabotajes y Ayudas) */}
+          <div className="space-y-2.5">
             <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
               Disparo directo ({sabotageTitle} / {helpTitle})
             </p>
-            <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto pr-1">
-              {(selectedGameDetail?.actions ?? []).map((action) => {
-                const isSabotage = action.category.toLowerCase().includes('sabot');
-                return (
-                  <button
-                    key={action.id}
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() =>
-                      void handleSimulate({
-                        label: action.displayName,
-                        eventType: 'GIFT',
-                        directActionKey: action.actionKey,
-                      })
-                    }
-                    className={`flex items-center gap-2 rounded-xl border p-2 text-left text-xs transition ${
-                      isSabotage
-                        ? 'border-rose-500/25 bg-rose-950/20 text-rose-100 hover:border-rose-500/60'
-                        : 'border-emerald-500/25 bg-emerald-950/20 text-emerald-100 hover:border-emerald-500/60'
-                    }`}
-                  >
-                    {isSabotage ? (
-                      <Flame className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                    ) : (
-                      <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                    )}
-                    <span className="truncate font-medium">{action.displayName}</span>
-                  </button>
-                );
-              })}
+            <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
+              {(
+                [
+                  {
+                    key: 'sabotage',
+                    label: sabotageTitle,
+                    isSabotage: true,
+                    items: (selectedGameDetail?.actions ?? []).filter((a) =>
+                      a.category.toLowerCase().includes('sabot'),
+                    ),
+                  },
+                  {
+                    key: 'help',
+                    label: helpTitle,
+                    isSabotage: false,
+                    items: (selectedGameDetail?.actions ?? []).filter(
+                      (a) => !a.category.toLowerCase().includes('sabot'),
+                    ),
+                  },
+                ] as const
+              )
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <div key={group.key} className="space-y-1.5">
+                    <p
+                      className={`flex items-center gap-1 text-[10px] font-bold tracking-wider uppercase ${
+                        group.isSabotage ? 'text-rose-300' : 'text-emerald-300'
+                      }`}
+                    >
+                      {group.isSabotage ? (
+                        <Flame className="h-3 w-3" />
+                      ) : (
+                        <Shield className="h-3 w-3" />
+                      )}
+                      {group.label} ({group.items.length})
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {group.items.map((action) => (
+                        <button
+                          key={action.id}
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() =>
+                            void handleSimulate({
+                              label: action.displayName,
+                              eventType: 'GIFT',
+                              directActionKey: action.actionKey,
+                            })
+                          }
+                          title={action.description ?? action.displayName}
+                          className={`flex items-center gap-2 rounded-xl border p-2 text-left text-xs transition ${
+                            group.isSabotage
+                              ? 'border-rose-500/25 bg-rose-950/20 text-rose-100 hover:border-rose-500/60'
+                              : 'border-emerald-500/25 bg-emerald-950/20 text-emerald-100 hover:border-emerald-500/60'
+                          }`}
+                        >
+                          {group.isSabotage ? (
+                            <Flame className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                          ) : (
+                            <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          )}
+                          <span className="truncate font-medium">{action.displayName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
             </div>
           </div>
 

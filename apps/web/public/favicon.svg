@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ts-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="50%" stop-color="#18122b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="ts-ring" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#ec4899" />
+    </linearGradient>
+    <linearGradient id="ts-bolt" x1="20" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="55%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#f43f5e" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#ts-bg)" stroke="url(#ts-ring)" stroke-width="2.5" />
+  <path d="M18 27C20 18.5 28.5 14 37 16.5C41 17.7 44.2 20.4 46 24" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M46 37C44 45.5 35.5 50 27 47.5C23 46.3 19.8 43.6 18 40" stroke="#e879f9" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M43.5 19.5L47.2 25.2L40.8 25.5" stroke="#22d3ee" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M20.5 44.5L16.8 38.8L23.2 38.5" stroke="#e879f9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M35.5 19L24.5 33.5H32.5L28.5 45L40 30.5H32L35.5 19Z" fill="url(#ts-bolt)" />
+</svg>

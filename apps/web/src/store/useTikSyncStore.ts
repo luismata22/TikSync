@@ -4,8 +4,11 @@ import type {
   LiveFeedEvent,
   LiveSessionState,
   LoginInput,
+  PlatformPublicConfig,
   PublicUser,
   RegisterInput,
+  RegisterResponse,
+  VerifyEmailInput,
 } from '@tiksync/shared';
 import {
   api,
@@ -28,6 +31,7 @@ interface TikSyncStoreState {
   token: string | null;
   user: PublicUser | null;
   isCheckingAuth: boolean;
+  sessionExpiredMessage: string | null;
 
   // Datos del panel Streamer
   socketConnected: boolean;
@@ -40,6 +44,14 @@ interface TikSyncStoreState {
   sessionState: LiveSessionState;
   feed: LiveFeedEvent[];
 
+  // Configuración pública de plataforma (Términos y Redes Sociales)
+  platformConfig: PlatformPublicConfig | null;
+
+  // Indicador de novedades recientes (últimos 7 días)
+  hasRecentAnnouncements: boolean;
+  recentAnnouncementsCount: number;
+  hasLoadedAnnouncementsMeta: boolean;
+
   // Notificaciones
   toasts: ToastItem[];
 
@@ -48,12 +60,19 @@ interface TikSyncStoreState {
   dismissToast: (id: string) => void;
   clearFeed: () => void;
 
+  // Acciones de plataforma
+  loadPlatformConfig: () => Promise<void>;
+  loadAnnouncementsMeta: () => Promise<void>;
+
   // Acciones de autenticación
   bootstrapAuth: () => Promise<void>;
   login: (input: LoginInput) => Promise<PublicUser>;
-  register: (input: RegisterInput) => Promise<PublicUser>;
+  register: (input: RegisterInput) => Promise<RegisterResponse>;
+  verifyEmail: (input: VerifyEmailInput) => Promise<PublicUser>;
+  completeOAuthLogin: (token: string) => Promise<PublicUser>;
   logout: (silent?: boolean) => void;
   setUser: (user: PublicUser) => void;
+  clearSessionExpiredMessage: () => void;
 
   // Acciones del panel Streamer
   initializeStreamerData: () => Promise<void>;
@@ -82,6 +101,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   token: getStoredToken(),
   user: null,
   isCheckingAuth: true,
+  sessionExpiredMessage: null,
 
   socketConnected: false,
   isLoadingStreamerData: false,
@@ -92,7 +112,34 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
   giftsCountryCode: 'VE',
   sessionState: DEFAULT_SESSION_STATE,
   feed: [],
+  platformConfig: null,
+  hasRecentAnnouncements: false,
+  recentAnnouncementsCount: 0,
+  hasLoadedAnnouncementsMeta: false,
   toasts: [],
+
+  loadPlatformConfig: async () => {
+    try {
+      const config = await api.getPublicPlatformConfig();
+      set({ platformConfig: config });
+    } catch {
+      // Silencioso para no interrumpir la navegación si falla el endpoint público
+    }
+  },
+
+  loadAnnouncementsMeta: async () => {
+    if (!get().token) return;
+    try {
+      const data = await api.getAnnouncements();
+      set({
+        hasRecentAnnouncements: data.hasRecent,
+        recentAnnouncementsCount: data.recentCount,
+        hasLoadedAnnouncementsMeta: true,
+      });
+    } catch {
+      // Silencioso para no interrumpir la navegación
+    }
+  },
 
   pushToast: (type, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -111,9 +158,20 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
 
   clearFeed: () => set({ feed: [] }),
 
+  clearSessionExpiredMessage: () => set({ sessionExpiredMessage: null }),
+
   bootstrapAuth: async () => {
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((reason) => {
+      const hadSession = Boolean(get().token || get().user);
       get().logout(true);
+      if (hadSession) {
+        const notice =
+          reason === 'disabled'
+            ? 'Tu cuenta ha sido inhabilitada por un administrador.'
+            : 'Tu sesión ha expirado, inicia sesión nuevamente.';
+        set({ sessionExpiredMessage: notice });
+        get().pushToast('warning', notice);
+      }
     });
 
     const stored = getStoredToken();
@@ -130,11 +188,17 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         token: stored,
         giftsCountryCode: user.countryCode ?? 'VE',
         isCheckingAuth: false,
+        sessionExpiredMessage: null,
       });
     } catch {
       setStoredToken(null);
       disconnectSocket();
-      set({ token: null, user: null, isCheckingAuth: false });
+      set({
+        token: null,
+        user: null,
+        isCheckingAuth: false,
+        sessionExpiredMessage: 'Tu sesión ha expirado, inicia sesión nuevamente.',
+      });
     }
   },
 
@@ -147,12 +211,28 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       giftsCountryCode: auth.user.countryCode ?? 'VE',
       feed: [],
       sessionState: DEFAULT_SESSION_STATE,
+      sessionExpiredMessage: null,
     });
     return auth.user;
   },
 
   register: async (input) => {
-    const auth = await api.register(input);
+    const res = await api.register(input);
+    if (!res.requiresEmailVerification && res.token && res.user) {
+      setStoredToken(res.token);
+      set({
+        token: res.token,
+        user: res.user,
+        giftsCountryCode: res.user.countryCode ?? 'VE',
+        feed: [],
+        sessionState: DEFAULT_SESSION_STATE,
+      });
+    }
+    return res;
+  },
+
+  verifyEmail: async (input) => {
+    const auth = await api.verifyEmail(input);
     setStoredToken(auth.token);
     set({
       token: auth.token,
@@ -162,6 +242,27 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       sessionState: DEFAULT_SESSION_STATE,
     });
     return auth.user;
+  },
+
+  completeOAuthLogin: async (token) => {
+    setStoredToken(token);
+    set({ token, isCheckingAuth: true });
+    try {
+      const user = await api.getMe();
+      set({
+        token,
+        user,
+        giftsCountryCode: user.countryCode ?? 'VE',
+        feed: [],
+        sessionState: DEFAULT_SESSION_STATE,
+        isCheckingAuth: false,
+      });
+      return user;
+    } catch (error) {
+      setStoredToken(null);
+      set({ token: null, user: null, isCheckingAuth: false });
+      throw error;
+    }
   },
 
   logout: (silent = false) => {
@@ -177,6 +278,9 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       gifts: [],
       sessionState: DEFAULT_SESSION_STATE,
       feed: [],
+      hasRecentAnnouncements: false,
+      recentAnnouncementsCount: 0,
+      hasLoadedAnnouncementsMeta: false,
     });
     if (!silent) {
       get().pushToast('info', 'Sesión cerrada correctamente.');
@@ -201,16 +305,20 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         api.getLiveState(),
       ]);
 
+      const accessibleGames = games.filter((g) => g.hasAccess);
       const currentSelected = get().selectedGameId;
       const validCurrent =
-        currentSelected && games.some((g) => g.id === currentSelected) ? currentSelected : null;
+        currentSelected && accessibleGames.some((g) => g.id === currentSelected)
+          ? currentSelected
+          : null;
 
       const initialGameId =
         validCurrent ??
-        (sessionState.activeGameId && games.some((g) => g.id === sessionState.activeGameId)
+        (sessionState.activeGameId &&
+        accessibleGames.some((g) => g.id === sessionState.activeGameId)
           ? sessionState.activeGameId
           : null) ??
-        games[0]?.id ??
+        accessibleGames[0]?.id ??
         null;
 
       set({
@@ -302,9 +410,11 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
 
   refreshGames: async () => {
     const games = await api.getGames();
+    const accessibleGames = games.filter((g) => g.hasAccess);
     const currentSelected = get().selectedGameId;
-    const stillExists = currentSelected && games.some((g) => g.id === currentSelected);
-    const nextSelectedId = stillExists ? currentSelected : (games[0]?.id ?? null);
+    const stillExists =
+      currentSelected && accessibleGames.some((g) => g.id === currentSelected);
+    const nextSelectedId = stillExists ? currentSelected : (accessibleGames[0]?.id ?? null);
 
     set({ games, selectedGameId: nextSelectedId });
     if (nextSelectedId) {
@@ -320,8 +430,12 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       set({ selectedGameDetail: null });
       return;
     }
-    const detail = await api.getGame(targetId);
-    set({ selectedGameDetail: detail });
+    try {
+      const detail = await api.getGame(targetId);
+      set({ selectedGameDetail: detail });
+    } catch {
+      set({ selectedGameDetail: null });
+    }
   },
 
   refreshGifts: async (countryCode) => {

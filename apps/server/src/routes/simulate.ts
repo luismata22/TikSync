@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { SimulateEventSchema } from '@tiksync/shared';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
+import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
 import { eventProcessorService } from '../services/eventProcessor.js';
 import { asyncHandler } from '../utils/errors.js';
 
@@ -14,6 +15,7 @@ simulateRouter.use(requireAuth);
  */
 simulateRouter.post(
   '/',
+  requireGameAccess,
   asyncHandler(async (req, res) => {
     const user = getAuthUser(res);
     const input = SimulateEventSchema.parse(req.body);

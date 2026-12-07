@@ -49,31 +49,128 @@ enum EventLogStatus {
   IGNORED
 }
 
+enum FreeDaysCondition {
+  NONE
+  FIRST_PURCHASE
+  DATE_RANGE
+  ALWAYS
+}
+
+enum TrialCondition {
+  NONE
+  FIRST_TIME_USER
+  DATE_RANGE
+  ALWAYS
+}
+
+enum PaymentProviderType {
+  MANUAL
+  BINANCE_PAY
+  PAYPAL
+}
+
+enum UserSubscriptionStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REJECTED
+}
+
+enum GameFeedbackType {
+  BUG
+  IMPROVEMENT
+}
+
+enum GameFeedbackStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum AnnouncementCategory {
+  NEW_GAME
+  GAME_UPDATE
+  PLATFORM
+  EVENT
+}
+
 // ============================================================================
 // Modelos de Datos
 // ============================================================================
 
 /// Usuarios de la plataforma (Administradores y Streamers).
-/// Diseñado para permitir futuras suscripciones sin modificar la estructura base.
+/// Incluye alias único (`username`), verificación de correo, aceptación de términos,
+/// soporte OAuth (Google/Discord), estado de suscripción y permisos granulares de menú.
 model User {
-  id             String   @id @default(uuid())
-  name           String
-  email          String   @unique
-  passwordHash   String
-  role           UserRole @default(STREAMER)
-  isActive       Boolean  @default(true)
-  tiktokUsername String?
-  robloxUsername String?
-  countryCode    String?  @default("VE")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                         String    @id @default(uuid())
+  username                   String    @unique
+  name                       String
+  email                      String    @unique
+  passwordHash               String
+  role                       UserRole  @default(STREAMER)
+  isActive                   Boolean   @default(true)
+  emailVerified              Boolean   @default(false)
+  emailVerificationCode      String?
+  emailVerificationExpiresAt DateTime?
+  resetPasswordCode          String?
+  resetPasswordExpiresAt     DateTime?
+  resetPasswordAttempts      Int       @default(0)
+  resetPasswordVerified      Boolean   @default(false)
+  acceptedTermsAt            DateTime?
+  oauthProvider              String?
+  oauthId                    String?
+  subscriptionStatus         String    @default("FREE")
+  allowedMenus               String    @default("[\"dashboard\",\"games\",\"configurator\",\"profile\",\"subscriptions\"]")
+  tiktokUsername             String?
+  robloxUsername             String?
+  countryCode                String?   @default("VE")
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
-  gameConfigs StreamerGameConfig[]
-  mappings    EventMapping[]
-  eventLogs   EventLog[]
+  gameConfigs   StreamerGameConfig[]
+  mappings      EventMapping[]
+  eventLogs     EventLog[]
+  subscriptions UserSubscription[]
+  feedbacks     GameFeedback[]
 
+  @@unique([oauthProvider, oauthId])
   @@index([role, isActive])
   @@index([robloxUsername])
+}
+
+/// Configuración global de la plataforma gestionada por el Administrador
+/// (Términos y Condiciones vigentes, redes sociales, SMTP, OAuth y pasarelas de pago).
+model PlatformSetting {
+  id                     String   @id @default("default")
+  termsAndConditions     String
+  termsUpdatedAt         DateTime @default(now())
+  socialLinksJson        String   @default("[]")
+  smtpHost               String?
+  smtpPort               Int?
+  smtpSecure             Boolean  @default(false)
+  smtpUser               String?
+  smtpPass               String?
+  smtpFrom               String?
+  adminNotificationEmail String?
+  trialWarningDaysBefore   Int      @default(2)
+  enableGoogleAuth         Boolean  @default(true)
+  enableDiscordAuth        Boolean  @default(true)
+  sessionExpirationMinutes Int      @default(120)
+  googleClientId           String?
+  googleClientSecret       String?
+  discordClientId          String?
+  discordClientSecret      String?
+  paypalClientId         String?
+  paypalClientSecret     String?
+  paypalMode             String   @default("SANDBOX")
+  binancePayApiKey       String?
+  binancePaySecretKey    String?
+  robloxOpenCloudKey     String?
+  robloxCreatorType      String   @default("USER")
+  robloxCreatorId        String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 }
 
 /// Juegos registrados globalmente por el Administrador.
@@ -83,6 +180,8 @@ model Game {
   slug             String       @unique
   description      String?
   thumbnailUrl     String?
+  imageUrl         String?
+  isBeta           Boolean      @default(false)
   robloxUniverseId String?
   robloxPlaceId    String?
   apiKey           String       @unique
@@ -91,10 +190,13 @@ model Game {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  actions         GameAction[]
-  streamerConfigs StreamerGameConfig[]
-  mappings        EventMapping[]
-  eventLogs       EventLog[]
+  actions           GameAction[]
+  streamerConfigs   StreamerGameConfig[]
+  mappings          EventMapping[]
+  eventLogs         EventLog[]
+  subscriptionPlans SubscriptionPlan[]     @relation("SubscriptionPlanGames")
+  feedbacks         GameFeedback[]
+  announcements     PlatformAnnouncement[]
 }
 
 /// Catálogo de acciones disponibles por cada juego (gestionado por ADMIN).
@@ -144,6 +246,7 @@ model EventMapping {
   tiktokGiftName     String?
   giftCoinValue      Int?
   giftImageUrl       String?
+  robloxAssetId      String?
   threshold          Int?
   chatKeyword        String?
   paramsOverrideJson String?
@@ -164,15 +267,16 @@ model EventMapping {
 
 /// Caché regional de regalos de TikTok Live por código de país (ej. VE, MX, CO, ES).
 model GiftCatalog {
-  id           String   @id @default(uuid())
-  giftId       Int
-  name         String
-  diamondCount Int      @default(1)
-  imageUrl     String?
-  countryCode  String   @default("VE")
-  isCustom     Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(uuid())
+  giftId        Int
+  name          String
+  diamondCount  Int      @default(1)
+  imageUrl      String?
+  robloxAssetId String?
+  countryCode   String   @default("VE")
+  isCustom      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([giftId, countryCode])
   @@index([countryCode, diamondCount])
@@ -198,4 +302,134 @@ model EventLog {
   @@index([gameId, createdAt])
   @@index([userId, gameId, createdAt])
   @@index([gameId, status])
+}
+
+/// Planes de suscripción configurables por el Administrador, con soporte de
+/// descuento, días gratuitos promocionales y juegos incluidos.
+model SubscriptionPlan {
+  id                   String            @id @default(uuid())
+  name                 String            @unique
+  description          String?
+  price                Float
+  discountPercent      Int               @default(0)
+  durationDays         Int               @default(30)
+  freeDays             Int               @default(0)
+  freeDaysCondition    FreeDaysCondition @default(NONE)
+  freeDaysStartDate    DateTime?
+  freeDaysEndDate      DateTime?
+  trialDays            Int               @default(0)
+  trialCondition       TrialCondition    @default(NONE)
+  trialStartDate       DateTime?
+  trialEndDate         DateTime?
+  isActive             Boolean           @default(true)
+  externalPayPalPlanId String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  planGames     Game[]             @relation("SubscriptionPlanGames")
+  subscriptions UserSubscription[]
+
+  @@index([isActive, price])
+}
+
+/// Formas de pago configurables por el Administrador (Manuales o Pasarelas automáticas).
+model PaymentMethod {
+  id           String              @id @default(uuid())
+  name         String              @unique
+  providerType PaymentProviderType @default(MANUAL)
+  details      String
+  iconType     String              @default("wallet")
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  subscriptions UserSubscription[]
+
+  @@index([isActive, providerType])
+}
+
+/// Suscripciones de usuarios (solicitudes pendientes, activas, expiradas o rechazadas),
+/// preparadas para conciliación manual y webhooks automáticos de Binance Pay / PayPal.
+model UserSubscription {
+  id                     String                 @id @default(uuid())
+  userId                 String
+  planId                 String
+  paymentMethodId        String?
+  status                 UserSubscriptionStatus @default(PENDING)
+  paymentReference       String?
+  rejectionReason        String?
+  externalTransactionId  String?
+  externalSubscriptionId String?
+  gatewayMetadataJson    String?
+  amountPaid             Float
+  bonusDaysGranted       Int                    @default(0)
+  isTrial                Boolean                @default(false)
+  trialWarningSent       Boolean                @default(false)
+  startsAt               DateTime?
+  expiresAt              DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan          SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  paymentMethod PaymentMethod?   @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@index([externalTransactionId])
+  @@index([externalSubscriptionId])
+}
+
+/// Reportes de errores (BUG) y sugerencias de mejora (IMPROVEMENT) enviados por usuarios para cada juego.
+model GameFeedback {
+  id          String             @id @default(uuid())
+  userId      String
+  gameId      String
+  type        GameFeedbackType
+  title       String
+  description String
+  status      GameFeedbackStatus @default(OPEN)
+  adminNotes  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, status])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Tablón de novedades, actualizaciones y notas de versión de la plataforma y sus juegos.
+model PlatformAnnouncement {
+  id          String               @id @default(uuid())
+  title       String
+  content     String
+  category    AnnouncementCategory @default(PLATFORM)
+  gameId      String?
+  version     String?
+  isPublished Boolean              @default(true)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  game Game? @relation(fields: [gameId], references: [id], onDelete: SetNull)
+
+  @@index([isPublished, createdAt])
+  @@index([gameId])
+}
+
+/// Plantillas editables y activables para los 9 correos automáticos del sistema.
+model EmailTemplate {
+  id                 String   @id @default(uuid())
+  key                String   @unique
+  name               String
+  description        String
+  isActive           Boolean  @default(true)
+  subject            String
+  bodyHtml           String
+  defaultSubject     String
+  defaultBodyHtml    String
+  availableVariables String   @default("[]")
+  updatedAt          DateTime @updatedAt
 }
