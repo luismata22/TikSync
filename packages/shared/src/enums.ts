@@ -170,6 +170,12 @@ export const PayPalModeSchema = z.enum(['SANDBOX', 'LIVE']);
 export type PayPalMode = z.infer<typeof PayPalModeSchema>;
 
 /**
+ * Tipo de creador en Roblox Open Cloud Assets API (Usuario o Grupo).
+ */
+export const RobloxCreatorTypeSchema = z.enum(['USER', 'GROUP']);
+export type RobloxCreatorType = z.infer<typeof RobloxCreatorTypeSchema>;
+
+/**
  * Tipo de reporte de feedback enviado por un usuario para un juego.
  */
 export const GameFeedbackTypeSchema = z.enum(['BUG', 'IMPROVEMENT']);

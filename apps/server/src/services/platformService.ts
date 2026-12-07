@@ -6,6 +6,7 @@ import {
   type PayPalMode,
   type PlatformAdminConfig,
   type PlatformPublicConfig,
+  type RobloxCreatorType,
   type SocialLinkItem,
   type UpdatePlatformSettingsInput,
 } from '@tiksync/shared';
@@ -55,6 +56,13 @@ export interface RuntimePaymentGatewayConfig {
     secretKey: string;
     isConfigured: boolean;
   };
+}
+
+export interface RuntimeRobloxOpenCloudConfig {
+  apiKey: string;
+  creatorType: RobloxCreatorType;
+  creatorId: string;
+  isConfigured: boolean;
 }
 
 function parseSocialLinks(rawJson: string | null | undefined): SocialLinkItem[] {
@@ -112,6 +120,10 @@ function normalizePayPalMode(raw: string | null | undefined): PayPalMode {
   return raw?.toUpperCase() === 'LIVE' ? 'LIVE' : 'SANDBOX';
 }
 
+function normalizeRobloxCreatorType(raw: string | null | undefined): RobloxCreatorType {
+  return raw?.toUpperCase() === 'GROUP' ? 'GROUP' : 'USER';
+}
+
 function serializeAdminConfig(record: PlatformSetting): PlatformAdminConfig {
   return {
     termsAndConditions: record.termsAndConditions,
@@ -142,6 +154,11 @@ function serializeAdminConfig(record: PlatformSetting): PlatformAdminConfig {
     hasBinancePaySecretKey: Boolean(
       record.binancePaySecretKey && record.binancePaySecretKey.trim().length > 0,
     ),
+    hasRobloxOpenCloudKey: Boolean(
+      record.robloxOpenCloudKey && record.robloxOpenCloudKey.trim().length > 0,
+    ),
+    robloxCreatorType: normalizeRobloxCreatorType(record.robloxCreatorType),
+    robloxCreatorId: record.robloxCreatorId ?? null,
   };
 }
 
@@ -247,6 +264,18 @@ class PlatformService {
           input.binancePaySecretKey,
           current.binancePaySecretKey,
         ),
+
+        // Roblox Open Cloud (Imágenes Automáticas)
+        robloxOpenCloudKey: resolveSecretUpdate(
+          input.robloxOpenCloudKey,
+          current.robloxOpenCloudKey,
+        ),
+        ...(input.robloxCreatorType !== undefined
+          ? { robloxCreatorType: input.robloxCreatorType }
+          : {}),
+        ...(input.robloxCreatorId !== undefined
+          ? { robloxCreatorId: input.robloxCreatorId }
+          : {}),
       },
     });
 
@@ -373,6 +402,29 @@ class PlatformService {
         secretKey: binancePaySecretKey,
         isConfigured: binancePayApiKey.length > 0 && binancePaySecretKey.length > 0,
       },
+    };
+  }
+
+  /**
+   * Resuelve credenciales de Roblox Open Cloud Assets API dinámicamente
+   * (prioridad: Base de Datos -> respaldo `.env` para la clave API).
+   */
+  public async getRuntimeRobloxOpenCloudConfig(): Promise<RuntimeRobloxOpenCloudConfig> {
+    const record = await this.ensureSettingRecord();
+
+    const apiKey = (
+      record.robloxOpenCloudKey?.trim() ||
+      env.ROBLOX_OPEN_CLOUD_API_KEY ||
+      ''
+    ).trim();
+    const creatorType = normalizeRobloxCreatorType(record.robloxCreatorType);
+    const creatorId = (record.robloxCreatorId?.trim() || '').trim();
+
+    return {
+      apiKey,
+      creatorType,
+      creatorId,
+      isConfigured: apiKey.length > 0 && creatorId.length > 0,
     };
   }
 }

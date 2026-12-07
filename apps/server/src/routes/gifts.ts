@@ -1,12 +1,9 @@
 import { Router } from 'express';
-import {
-  CreateGiftCatalogItemSchema,
-  SyncGiftsInputSchema,
-  resolveDefaultRobloxAssetId,
-} from '@tiksync/shared';
+import { CreateGiftCatalogItemSchema, SyncGiftsInputSchema } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { giftCatalogService, normalizeCountryCode } from '../services/giftCatalogService.js';
+import { robloxAssetUploaderService } from '../services/roblox/RobloxAssetUploaderService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
@@ -34,9 +31,21 @@ giftsRouter.get(
 );
 
 /**
+ * GET /api/gifts/roblox-upload-status
+ * Devuelve el estado en memoria de la cola de subida automática de imágenes hacia Roblox Open Cloud.
+ */
+giftsRouter.get(
+  '/roblox-upload-status',
+  asyncHandler(async (_req, res) => {
+    res.json(robloxAssetUploaderService.getStatus());
+  }),
+);
+
+/**
  * POST /api/gifts/sync
  * Sincroniza el catálogo completo de regalos de TikTok (imágenes y costos en monedas)
- * usando `tiktok-live-connector`. Acepta opcionalmente `username` (@usuario en vivo) y `countryCode`.
+ * usando `tiktok-live-connector`. Si Roblox Open Cloud está configurado, dispara automáticamente
+ * en segundo plano la cola de subida de imágenes para los regalos sin `robloxAssetId`.
  */
 giftsRouter.post(
   '/sync',
@@ -57,10 +66,13 @@ giftsRouter.post(
       force: input.force,
     });
 
+    const uploadTrigger = await robloxAssetUploaderService.startBackgroundUploadIfConfigured();
     const gifts = await giftCatalogService.listGifts(result.countryCode);
 
     res.json({
       ...result,
+      robloxUploadStarted: uploadTrigger.started || uploadTrigger.alreadyRunning,
+      robloxUploadStatus: uploadTrigger.status,
       total: gifts.length,
       gifts,
     });
@@ -85,11 +97,8 @@ giftsRouter.post(
           : normalizeCountryCode(user.countryCode),
     });
 
-    const autoRobloxAssetId = resolveDefaultRobloxAssetId(input.giftId, input.name);
     const resolvedRobloxAssetId =
-      user.role === 'ADMIN' && input.robloxAssetId !== undefined
-        ? input.robloxAssetId
-        : autoRobloxAssetId;
+      user.role === 'ADMIN' && input.robloxAssetId !== undefined ? input.robloxAssetId : null;
 
     const gift = await prisma.giftCatalog.upsert({
       where: {

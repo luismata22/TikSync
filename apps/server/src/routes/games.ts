@@ -4,7 +4,6 @@ import {
   UpdateEventMappingSchema,
   UpdateStreamerGameConfigSchema,
   calculateDiscountedPrice,
-  resolveDefaultRobloxAssetId,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
@@ -282,9 +281,7 @@ gamesRouter.post(
             select: { robloxAssetId: true },
           })
         : null;
-      autoRobloxAssetId =
-        catalogMatch?.robloxAssetId ??
-        resolveDefaultRobloxAssetId(input.tiktokGiftId, input.tiktokGiftName);
+      autoRobloxAssetId = catalogMatch?.robloxAssetId ?? null;
     }
 
     const mapping = await prisma.eventMapping.create({
@@ -345,8 +342,6 @@ gamesRouter.patch(
     const nextEventType = input.eventType ?? existing.eventType;
     const nextGiftId =
       input.tiktokGiftId !== undefined ? input.tiktokGiftId : existing.tiktokGiftId;
-    const nextGiftName =
-      input.tiktokGiftName !== undefined ? input.tiktokGiftName : existing.tiktokGiftName;
     let resolvedRobloxAssetId: string | null | undefined = undefined;
     if (
       input.eventType !== undefined ||
@@ -364,8 +359,7 @@ gamesRouter.patch(
               select: { robloxAssetId: true },
             })
           : null;
-        resolvedRobloxAssetId =
-          catalogMatch?.robloxAssetId ?? resolveDefaultRobloxAssetId(nextGiftId, nextGiftName);
+        resolvedRobloxAssetId = catalogMatch?.robloxAssetId ?? null;
       } else {
         resolvedRobloxAssetId = null;
       }

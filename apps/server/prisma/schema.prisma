@@ -163,6 +163,9 @@ model PlatformSetting {
   paypalMode             String   @default("SANDBOX")
   binancePayApiKey       String?
   binancePaySecretKey    String?
+  robloxOpenCloudKey     String?
+  robloxCreatorType      String   @default("USER")
+  robloxCreatorId        String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }

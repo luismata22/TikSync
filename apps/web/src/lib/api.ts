@@ -46,6 +46,7 @@ import type {
   RegisterResponse,
   ResendVerificationInput,
   ResetPasswordInput,
+  RobloxAssetUploadStatus,
   RobloxQueuedEvent,
   RobloxUserLookup,
   SimulateEventInput,
@@ -857,6 +858,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ force: true, ...(input ?? {}) }),
     });
+  },
+
+  async getRobloxGiftUploadStatus(): Promise<RobloxAssetUploadStatus> {
+    return request<RobloxAssetUploadStatus>('/api/gifts/roblox-upload-status');
   },
 
   async createGift(input: CreateGiftCatalogItemInput): Promise<GiftCatalogItem> {

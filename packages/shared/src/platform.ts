@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   MenuKeySchema,
   PayPalModeSchema,
+  RobloxCreatorTypeSchema,
   SocialPlatformKeySchema,
   type MenuKey,
   type SocialPlatformKey,
@@ -23,6 +24,17 @@ const OptionalEmailStringSchema = z
     message: 'Correo electrónico inválido',
   })
   .transform((v) => (v.length > 0 ? v.toLowerCase() : null))
+  .nullable()
+  .optional();
+
+const OptionalNumericIdStringSchema = z
+  .string()
+  .trim()
+  .max(64)
+  .refine((v) => v === '' || /^\d+$/.test(v), {
+    message: 'El ID numérico de creador en Roblox solo debe contener dígitos',
+  })
+  .transform((v) => (v.length > 0 ? v : null))
   .nullable()
   .optional();
 
@@ -95,6 +107,9 @@ export const PlatformAdminConfigSchema = PlatformPublicConfigSchema.extend({
   paypalMode: PayPalModeSchema,
   binancePayApiKey: z.string().nullable(),
   hasBinancePaySecretKey: z.boolean(),
+  hasRobloxOpenCloudKey: z.boolean(),
+  robloxCreatorType: RobloxCreatorTypeSchema,
+  robloxCreatorId: z.string().nullable(),
 });
 export type PlatformAdminConfig = z.infer<typeof PlatformAdminConfigSchema>;
 
@@ -133,6 +148,11 @@ export const UpdatePlatformSettingsSchema = z.object({
   paypalMode: PayPalModeSchema.optional(),
   binancePayApiKey: OptionalTrimmedStringSchema,
   binancePaySecretKey: z.string().max(500).nullable().optional(),
+
+  // Roblox Open Cloud (Subida Automática de Imágenes de Regalos)
+  robloxOpenCloudKey: z.string().max(2000).nullable().optional(),
+  robloxCreatorType: RobloxCreatorTypeSchema.optional(),
+  robloxCreatorId: OptionalNumericIdStringSchema,
 });
 export type UpdatePlatformSettingsInput = z.infer<typeof UpdatePlatformSettingsSchema>;
 

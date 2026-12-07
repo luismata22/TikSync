@@ -3,6 +3,7 @@ import {
   DEFAULT_SOCIAL_LINKS,
   type PayPalMode,
   type PlatformAdminConfig,
+  type RobloxCreatorType,
   type SocialLinkItem,
 } from '@tiksync/shared';
 import {
@@ -10,6 +11,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  CloudUpload,
   CreditCard,
   Eye,
   FileText,
@@ -35,6 +37,7 @@ interface SecretFlags {
   hasDiscordClientSecret: boolean;
   hasPaypalClientSecret: boolean;
   hasBinancePaySecretKey: boolean;
+  hasRobloxOpenCloudKey: boolean;
 }
 
 const INITIAL_SECRET_FLAGS: SecretFlags = {
@@ -43,6 +46,7 @@ const INITIAL_SECRET_FLAGS: SecretFlags = {
   hasDiscordClientSecret: false,
   hasPaypalClientSecret: false,
   hasBinancePaySecretKey: false,
+  hasRobloxOpenCloudKey: false,
 };
 
 function SecretStatusBadge({ configured }: { configured: boolean }) {
@@ -59,12 +63,13 @@ function SecretStatusBadge({ configured }: { configured: boolean }) {
 }
 
 /**
- * Sección "Configuración de Plataforma" exclusiva del Administrador, organizada en 5 tarjetas:
+ * Sección "Configuración de Plataforma" exclusiva del Administrador, organizada en 6 tarjetas:
  * 1. Correo Electrónico (SMTP y Notificaciones + prueba de envío)
  * 2. Autenticación Social (Google y Discord OAuth 2.0 dinámico)
  * 3. Pasarelas de Pago (PayPal y Binance Pay)
- * 4. Términos y Condiciones (Editor Markdown + Vista Previa)
- * 5. Redes Sociales Oficiales
+ * 4. Integración Roblox Open Cloud (Imágenes Automáticas de Regalos)
+ * 5. Términos y Condiciones (Editor Markdown + Vista Previa)
+ * 6. Redes Sociales Oficiales
  */
 export function AdminPlatformPanel() {
   const currentUser = useTikSyncStore((s) => s.user);
@@ -95,6 +100,11 @@ export function AdminPlatformPanel() {
   const [paypalMode, setPaypalMode] = useState<PayPalMode>('SANDBOX');
   const [binancePayApiKey, setBinancePayApiKey] = useState('');
   const [binancePaySecretKey, setBinancePaySecretKey] = useState('');
+
+  // 4. Integración Roblox Open Cloud (Imágenes Automáticas)
+  const [robloxOpenCloudKey, setRobloxOpenCloudKey] = useState('');
+  const [robloxCreatorType, setRobloxCreatorType] = useState<RobloxCreatorType>('USER');
+  const [robloxCreatorId, setRobloxCreatorId] = useState('');
 
   // 4. Términos y Condiciones
   const [terms, setTerms] = useState('');
@@ -130,12 +140,16 @@ export function AdminPlatformPanel() {
     setPaypalMode(cfg.paypalMode);
     setBinancePayApiKey(cfg.binancePayApiKey ?? '');
 
+    setRobloxCreatorType(cfg.robloxCreatorType ?? 'USER');
+    setRobloxCreatorId(cfg.robloxCreatorId ?? '');
+
     setSecretFlags({
       hasSmtpPass: cfg.hasSmtpPass,
       hasGoogleClientSecret: cfg.hasGoogleClientSecret,
       hasDiscordClientSecret: cfg.hasDiscordClientSecret,
       hasPaypalClientSecret: cfg.hasPaypalClientSecret,
       hasBinancePaySecretKey: cfg.hasBinancePaySecretKey,
+      hasRobloxOpenCloudKey: cfg.hasRobloxOpenCloudKey,
     });
 
     // Limpiar siempre los campos secretos locales tras cargar/guardar
@@ -144,6 +158,7 @@ export function AdminPlatformPanel() {
     setDiscordClientSecret('');
     setPaypalClientSecret('');
     setBinancePaySecretKey('');
+    setRobloxOpenCloudKey('');
   };
 
   const fetchConfig = async (): Promise<void> => {
@@ -210,6 +225,10 @@ export function AdminPlatformPanel() {
         paypalMode,
         binancePayApiKey: binancePayApiKey.trim() || null,
         ...(binancePaySecretKey.trim() ? { binancePaySecretKey: binancePaySecretKey.trim() } : {}),
+
+        ...(robloxOpenCloudKey.trim() ? { robloxOpenCloudKey: robloxOpenCloudKey.trim() } : {}),
+        robloxCreatorType,
+        robloxCreatorId: robloxCreatorId.trim() || null,
       });
 
       applyConfigToForm(updated);
@@ -706,7 +725,102 @@ export function AdminPlatformPanel() {
       </section>
 
       {/* =================================================================== */}
-      {/* SECCIÓN 4: Términos y Condiciones                                   */}
+      {/* SECCIÓN 4: Integración Roblox Open Cloud (Imágenes Automáticas)     */}
+      {/* =================================================================== */}
+      <section className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+        <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
+              <CloudUpload className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Integración Roblox Open Cloud (Imágenes Automáticas)
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Al pulsar &quot;Sincronizar&quot; en el Catálogo de Regalos, TikSync convierte las
+                imágenes de TikTok a PNG y las sube automáticamente a tu cuenta o grupo de Roblox
+                como <code className="text-emerald-300">rbxassetid://...</code>.
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
+              secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-zinc-700 bg-zinc-950 text-zinc-400'
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
+              ? 'Open Cloud Configurado'
+              : 'Sin configurar'}
+          </span>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="space-y-1.5 md:col-span-3 lg:col-span-1">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-zinc-300">
+                Clave API Open Cloud (<code className="text-emerald-300">robloxOpenCloudKey</code>)
+              </label>
+              <SecretStatusBadge configured={secretFlags.hasRobloxOpenCloudKey} />
+            </div>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={robloxOpenCloudKey}
+              onChange={(e) => setRobloxOpenCloudKey(e.target.value)}
+              placeholder={
+                secretFlags.hasRobloxOpenCloudKey
+                  ? '•••••••••••• (vacío para conservar la actual)'
+                  : 'Pega aquí tu API Key de Roblox Open Cloud'
+              }
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-zinc-300">
+              Tipo de Creador en Roblox
+            </label>
+            <select
+              value={robloxCreatorType}
+              onChange={(e) => setRobloxCreatorType(e.target.value as RobloxCreatorType)}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400 focus:outline-none"
+            >
+              <option value="USER">Usuario (USER)</option>
+              <option value="GROUP">Grupo (GROUP)</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-zinc-300">
+              {robloxCreatorType === 'GROUP' ? 'ID Numérico del Grupo' : 'ID Numérico del Usuario'}
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={robloxCreatorId}
+              onChange={(e) => setRobloxCreatorId(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder={robloxCreatorType === 'GROUP' ? 'Ej: 34567890' : 'Ej: 123456789'}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <p className="text-[11px] text-zinc-500">
+          Crea tu clave en Roblox Creator Hub → Open Cloud → API Keys habilitando el sistema{' '}
+          <strong className="text-zinc-300">Assets API</strong> con permisos de lectura y escritura (
+          <code className="text-zinc-400">asset:read</code>,{' '}
+          <code className="text-zinc-400">asset:write</code>).
+        </p>
+      </section>
+
+      {/* =================================================================== */}
+      {/* SECCIÓN 5: Términos y Condiciones                                   */}
       {/* =================================================================== */}
       <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
         <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -813,7 +927,7 @@ export function AdminPlatformPanel() {
       </section>
 
       {/* =================================================================== */}
-      {/* SECCIÓN 5: Redes Sociales Oficiales                                 */}
+      {/* SECCIÓN 6: Redes Sociales Oficiales                                 */}
       {/* =================================================================== */}
       <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
         <div className="flex items-center gap-3 border-b border-zinc-800/80 pb-4">

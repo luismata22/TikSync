@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SUPPORTED_COUNTRIES, type GiftCatalogItem } from '@tiksync/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  SUPPORTED_COUNTRIES,
+  type GiftCatalogItem,
+  type RobloxAssetUploadStatus,
+} from '@tiksync/shared';
+import {
+  AlertTriangle,
   AtSign,
+  CheckCircle2,
   CloudDownload,
+  CloudUpload,
   Coins,
   Gift,
   Image as ImageIcon,
@@ -17,6 +24,14 @@ import { GiftAvatar } from './GiftAvatar';
 
 const INITIAL_ADMIN_LIMIT = 50;
 
+const INITIAL_UPLOAD_STATUS: RobloxAssetUploadStatus = {
+  isUploading: false,
+  total: 0,
+  processed: 0,
+  failed: 0,
+  lastError: null,
+};
+
 export function AdminGiftsPanel() {
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
@@ -30,33 +45,105 @@ export function AdminGiftsPanel() {
   const [draftAssets, setDraftAssets] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_ADMIN_LIMIT);
+  const [uploadStatus, setUploadStatus] = useState<RobloxAssetUploadStatus>(INITIAL_UPLOAD_STATUS);
 
-  const applyGiftsResponse = useCallback((items: GiftCatalogItem[]) => {
-    setGifts(items);
-    const nextDrafts: Record<string, string> = {};
-    for (const g of items) {
-      nextDrafts[g.id] = g.robloxAssetId ?? '';
-    }
-    setDraftAssets(nextDrafts);
+  const wasUploadingRef = useRef<boolean>(false);
+  const lastRefreshProcessedRef = useRef<number>(0);
+
+  const applyGiftsResponse = useCallback((items: GiftCatalogItem[], preserveDirtyDrafts = false) => {
+    setGifts((prevGifts) => {
+      const prevById = new Map(prevGifts.map((g) => [g.id, g]));
+      setDraftAssets((prevDrafts) => {
+        const nextDrafts: Record<string, string> = {};
+        for (const g of items) {
+          const prevGift = prevById.get(g.id);
+          const prevDraft = prevDrafts[g.id];
+          const wasDirty =
+            preserveDirtyDrafts &&
+            prevGift !== undefined &&
+            prevDraft !== undefined &&
+            prevDraft.trim() !== (prevGift.robloxAssetId ?? '').trim();
+
+          nextDrafts[g.id] = wasDirty ? prevDraft : (g.robloxAssetId ?? '');
+        }
+        return nextDrafts;
+      });
+      return items;
+    });
   }, []);
 
-  const loadGifts = useCallback(async () => {
-    setIsLoading(true);
+  const loadGifts = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+      }
+      try {
+        const res = await api.adminListGifts({ countryCode });
+        applyGiftsResponse(res.gifts, silent);
+        if (!silent) {
+          setVisibleLimit(INITIAL_ADMIN_LIMIT);
+        }
+      } catch (err: unknown) {
+        if (!silent) {
+          const msg =
+            err instanceof Error ? err.message : 'No se pudo cargar el catálogo de regalos.';
+          pushToast('error', msg);
+        }
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [countryCode, applyGiftsResponse, pushToast],
+  );
+
+  const fetchUploadStatus = useCallback(async () => {
     try {
-      const res = await api.adminListGifts({ countryCode });
-      applyGiftsResponse(res.gifts);
-      setVisibleLimit(INITIAL_ADMIN_LIMIT);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo cargar el catálogo de regalos.';
-      pushToast('error', msg);
-    } finally {
-      setIsLoading(false);
+      const status = await api.getRobloxGiftUploadStatus();
+      setUploadStatus(status);
+
+      // Refrescar silenciosamente la tabla mientras avanza la subida y al finalizar
+      if (status.isUploading) {
+        wasUploadingRef.current = true;
+        if (status.processed - lastRefreshProcessedRef.current >= 5) {
+          lastRefreshProcessedRef.current = status.processed;
+          void loadGifts(true);
+        }
+      } else if (wasUploadingRef.current) {
+        wasUploadingRef.current = false;
+        lastRefreshProcessedRef.current = status.processed;
+        void loadGifts(true);
+        if (status.total > 0) {
+          const okCount = Math.max(0, status.processed - status.failed);
+          pushToast(
+            status.failed > 0 ? 'info' : 'success',
+            `Subida a Roblox finalizada: ${okCount}/${status.total} imágenes creadas${
+              status.failed > 0 ? ` (${status.failed} con error)` : ''
+            }.`,
+          );
+        }
+      }
+    } catch {
+      // Ignorar fallos transitorios de polling de estado
     }
-  }, [countryCode, applyGiftsResponse, pushToast]);
+  }, [loadGifts, pushToast]);
 
   useEffect(() => {
     void loadGifts();
   }, [loadGifts]);
+
+  useEffect(() => {
+    void fetchUploadStatus();
+  }, [fetchUploadStatus]);
+
+  useEffect(() => {
+    if (!uploadStatus.isUploading) return;
+    const timer = window.setInterval(() => {
+      void fetchUploadStatus();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [uploadStatus.isUploading, fetchUploadStatus]);
 
   const handleSyncFromTikTok = async (): Promise<void> => {
     setIsSyncing(true);
@@ -72,6 +159,16 @@ export function AdminGiftsPanel() {
       setVisibleLimit(INITIAL_ADMIN_LIMIT);
       setSyncMessage(res.message);
       pushToast('success', res.message);
+
+      if (res.robloxUploadStatus) {
+        setUploadStatus(res.robloxUploadStatus);
+        if (res.robloxUploadStatus.isUploading) {
+          wasUploadingRef.current = true;
+          lastRefreshProcessedRef.current = res.robloxUploadStatus.processed;
+        }
+      } else {
+        void fetchUploadStatus();
+      }
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -87,6 +184,16 @@ export function AdminGiftsPanel() {
     () => gifts.filter((g) => Boolean(g.imageUrl?.trim())).length,
     [gifts],
   );
+
+  const syncedInRobloxCount = useMemo(
+    () => gifts.filter((g) => Boolean(g.robloxAssetId?.trim())).length,
+    [gifts],
+  );
+
+  const uploadPercent = useMemo(() => {
+    if (uploadStatus.total <= 0) return 0;
+    return Math.min(100, Math.round((uploadStatus.processed / uploadStatus.total) * 100));
+  }, [uploadStatus.processed, uploadStatus.total]);
 
   const filteredGifts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -142,9 +249,13 @@ export function AdminGiftsPanel() {
               <span className="rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-0.5 text-xs font-semibold text-fuchsia-200">
                 {gifts.length.toLocaleString()} sincronizados
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-300">
                 <ImageIcon className="h-3 w-3" />
                 {withTikTokImageCount.toLocaleString()} con imagen TikTok
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                {syncedInRobloxCount.toLocaleString()} en Roblox
               </span>
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
@@ -225,6 +336,63 @@ export function AdminGiftsPanel() {
         {syncMessage && (
           <p className="text-xs font-medium text-emerald-400">{syncMessage}</p>
         )}
+
+        {/* Progreso en tiempo real de la subida automática hacia Roblox Open Cloud */}
+        {(uploadStatus.isUploading || uploadStatus.total > 0) && (
+          <div
+            className={`space-y-2 rounded-xl border p-3.5 ${
+              uploadStatus.isUploading
+                ? 'border-cyan-500/35 bg-cyan-500/10'
+                : uploadStatus.failed > 0
+                  ? 'border-amber-500/35 bg-amber-500/10'
+                  : 'border-emerald-500/35 bg-emerald-500/10'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-white">
+                {uploadStatus.isUploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-cyan-300" />
+                ) : (
+                  <CloudUpload className="h-4 w-4 text-emerald-300" />
+                )}
+                <span>
+                  {uploadStatus.isUploading
+                    ? `Subiendo imágenes a Roblox: ${uploadStatus.processed} / ${uploadStatus.total}...`
+                    : `Subida a Roblox completada: ${Math.max(0, uploadStatus.processed - uploadStatus.failed)} / ${uploadStatus.total} imágenes sincronizadas`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 font-mono text-[11px]">
+                {uploadStatus.failed > 0 && (
+                  <span className="inline-flex items-center gap-1 text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    {uploadStatus.failed} fallidos
+                  </span>
+                )}
+                <span className="font-bold text-cyan-200">{uploadPercent}%</span>
+              </div>
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-950/80">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  uploadStatus.isUploading
+                    ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-fuchsia-500'
+                    : uploadStatus.failed > 0
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400'
+                }`}
+                style={{ width: `${uploadPercent}%` }}
+              />
+            </div>
+
+            {uploadStatus.lastError && (
+              <p className="truncate text-[11px] text-amber-200/90" title={uploadStatus.lastError}>
+                Último aviso: {uploadStatus.lastError}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
@@ -267,7 +435,19 @@ export function AdminGiftsPanel() {
                               size="sm"
                             />
                             <div>
-                              <p className="font-semibold text-zinc-100">{gift.name}</p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-semibold text-zinc-100">{gift.name}</p>
+                                {gift.robloxAssetId && gift.robloxAssetId.trim().length > 0 ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                    Sincronizado en Roblox
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+                                    Pendiente
+                                  </span>
+                                )}
+                              </div>
                               {gift.isCustom && (
                                 <span className="text-[10px] text-fuchsia-400">Personalizado</span>
                               )}

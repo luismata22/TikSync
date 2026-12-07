@@ -1,12 +1,9 @@
 import { Router } from 'express';
-import {
-  AdminUpdateGiftCatalogItemSchema,
-  SyncGiftsInputSchema,
-  resolveDefaultRobloxAssetId,
-} from '@tiksync/shared';
+import { AdminUpdateGiftCatalogItemSchema, SyncGiftsInputSchema } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser } from '../middleware/auth.js';
 import { giftCatalogService, normalizeCountryCode } from '../services/giftCatalogService.js';
+import { robloxAssetUploaderService } from '../services/roblox/RobloxAssetUploaderService.js';
 import { tiktokManager } from '../services/tiktokManager.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
@@ -14,7 +11,7 @@ export const adminGiftsRouter = Router();
 
 /**
  * GET /api/admin/gifts?countryCode=VE&q=rosa
- * Lista el catálogo global/regional de regalos con su `robloxAssetId` para administración.
+ * Lista el catálogo global/regional de regalos con su `robloxAssetId` real en base de datos.
  */
 adminGiftsRouter.get(
   '/',
@@ -28,20 +25,28 @@ adminGiftsRouter.get(
     res.json({
       countryCode,
       total: gifts.length,
-      gifts: gifts.map((gift) => ({
-        ...gift,
-        robloxAssetId:
-          gift.robloxAssetId ?? resolveDefaultRobloxAssetId(gift.giftId, gift.name),
-      })),
+      gifts,
     });
+  }),
+);
+
+/**
+ * GET /api/admin/gifts/roblox-upload-status
+ * Alias administrativo del estado en memoria de subida automática a Roblox Open Cloud.
+ */
+adminGiftsRouter.get(
+  '/roblox-upload-status',
+  asyncHandler(async (_req, res) => {
+    res.json(robloxAssetUploaderService.getStatus());
   }),
 );
 
 /**
  * POST /api/admin/gifts/sync
  * Permite al Administrador sincronizar manualmente el catálogo completo oficial de regalos
- * desde TikTok (`tiktok-live-connector`), preservando todos los `robloxAssetId` asignados.
- * Acepta opcionalmente `username` (un `@usuario` de TikTok en vivo) y `countryCode`.
+ * desde TikTok (`tiktok-live-connector`), preservando todos los `robloxAssetId` asignados
+ * y disparando automáticamente en segundo plano la subida a Roblox Open Cloud para regalos
+ * que aún no tengan `robloxAssetId`.
  */
 adminGiftsRouter.post(
   '/sync',
@@ -65,16 +70,15 @@ adminGiftsRouter.post(
       force: true,
     });
 
+    const uploadTrigger = await robloxAssetUploaderService.startBackgroundUploadIfConfigured();
     const gifts = await giftCatalogService.listGifts(result.countryCode);
 
     res.json({
       ...result,
+      robloxUploadStarted: uploadTrigger.started || uploadTrigger.alreadyRunning,
+      robloxUploadStatus: uploadTrigger.status,
       total: gifts.length,
-      gifts: gifts.map((gift) => ({
-        ...gift,
-        robloxAssetId:
-          gift.robloxAssetId ?? resolveDefaultRobloxAssetId(gift.giftId, gift.name),
-      })),
+      gifts,
     });
   }),
 );
