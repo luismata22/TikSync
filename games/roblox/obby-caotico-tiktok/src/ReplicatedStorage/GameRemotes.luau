@@ -12,7 +12,8 @@ local FOLDER_NAME = "ObbyTikSyncRemotes"
 local REMOTE_NAMES = {
 	"ConfigSyncEvent", -- Server -> Client: títulos personalizados y regalos configurados en la web
 	"AlertEvent",      -- Server -> Client: banner animado de alerta en vivo, meta de wins y marcador
-	"EffectsEvent",    -- Server -> Client: CameraShake, flash, blur, sonidos y barra de efectos activos
+	"EffectsEvent",    -- Server -> Client: barra de efectos activos y avisos de escudo/rescate
+	"VFXEvent",        -- Server -> Client: coreografías 3D a 60 FPS, modelos .rbxm, cámara, ColorCorrection y audio local
 	"HudEvent",        -- Server -> Client: wins, targetWins, checkpoint actual, totalCheckpoints, cronómetro
 	"StreamerControl", -- Client -> Server: configurar checkpointCount/targetWins, forzar sync web, reiniciar
 }
@@ -21,6 +22,7 @@ export type RemotesTable = {
 	ConfigSyncEvent: RemoteEvent,
 	AlertEvent: RemoteEvent,
 	EffectsEvent: RemoteEvent,
+	VFXEvent: RemoteEvent,
 	HudEvent: RemoteEvent,
 	StreamerControl: RemoteEvent,
 }
@@ -62,6 +64,7 @@ function GameRemotes.get(): RemotesTable
 		ConfigSyncEvent = folder:WaitForChild("ConfigSyncEvent") :: RemoteEvent,
 		AlertEvent = folder:WaitForChild("AlertEvent") :: RemoteEvent,
 		EffectsEvent = folder:WaitForChild("EffectsEvent") :: RemoteEvent,
+		VFXEvent = folder:WaitForChild("VFXEvent") :: RemoteEvent,
 		HudEvent = folder:WaitForChild("HudEvent") :: RemoteEvent,
 		StreamerControl = folder:WaitForChild("StreamerControl") :: RemoteEvent,
 	}

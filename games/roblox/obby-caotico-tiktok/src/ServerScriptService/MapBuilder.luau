@@ -21,8 +21,6 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local AnimeRigs = require(script.Parent:WaitForChild("AnimeRigs") :: ModuleScript)
-
 local MAP_FOLDER_NAME = "ObbyCaoticoMap"
 
 -- Paleta de colores neutra y armónica
@@ -40,21 +38,12 @@ local COLOR_GOAL_GOLD = Color3.fromRGB(212, 163, 89)   -- Dorado champán modera
 local COLOR_CP_ACTIVE = Color3.fromRGB(94, 158, 126)   -- Verde salvia suave
 local COLOR_STEEL_ACCENT = Color3.fromRGB(107, 140, 174)
 
-local CHECKPOINT_SOUND_ID = "rbxassetid://12221967"
-local VICTORY_SOUND_ID = "rbxassetid://12222253"
-
 type MovingPlatformEntry = {
 	part: BasePart,
 	origin: CFrame,
 	axis: Vector3,
 	amplitude: number,
 	speed: number,
-	phase: number,
-}
-
-type ShowcaseEntry = {
-	rig: AnimeRigs.RigHandle,
-	baseCFrame: CFrame,
 	phase: number,
 }
 
@@ -73,7 +62,6 @@ local welcomeSubLabels: { TextLabel } = {}
 
 local movingPlatforms: { MovingPlatformEntry } = {}
 local spinningParts: { BasePart } = {}
-local showcaseEntries: { ShowcaseEntry } = {}
 local heartbeatConn: RBXScriptConnection? = nil
 local elapsedTime = 0
 
@@ -193,14 +181,23 @@ local function attachVanishingLogic(tile: Part): ()
 end
 
 --[[
-	Configura iluminación limpia, natural y neutra (agradable a la vista para streams largos).
+	Configura iluminación cinematográfica "fina y limpia":
+	- Sombras suaves y nítidas, luz natural equilibrada y reflexión ambiental refinada.
+	- `Atmosphere` suave para profundidad espacial sin lavar la paleta neutra.
+	- `BloomEffect` sutil para que las auras y efectos `.rbxm` brillen sin quemar la pantalla.
+	- `ColorCorrectionEffect` base neutro (separado de `TikSyncVFXFlash` en el cliente).
 ]]
 function MapBuilder.setupLighting(): ()
-	Lighting.ClockTime = 14.4
-	Lighting.Brightness = 2.0
-	Lighting.Ambient = Color3.fromRGB(126, 134, 146)
-	Lighting.OutdoorAmbient = Color3.fromRGB(152, 162, 174)
-	Lighting.FogEnd = 2200
+	Lighting.ClockTime = 14.2
+	Lighting.GeographicLatitude = 42
+	Lighting.Brightness = 2.35
+	Lighting.Ambient = Color3.fromRGB(115, 126, 144)
+	Lighting.OutdoorAmbient = Color3.fromRGB(144, 158, 178)
+	Lighting.EnvironmentDiffuseScale = 0.65
+	Lighting.EnvironmentSpecularScale = 0.55
+	Lighting.ShadowSoftness = 0.24
+	Lighting.ExposureCompensation = 0.06
+	Lighting.FogEnd = 2600
 	Lighting.GlobalShadows = true
 
 	for _, child in ipairs(Lighting:GetChildren()) do
@@ -211,35 +208,43 @@ function MapBuilder.setupLighting(): ()
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "TikSyncAtmosphere"
-	atmosphere.Density = 0.2
-	atmosphere.Offset = 0.18
-	atmosphere.Color = Color3.fromRGB(204, 213, 224)
-	atmosphere.Decay = Color3.fromRGB(148, 162, 178)
-	atmosphere.Glare = 0.08
-	atmosphere.Haze = 0.9
+	atmosphere.Density = 0.24
+	atmosphere.Offset = 0.22
+	atmosphere.Color = Color3.fromRGB(208, 220, 236)
+	atmosphere.Decay = Color3.fromRGB(134, 154, 184)
+	atmosphere.Glare = 0.12
+	atmosphere.Haze = 1.2
 	atmosphere:SetAttribute("TikSyncManaged", true)
 	atmosphere.Parent = Lighting
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "TikSyncBloom"
-	bloom.Intensity = 0.22
-	bloom.Size = 18
-	bloom.Threshold = 1.15
+	bloom.Intensity = 0.3
+	bloom.Size = 22
+	bloom.Threshold = 1.12
 	bloom:SetAttribute("TikSyncManaged", true)
 	bloom.Parent = Lighting
 
 	local colorCorrection = Instance.new("ColorCorrectionEffect")
-	colorCorrection.Name = "TikSyncColorCorrection"
+	colorCorrection.Name = "TikSyncBaseGrade"
 	colorCorrection.Brightness = 0.02
-	colorCorrection.Contrast = 0.05
-	colorCorrection.Saturation = -0.05
+	colorCorrection.Contrast = 0.07
+	colorCorrection.Saturation = 0.05
+	colorCorrection.TintColor = Color3.fromRGB(252, 253, 255)
 	colorCorrection:SetAttribute("TikSyncManaged", true)
 	colorCorrection.Parent = Lighting
+
+	local sunRays = Instance.new("SunRaysEffect")
+	sunRays.Name = "TikSyncSunRays"
+	sunRays.Intensity = 0.04
+	sunRays.Spread = 0.65
+	sunRays:SetAttribute("TikSyncManaged", true)
+	sunRays.Parent = Lighting
 end
 
 local function buildShowcasePedestal(
 	parent: Folder,
-	characterId: AnimeRigs.CharacterId,
+	characterId: string,
 	pedestalPos: Vector3,
 	lookTarget: Vector3,
 	phase: number
@@ -254,7 +259,7 @@ local function buildShowcasePedestal(
 	})
 	addSubtleBorder(base, COLOR_WOOD, parent)
 
-	createPart({
+	local top = createPart({
 		Name = "PedestalTop_" .. characterId,
 		Size = Vector3.new(5.2, 0.35, 5.2),
 		CFrame = CFrame.new(pedestalPos + Vector3.new(0, 0.85, 0)),
@@ -263,16 +268,18 @@ local function buildShowcasePedestal(
 		Parent = parent,
 	})
 
-	local figPos = pedestalPos + Vector3.new(0, 4.6, 0)
-	local flatLook = Vector3.new(lookTarget.X, figPos.Y, lookTarget.Z)
-	local figCF = CFrame.lookAt(figPos, flatLook)
-	local rig = AnimeRigs.spawn(characterId, figCF, parent, 1.05)
+	-- Luz cenital sutil del pedestal + metadatos para que ClientVFXController anime el héroe a 60 FPS
+	local rimLight = Instance.new("PointLight")
+	rimLight.Color = COLOR_SMOKE
+	rimLight.Brightness = 0.85
+	rimLight.Range = 12
+	rimLight.Parent = top
 
-	table.insert(showcaseEntries, {
-		rig = rig,
-		baseCFrame = figCF,
-		phase = phase,
-	})
+	top:SetAttribute("ShowcaseCharacterId", characterId)
+	top:SetAttribute("ShowcasePhase", phase)
+	top:SetAttribute("ShowcaseLookX", lookTarget.X)
+	top:SetAttribute("ShowcaseLookY", lookTarget.Y)
+	top:SetAttribute("ShowcaseLookZ", lookTarget.Z)
 end
 
 local function buildLobby(parent: Folder, checkpointCount: number, targetWins: number): ()
@@ -417,17 +424,19 @@ local function buildLobby(parent: Folder, checkpointCount: number, targetWins: n
 		table.insert(welcomeSubLabels, sub)
 	end
 
-	-- Galería de figuras anime articuladas exhibidas en el Lobby con levitación y respiración continua
+	-- Galería de los 6 Héroes Principales en el Lobby (Goku, Gojo, Rengoku, Naruto, Shinobu, Gyomei)
+	-- animados en tiempo real por `RigAnimator.luau` con respiración y levitación continua
 	local galleryFolder = Instance.new("Folder")
 	galleryFolder.Name = "AnimeShowcase"
 	galleryFolder.Parent = lobbyFolder
 
 	local centerLook = Vector3.new(0, 6, 4)
-	buildShowcasePedestal(galleryFolder, "GOKU", Vector3.new(-22, 2.7, -10), centerLook, 0.0)
-	buildShowcasePedestal(galleryFolder, "NARUTO", Vector3.new(-22, 2.7, 10), centerLook, 1.3)
-	buildShowcasePedestal(galleryFolder, "GOJO", Vector3.new(22, 2.7, -10), centerLook, 2.6)
-	buildShowcasePedestal(galleryFolder, "MADARA", Vector3.new(22, 2.7, 10), centerLook, 3.9)
-	buildShowcasePedestal(galleryFolder, "DEIDARA", Vector3.new(0, 2.7, 26), Vector3.new(0, 6, 0), 5.1)
+	buildShowcasePedestal(galleryFolder, "GOKU", Vector3.new(-22, 2.7, -14), centerLook, 0.0)
+	buildShowcasePedestal(galleryFolder, "RENGOKU", Vector3.new(-22, 2.7, 2), centerLook, 1.05)
+	buildShowcasePedestal(galleryFolder, "NARUTO", Vector3.new(-22, 2.7, 18), centerLook, 2.1)
+	buildShowcasePedestal(galleryFolder, "GOJO", Vector3.new(22, 2.7, -14), centerLook, 3.15)
+	buildShowcasePedestal(galleryFolder, "SHINOBU", Vector3.new(22, 2.7, 2), centerLook, 4.2)
+	buildShowcasePedestal(galleryFolder, "GYOMEI", Vector3.new(22, 2.7, 18), centerLook, 5.25)
 end
 
 --[[
@@ -484,13 +493,6 @@ local function createCheckpointPad(
 	burst.Rate = 0
 	burst.LightEmission = 0.65
 	burst.Parent = innerPad
-
-	local chime = Instance.new("Sound")
-	chime.Name = "CheckpointSound"
-	chime.SoundId = CHECKPOINT_SOUND_ID
-	chime.Volume = 0.7
-	chime.PlaybackSpeed = 1.1
-	chime.Parent = innerPad
 
 	cpModel.PrimaryPart = base
 
@@ -846,12 +848,6 @@ local function buildFinishPlaza(parent: Folder, lastPos: Vector3, checkpointCoun
 	winBurst.LightEmission = 0.75
 	winBurst.Parent = trophy
 
-	local winSound = Instance.new("Sound")
-	winSound.Name = "WinSound"
-	winSound.SoundId = VICTORY_SOUND_ID
-	winSound.Volume = 0.85
-	winSound.Parent = trophy
-
 	-- Guardar posición de llegada a la meta como checkpointCount + 1 (útil para Nube Voladora desde el último checkpoint)
 	checkpointCFrames[checkpointCount + 1] = CFrame.new(finishCenter + Vector3.new(0, 5.8, 10))
 
@@ -899,10 +895,6 @@ local function startAnimations(): ()
 				spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt * 1.25, dt * 0.55)
 			end
 		end
-
-		for _, showcase in ipairs(showcaseEntries) do
-			AnimeRigs.updateIdle(showcase.rig, showcase.baseCFrame, elapsedTime, showcase.phase)
-		end
 	end)
 end
 
@@ -922,7 +914,6 @@ function MapBuilder.build(requestedCheckpoints: number?, requestedTargetWins: nu
 	end
 	table.clear(movingPlatforms)
 	table.clear(spinningParts)
-	table.clear(showcaseEntries)
 	table.clear(checkpointCFrames)
 	table.clear(checkpointPads)
 	finishTrophyPart = nil
@@ -998,12 +989,6 @@ function MapBuilder.triggerCheckpointFX(checkpointIndex: number): ()
 	if burst and burst:IsA("ParticleEmitter") then
 		burst:Emit(32)
 	end
-	local chime = pad:FindFirstChild("CheckpointSound")
-	if chime and chime:IsA("Sound") then
-		pcall(function()
-			chime:Play()
-		end)
-	end
 end
 
 function MapBuilder.triggerFinishFX(): ()
@@ -1013,12 +998,6 @@ function MapBuilder.triggerFinishFX(): ()
 	local burst = finishTrophyPart:FindFirstChild("WinCelebrationBurst")
 	if burst and burst:IsA("ParticleEmitter") then
 		burst:Emit(65)
-	end
-	local snd = finishTrophyPart:FindFirstChild("WinSound")
-	if snd and snd:IsA("Sound") then
-		pcall(function()
-			snd:Play()
-		end)
 	end
 end
 

@@ -113,6 +113,28 @@ export function MappingsView() {
   const actions = selectedGameDetail?.actions ?? [];
   const mappings = selectedGameDetail?.mappings ?? [];
 
+  const sabotageActions = useMemo(
+    () => actions.filter((a) => a.category.toLowerCase().includes('sabot')),
+    [actions],
+  );
+  const helpActions = useMemo(
+    () => actions.filter((a) => !a.category.toLowerCase().includes('sabot')),
+    [actions],
+  );
+
+  const mappedActionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of mappings) {
+      counts.set(m.gameActionId, (counts.get(m.gameActionId) ?? 0) + 1);
+    }
+    return counts;
+  }, [mappings]);
+
+  const selectedFormAction = useMemo(
+    () => actions.find((a) => a.id === form.gameActionId) ?? null,
+    [actions, form.gameActionId],
+  );
+
   const sabotageMappings = useMemo(
     () => mappings.filter((m) => m.gameAction.category.toLowerCase().includes('sabot')),
     [mappings],
@@ -144,13 +166,18 @@ export function MappingsView() {
   const openCreateModal = (
     preselectedGift?: GiftCatalogItem,
     preferredBand?: 'sabotage' | 'help',
+    preselectedActionId?: string,
   ): void => {
+    const explicitAction = preselectedActionId
+      ? actions.find((a) => a.id === preselectedActionId)
+      : undefined;
     const preferredAction =
-      preferredBand === 'sabotage'
-        ? actions.find((a) => a.category.toLowerCase().includes('sabot'))
+      explicitAction ??
+      (preferredBand === 'sabotage'
+        ? sabotageActions[0]
         : preferredBand === 'help'
-          ? actions.find((a) => !a.category.toLowerCase().includes('sabot'))
-          : undefined;
+          ? helpActions[0]
+          : undefined);
 
     const firstAction = preferredAction ?? actions[0];
     setForm({
@@ -561,6 +588,122 @@ export function MappingsView() {
         })}
       </div>
 
+      {/* Catálogo de Acciones del Juego organizadas en Sabotajes y Ayudas */}
+      {selectedGameId && actions.length > 0 && (
+        <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Catálogo de Acciones de {selectedGameDetail?.name ?? 'este juego'} (
+                {actions.length} disponibles)
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Haz clic en cualquier acción de{' '}
+                <span className="font-semibold text-rose-300">{sabotageTitle || 'SABOTAJES'}</span>{' '}
+                o <span className="font-semibold text-emerald-300">{helpTitle || 'AYUDAS'}</span>{' '}
+                para asignarla directamente a un regalo o evento de TikTok.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
+                <Flame className="h-3 w-3" />
+                {sabotageActions.length} Sabotajes
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                <Shield className="h-3 w-3" />
+                {helpActions.length} Ayudas
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(
+              [
+                {
+                  key: 'sabotage' as const,
+                  heading: sabotageTitle || 'SABOTAJES',
+                  list: sabotageActions,
+                  borderClass: 'border-rose-500/25',
+                  bgClass: 'bg-rose-950/15',
+                  headingColor: 'text-rose-300',
+                  badgeClass: 'bg-rose-500/15 text-rose-200',
+                  hoverClass: 'hover:border-rose-500/55 hover:bg-rose-950/30',
+                  Icon: Flame,
+                },
+                {
+                  key: 'help' as const,
+                  heading: helpTitle || 'AYUDAS',
+                  list: helpActions,
+                  borderClass: 'border-emerald-500/25',
+                  bgClass: 'bg-emerald-950/15',
+                  headingColor: 'text-emerald-300',
+                  badgeClass: 'bg-emerald-500/15 text-emerald-200',
+                  hoverClass: 'hover:border-emerald-500/55 hover:bg-emerald-950/30',
+                  Icon: Shield,
+                },
+              ] as const
+            ).map((group) => {
+              const GroupIcon = group.Icon;
+              return (
+                <div
+                  key={group.key}
+                  className={`space-y-2.5 rounded-xl border ${group.borderClass} ${group.bgClass} p-3.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide uppercase ${group.headingColor}`}
+                    >
+                      <GroupIcon className="h-3.5 w-3.5" />
+                      {group.heading} ({group.list.length})
+                    </span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {group.list.map((action) => {
+                      const assignedCount = mappedActionCounts.get(action.id) ?? 0;
+                      return (
+                        <button
+                          key={action.id}
+                          type="button"
+                          onClick={() => openCreateModal(undefined, group.key, action.id)}
+                          className={`group flex flex-col justify-between rounded-xl border border-zinc-800/90 bg-zinc-950/80 p-3 text-left transition ${group.hoverClass}`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-bold text-white">{action.displayName}</p>
+                              {assignedCount > 0 && (
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${group.badgeClass}`}
+                                >
+                                  {assignedCount} {assignedCount === 1 ? 'regla' : 'reglas'}
+                                </span>
+                              )}
+                            </div>
+                            {action.description && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                                {action.description}
+                              </p>
+                            )}
+                          </div>
+                          <div className="mt-2 flex items-center justify-between pt-1">
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              {action.actionKey}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-fuchsia-300 opacity-80 group-hover:opacity-100">
+                              <Plus className="h-3 w-3" />
+                              Asignar
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Catálogo visual de regalos por país */}
       <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -676,14 +819,44 @@ export function MappingsView() {
                     }}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
                   >
-                    {actions.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        [{a.category}] {a.displayName} ({a.actionKey})
-                      </option>
-                    ))}
+                    {sabotageActions.length > 0 && (
+                      <optgroup label={`🔥 ${sabotageTitle || 'SABOTAJES'} (${sabotageActions.length})`}>
+                        {sabotageActions.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.displayName} ({a.actionKey})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {helpActions.length > 0 && (
+                      <optgroup label={`🛡️ ${helpTitle || 'AYUDAS'} (${helpActions.length})`}>
+                        {helpActions.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.displayName} ({a.actionKey})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
               </div>
+
+              {selectedFormAction?.description && (
+                <div
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    selectedFormAction.category.toLowerCase().includes('sabot')
+                      ? 'border-rose-500/25 bg-rose-950/20 text-rose-200'
+                      : 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                  }`}
+                >
+                  {selectedFormAction.category.toLowerCase().includes('sabot') ? (
+                    <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  ) : (
+                    <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  )}
+                  <p className="leading-relaxed">{selectedFormAction.description}</p>
+                </div>
+              )}
 
               {form.eventType === 'GIFT' && (
                 <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">

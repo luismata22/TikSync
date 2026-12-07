@@ -31,6 +31,16 @@ local ActionHandlers = require(script.Parent:WaitForChild("ActionHandlers") :: M
 local remotes = GameRemotes.get()
 
 local SABOTAGE_ACTIONS: { [string]: boolean } = {
+	-- 8 Sabotajes oficiales
+	SUKUNA_SLASH = true,
+	FRIEZA_DEATH_BEAM = true,
+	MAJIN_EXPLOSION = true,
+	MADARA_METEOR = true,
+	DEIDARA_BOMBS = true,
+	DOUMA_ICE_FLOOR = true,
+	AKAZA_GRAVITY = true,
+	DEMON_CURSE_SIZE = true,
+	-- Claves retrocompatibles
 	SPAWN_TNT = true,
 	METEOR_SHOWER = true,
 	LOW_GRAVITY = true,
@@ -43,19 +53,38 @@ local SABOTAGE_ACTIONS: { [string]: boolean } = {
 }
 
 local ACTION_DISPLAY_NAMES: { [string]: string } = {
-	SPAWN_TNT = "Bombas de Arcilla (Deidara)",
-	METEOR_SHOWER = "Meteoros de Madara",
-	LOW_GRAVITY = "Infinito Azul (Baja Gravedad)",
-	HIGH_GRAVITY = "Infinito Rojo (Gravedad Pesada)",
-	GIANT_OR_TINY = "Rayo Majin (Gigante / Mini)",
-	SLIPPERY_FLOOR = "Jutsu de Hielo (Haku)",
-	PUSH_BACK = "Kamehameha / Rasengan",
-	SPAWN_BRIDGE = "Puente Susanoo (Sasuke)",
-	SUPER_SPEED = "Aura Super Saiyajin (Goku)",
-	GIVE_SHIELD = "Cúpula Infinito (Gojo)",
-	SKIP_STAGE = "Nube Voladora (+1 Checkpoint)",
-	HEAL_AND_CHECKPOINT = "Semilla del Ermitaño (Krillin)",
-	SPAWN_PET_HELPER = "Esfera Kurama Salvavidas",
+	-- 8 Sabotajes (Villanos)
+	SUKUNA_SLASH = "Corte Desmantelar — Sukuna",
+	FRIEZA_DEATH_BEAM = "Rayo Mortal — Golden Frieza",
+	MAJIN_EXPLOSION = "Onda Explosiva — Majin Buu",
+	MADARA_METEOR = "Tengai Shinsei — Madara",
+	DEIDARA_BOMBS = "Arcilla Explosiva — Deidara",
+	DOUMA_ICE_FLOOR = "Hielo Cristalino — Douma",
+	AKAZA_GRAVITY = "Aguja de Brújula — Akaza",
+	DEMON_CURSE_SIZE = "Maldición Demoníaca — Muzan / Kokushibo",
+	-- 8 Ayudas (Héroes)
+	GOKU_KAMEHAMEHA_BRIDGE = "Puente Kamehameha — Goku",
+	SUPER_SAIYAN_BOOST = "Modo Super Saiyajin — Goku",
+	RENGOKU_FLAME_DASH = "Respiración de la Llama — Rengoku",
+	GOJO_INFINITY_SHIELD = "Infinito — Gojo",
+	SHINOBU_HEAL_CHECKPOINT = "Bendición Mariposa — Shinobu",
+	NARUTO_CLONE_RESCUE = "Rescate Ninja — Naruto",
+	GYOMEI_STONE_GUARD = "Postura de Roca — Gyomei",
+	NIMBUS_SKIP_CHECKPOINT = "Impulso Celestial — Goku / Naruto",
+	-- Alias retrocompatibles
+	SPAWN_TNT = "Arcilla Explosiva — Deidara",
+	METEOR_SHOWER = "Tengai Shinsei — Madara",
+	LOW_GRAVITY = "Aguja de Brújula — Akaza",
+	HIGH_GRAVITY = "Aguja de Brújula (Pesada) — Akaza",
+	GIANT_OR_TINY = "Maldición Demoníaca",
+	SLIPPERY_FLOOR = "Hielo Cristalino — Douma",
+	PUSH_BACK = "Corte Desmantelar — Sukuna",
+	SPAWN_BRIDGE = "Puente Kamehameha — Goku",
+	SUPER_SPEED = "Modo Super Saiyajin — Goku",
+	GIVE_SHIELD = "Infinito — Gojo",
+	SKIP_STAGE = "Impulso Celestial — Goku / Naruto",
+	HEAL_AND_CHECKPOINT = "Bendición Mariposa — Shinobu",
+	SPAWN_PET_HELPER = "Rescate Ninja — Naruto",
 }
 
 type PlayerProgress = {

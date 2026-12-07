@@ -18,16 +18,15 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
-local GameRemotes = require(
-	ReplicatedStorage:WaitForChild("TikSyncShared"):WaitForChild("GameRemotes") :: ModuleScript
-)
+local sharedFolder = ReplicatedStorage:WaitForChild("TikSyncShared")
+local GameRemotes = require(sharedFolder:WaitForChild("GameRemotes") :: ModuleScript)
+local SoundConfig = require(sharedFolder:WaitForChild("SoundConfig") :: ModuleScript)
 local remotes = GameRemotes.get()
 
 -- Paleta de colores neutra y armónica
@@ -168,6 +167,91 @@ local GIFT_KEYWORD_ICONS: { { keyword: string, spec: IconSpec } } = {
 local DEFAULT_FALLBACK_GIFT_IMAGE = "rbxassetid://6031265976"
 
 local ACTION_ICON_MAP: { [string]: IconSpec } = {
+	-- 8 Sabotajes (Villanos)
+	SUKUNA_SLASH = {
+		image = "rbxthumb://type=Asset&id=47433&w=150&h=150",
+		glyph = "⚔",
+		tint = Color3.fromRGB(214, 58, 76),
+	},
+	FRIEZA_DEATH_BEAM = {
+		image = "rbxthumb://type=Asset&id=16895215&w=150&h=150",
+		glyph = "⚡",
+		tint = Color3.fromRGB(244, 198, 66),
+	},
+	MAJIN_EXPLOSION = {
+		image = "rbxthumb://type=Asset&id=11563251&w=150&h=150",
+		glyph = "💥",
+		tint = Color3.fromRGB(242, 118, 184),
+	},
+	MADARA_METEOR = {
+		image = "rbxthumb://type=Asset&id=11999247&w=150&h=150",
+		glyph = "☄",
+		tint = Color3.fromRGB(218, 122, 74),
+	},
+	DEIDARA_BOMBS = {
+		image = "rbxthumb://type=Asset&id=11563251&w=150&h=150",
+		glyph = "💣",
+		tint = Color3.fromRGB(209, 107, 107),
+	},
+	DOUMA_ICE_FLOOR = {
+		image = "rbxthumb://type=Asset&id=83704165&w=150&h=150",
+		glyph = "❄",
+		tint = Color3.fromRGB(132, 212, 244),
+	},
+	AKAZA_GRAVITY = {
+		image = "rbxthumb://type=Asset&id=16688968&w=150&h=150",
+		glyph = "🌀",
+		tint = Color3.fromRGB(92, 174, 244),
+	},
+	DEMON_CURSE_SIZE = {
+		image = "rbxthumb://type=Asset&id=16895215&w=150&h=150",
+		glyph = "👹",
+		tint = Color3.fromRGB(196, 46, 86),
+	},
+
+	-- 8 Ayudas (Héroes)
+	GOKU_KAMEHAMEHA_BRIDGE = {
+		image = "rbxthumb://type=Asset&id=225921000&w=150&h=150",
+		glyph = "🌊",
+		tint = Color3.fromRGB(72, 194, 248),
+	},
+	SUPER_SAIYAN_BOOST = {
+		image = "rbxthumb://type=Asset&id=99119158&w=150&h=150",
+		glyph = "⚡",
+		tint = Color3.fromRGB(246, 204, 68),
+	},
+	RENGOKU_FLAME_DASH = {
+		image = "rbxthumb://type=Asset&id=99119158&w=150&h=150",
+		glyph = "🔥",
+		tint = Color3.fromRGB(246, 122, 42),
+	},
+	GOJO_INFINITY_SHIELD = {
+		image = "rbxasset://textures/ui/PlayerList/AdminIcon.png",
+		glyph = "🛡",
+		tint = Color3.fromRGB(96, 194, 244),
+	},
+	SHINOBU_HEAL_CHECKPOINT = {
+		image = "rbxthumb://type=Asset&id=11419319&w=150&h=150",
+		glyph = "🦋",
+		tint = Color3.fromRGB(168, 122, 238),
+	},
+	NARUTO_CLONE_RESCUE = {
+		image = "rbxasset://textures/ui/PlayerList/StarIcon.png",
+		glyph = "🦊",
+		tint = Color3.fromRGB(242, 142, 54),
+	},
+	GYOMEI_STONE_GUARD = {
+		image = "rbxasset://textures/ui/PlayerList/AdminIcon.png",
+		glyph = "🪨",
+		tint = Color3.fromRGB(148, 176, 128),
+	},
+	NIMBUS_SKIP_CHECKPOINT = {
+		image = "rbxthumb://type=Asset&id=225921000&w=150&h=150",
+		glyph = "☁",
+		tint = Color3.fromRGB(212, 163, 89),
+	},
+
+	-- Alias retrocompatibles
 	SPAWN_TNT = {
 		image = "rbxthumb://type=Asset&id=11563251&w=150&h=150",
 		glyph = "💥",
@@ -336,6 +420,13 @@ local function addStroke(parent: GuiObject, color: Color3, thickness: number, tr
 	return s
 end
 
+local function addSoftGradient(parent: GuiObject, topColor: Color3, bottomColor: Color3): ()
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(topColor, bottomColor)
+	g.Parent = parent
+end
+
 local function formatTime(seconds: number): string
 	local s = math.max(0, math.floor(seconds))
 	local mins = math.floor(s / 60)
@@ -385,6 +476,7 @@ topHud.ZIndex = 10
 topHud.Parent = screenGui
 addCorner(topHud, 14)
 addStroke(topHud, BORDER_NEUTRAL, 1.5, 0.35)
+addSoftGradient(topHud, Color3.fromRGB(24, 34, 54), Color3.fromRGB(13, 19, 34))
 
 local hudLayout = Instance.new("UIListLayout")
 hudLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -445,6 +537,7 @@ alertBanner.ZIndex = 20
 alertBanner.Parent = screenGui
 addCorner(alertBanner, 14)
 local alertStroke = addStroke(alertBanner, INFO_STEEL, 2.0, 0.15)
+addSoftGradient(alertBanner, Color3.fromRGB(26, 36, 56), Color3.fromRGB(12, 18, 32))
 
 local alertTitle = Instance.new("TextLabel")
 alertTitle.Size = UDim2.new(1, -24, 0, 28)
@@ -693,6 +786,7 @@ local function buildSideColumn(
 	header.Parent = container
 	addCorner(header, 12)
 	addStroke(header, accentColor, 1.5, 0.25)
+	addSoftGradient(header, Color3.fromRGB(255, 255, 255), Color3.fromRGB(210, 218, 232))
 
 	local headerTitle = Instance.new("TextLabel")
 	headerTitle.Name = "Title"
@@ -1371,36 +1465,13 @@ local function showActiveEffectPill(id: string, label: string, duration: number,
 end
 
 -- ============================================================================
--- 6. Efectos de Cámara y Pantalla (CameraShake, Flash, Blur)
+-- 6. Efectos Visuales de Pantalla en UI (Flash sutil y Blur)
+--    Nota: CameraShake y ColorCorrectionEffect de combate viven en ClientVFXController (60 FPS)
 -- ============================================================================
-
-local shakeEndClock = 0
-local shakeIntensity = 0
-
-RunService.RenderStepped:Connect(function()
-	local char = localPlayer.Character
-	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-	if not hum then
-		return
-	end
-
-	local now = os.clock()
-	if now < shakeEndClock and shakeIntensity > 0 then
-		local remain = math.clamp((shakeEndClock - now), 0, 1)
-		local amp = shakeIntensity * remain
-		hum.CameraOffset = Vector3.new(
-			(math.random() - 0.5) * amp,
-			(math.random() - 0.5) * amp,
-			(math.random() - 0.5) * amp * 0.4
-		)
-	elseif hum.CameraOffset.Magnitude > 0.001 then
-		hum.CameraOffset = Vector3.zero
-	end
-end)
 
 local function triggerScreenFlash(color: Color3, duration: number): ()
 	flashOverlay.BackgroundColor3 = color
-	flashOverlay.BackgroundTransparency = 0.72
+	flashOverlay.BackgroundTransparency = 0.78
 	TweenService:Create(
 		flashOverlay,
 		TweenInfo.new(math.max(0.2, duration), Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -1470,12 +1541,15 @@ remotes.HudEvent.OnClientEvent:Connect(function(payload: any)
 	if type(payload.checkpointReached) == "number" and payload.checkpointReached > 0 then
 		tintCheckpointPadLocal(payload.checkpointReached)
 		playCheckpointBannerAnimation(payload.checkpointReached, totalCheckpoints)
+		SoundConfig.playExtra("CHECKPOINT_REACHED")
 	end
 
 	if payload.goalCompleted == true then
 		triggerScreenFlash(GOAL_GOLD, 0.75)
+		SoundConfig.playExtra("WIN_EARNED", 1.18)
 	elseif payload.winEarned == true then
 		triggerScreenFlash(HELP_ACCENT, 0.45)
+		SoundConfig.playExtra("WIN_EARNED")
 	end
 end)
 
@@ -1516,10 +1590,7 @@ remotes.EffectsEvent.OnClientEvent:Connect(function(payload: any)
 		return
 	end
 	local effectType = payload.type
-	if effectType == "CAMERA_SHAKE" then
-		shakeIntensity = tonumber(payload.intensity) or 1.2
-		shakeEndClock = os.clock() + (tonumber(payload.duration) or 0.45)
-	elseif effectType == "SCREEN_FLASH" then
+	if effectType == "SCREEN_FLASH" then
 		local rgb = payload.color
 		local color = if type(rgb) == "table" and #rgb >= 3
 			then Color3.fromRGB(rgb[1], rgb[2], rgb[3])

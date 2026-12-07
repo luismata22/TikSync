@@ -1,29 +1,38 @@
 # CustomModels (`ReplicatedStorage.CustomModels`)
 
-Coloca aquí tus modelos 3D reales de Roblox en formato `.rbxm` o `.rbxmx` para que **Rojo** los sincronice automáticamente dentro de `ReplicatedStorage.CustomModels` sin borrar los modelos existentes (`$ignoreUnknownInstances: true`).
+Esta carpeta contiene los **21 modelos y efectos 3D reales** en formato `.rbxm` que **Rojo** sincroniza automáticamente hacia `ReplicatedStorage.CustomModels` sin borrar modelos existentes (`$ignoreUnknownInstances: true`), animados en tiempo real por `RigAnimator.luau`.
 
-## Nombres Soportados Automáticamente
+## Los 21 Modelos `.rbxm` Integrados
 
-### Personajes (Rigs Articulados)
-- `Goku.rbxm` (Kamehameha, Aura Super Saiyajin, Nube Voladora)
-- `Naruto.rbxm` (Rasengan, Clones de Sombra, Esfera Kurama)
-- `Gojo.rbxm` (Cúpula Infinito, Gravedad Alterada)
-- `Madara.rbxm` (Lluvia de Meteoros Tengai Shinsei)
-- `Deidara.rbxm` (Bombas de Arcilla / TNT)
-- `Sasuke.rbxm` (Puente Susanoo)
-- `Haku.rbxm` (Jutsu de Hielo)
-- `Krillin.rbxm` (Semilla del Ermitaño)
-- `Majin Buu.rbxm` o `MajinBuu.rbxm` (Rayo Gigante / Miniatura)
+### 9 Villanos (8 Sabotajes)
+- `Sukuna.rbxm` (`SUKUNA_SLASH` — Corte Desmantelar)
+- `Golden Frieza.rbxm` (`FRIEZA_DEATH_BEAM` — Rayo Mortal)
+- `Majin Buu.rbxm` (`MAJIN_EXPLOSION` — Onda Explosiva)
+- `Madara.rbxm` (`MADARA_METEOR` — Tengai Shinsei)
+- `Deidara.rbxm` (`DEIDARA_BOMBS` — Arcilla Explosiva)
+- `Douma.rbxm` (`DOUMA_ICE_FLOOR` — Hielo Cristalino)
+- `Akaza.rbxm` (`AKAZA_GRAVITY` — Aguja de Brújula)
+- `Muzan.rbxm` y `Kokushibo.rbxm` (`DEMON_CURSE_SIZE` — Maldición Demoníaca)
 
-### Efectos / Props Opcionales
-- `Meteorito.rbxm` (proyectil de lluvia de meteoros de Madara)
-- `Kamekameha.rbxm` (efecto opcional de disparo de Goku)
-- `Sayayin.rbxm` (aura opcional Super Saiyajin)
-- `Gojo aura.rbxm` (efecto opcional de Infinito de Gojo)
+### 6 Héroes (8 Ayudas + Exhibición en Lobby)
+- `Goku.rbxm` (`GOKU_KAMEHAMEHA_BRIDGE`, `SUPER_SAIYAN_BOOST`, `NIMBUS_SKIP_CHECKPOINT` + Lobby)
+- `Rengoku.rbxm` (`RENGOKU_FLAME_DASH` + Lobby)
+- `Gojo.rbxm` (`GOJO_INFINITY_SHIELD` + Lobby)
+- `Shinobu.rbxm` (`SHINOBU_HEAL_CHECKPOINT` + Lobby)
+- `Naruto.rbxm` (`NARUTO_CLONE_RESCUE`, `NIMBUS_SKIP_CHECKPOINT` + Lobby)
+- `Gyomei.rbxm` (`GYOMEI_STONE_GUARD` + Lobby)
 
-## Seguridad al Clonar
-Al invocar cualquier modelo desde `ReplicatedStorage.CustomModels`, `EffectsManager.luau` y `AnimeRigs.luau` sanitizan automáticamente cada clon:
-- Eliminan cualquier `Script` o `LocalScript` heredado del Toolbox.
-- Configuran `CanCollide = false` y `Massless = true` en todas sus piezas (`BasePart`).
-- Anclan únicamente `PrimaryPart` / `HumanoidRootPart`, dejando libres las extremidades (`Motor6D`) para animar.
-- Si un personaje aún no tiene `.rbxm`, el juego genera un rig de respaldo estilizado con proporciones R15, `SpecialMesh` y luces.
+### 6 Efectos `.rbxm` Acoplados
+- `Kamekameha.rbxm` (Puente Kamehameha de Goku)
+- `Meteorito.rbxm` (Lluvia de Meteoros de Madara)
+- `Gojo aura.rbxm` (Infinito de Gojo)
+- `Rengoku efecto.rbxm` (Respiración de la Llama de Rengoku)
+- `Sayayin.rbxm` (Modo Super Saiyajin de Goku)
+- `Sukuna aura.rbxm` (Corte Desmantelar de Sukuna)
+
+## Normalización y Animación Universal (`RigAnimator.luau`)
+- Normaliza la altura de cada personaje a ~5.6–6.5 studs respetando sus proporciones.
+- Elimina scripts, `Animator`, `BodyMover` y `ForceField` heredados del Toolbox.
+- Configura `CanCollide = false`, `Massless = true` y ancla **únicamente** `HumanoidRootPart`/`PrimaryPart` (soldando piezas sueltas si hace falta para que nada se desprenda).
+- Anima `Motor6D.Transform` en tiempo real para rigs R15 y R6, o `PivotTo` + pulsos de escala para mallas soldadas sin `Motor6D`.
+- Limpia todos los clones temporales con `Debris` al concluir cada evento para mantener 60 FPS estables.

@@ -135,6 +135,16 @@ function resolveActionType(category: string, actionKey: string): 'SABOTAGE' | 'H
     return 'SABOTAGE';
   }
   const sabotageKeys = new Set([
+    // Catálogo oficial de 8 Sabotajes (Obby Caótico TikTok)
+    'SUKUNA_SLASH',
+    'FRIEZA_DEATH_BEAM',
+    'MAJIN_EXPLOSION',
+    'MADARA_METEOR',
+    'DEIDARA_BOMBS',
+    'DOUMA_ICE_FLOOR',
+    'AKAZA_GRAVITY',
+    'DEMON_CURSE_SIZE',
+    // Claves legacy retrocompatibles
     'SPAWN_TNT',
     'METEOR_SHOWER',
     'LOW_GRAVITY',
@@ -166,30 +176,46 @@ function buildActionShortDetail(
   };
 
   switch (actionKey) {
-    case 'SPAWN_TNT': {
-      const amount = readNum('amount') ?? 3;
-      return `TNT x${Math.max(1, Math.floor(amount))}`;
+    // --- 8 SABOTAJES OFICIALES ---
+    case 'SUKUNA_SLASH': {
+      const rollback = readNum('rollbackStages') ?? 0;
+      return rollback >= 1 ? `Sukuna Corte (-${Math.floor(rollback)})` : 'Corte Sukuna';
     }
+    case 'FRIEZA_DEATH_BEAM': {
+      const rollback = readNum('rollbackStages') ?? 0;
+      return rollback >= 1 ? `Rayo Frieza (-${Math.floor(rollback)})` : 'Rayo Frieza';
+    }
+    case 'MAJIN_EXPLOSION':
+      return 'Onda Majin Buu';
+    case 'MADARA_METEOR':
     case 'METEOR_SHOWER': {
       const count = readNum('meteorCount') ?? 7;
       return `Meteoros x${Math.max(1, Math.floor(count))}`;
     }
+    case 'DEIDARA_BOMBS':
+    case 'SPAWN_TNT': {
+      const amount = readNum('amount') ?? 3;
+      return `Bombas x${Math.max(1, Math.floor(amount))}`;
+    }
+    case 'DOUMA_ICE_FLOOR':
+    case 'SLIPPERY_FLOOR': {
+      const dur = readNum('duration') ?? 10;
+      return `Hielo ${Math.floor(dur)}s`;
+    }
+    case 'AKAZA_GRAVITY':
     case 'LOW_GRAVITY':
     case 'HIGH_GRAVITY': {
       const mode = readStr('mode');
       const dur = readNum('duration') ?? 10;
-      const label = actionKey === 'HIGH_GRAVITY' || mode === 'high' ? 'Grav. Pesada' : 'Grav. Baja';
+      const label = actionKey === 'HIGH_GRAVITY' || mode === 'high' ? 'Grav. Pesada' : 'Grav. Lunar';
       return `${label} ${Math.floor(dur)}s`;
     }
+    case 'DEMON_CURSE_SIZE':
     case 'GIANT_OR_TINY': {
       const mode = readStr('mode');
       if (mode === 'giant') return 'Gigante';
       if (mode === 'tiny') return 'Miniatura';
       return 'Gigante / Mini';
-    }
-    case 'SLIPPERY_FLOOR': {
-      const dur = readNum('duration') ?? 10;
-      return `Hielo ${Math.floor(dur)}s`;
     }
     case 'PUSH_BACK':
     case 'PUSH_PLAYER': {
@@ -198,26 +224,42 @@ function buildActionShortDetail(
       const name = char === 'goku' ? 'Kamehameha' : char === 'naruto' ? 'Rasengan' : 'Empujón Anime';
       return rollback >= 1 ? `${name} (-${Math.floor(rollback)})` : name;
     }
+
+    // --- 8 AYUDAS OFICIALES ---
+    case 'GOKU_KAMEHAMEHA_BRIDGE':
     case 'SPAWN_BRIDGE': {
       const dur = readNum('duration') ?? 14;
-      return `Puente ${Math.floor(dur)}s`;
+      return `Puente Goku ${Math.floor(dur)}s`;
     }
+    case 'SUPER_SAIYAN_BOOST':
     case 'SUPER_SPEED': {
       const dur = readNum('duration') ?? 12;
       return `Super Saiyajin ${Math.floor(dur)}s`;
     }
+    case 'RENGOKU_FLAME_DASH': {
+      const dur = readNum('duration') ?? 10;
+      return `Llama Rengoku ${Math.floor(dur)}s`;
+    }
+    case 'GOJO_INFINITY_SHIELD':
     case 'GIVE_SHIELD': {
       const charges = readNum('charges') ?? 2;
-      return `Escudo Gojo x${Math.max(1, Math.floor(charges))}`;
+      return `Infinito Gojo x${Math.max(1, Math.floor(charges))}`;
     }
+    case 'SHINOBU_HEAL_CHECKPOINT':
+    case 'HEAL_AND_CHECKPOINT':
+      return 'Curar + Save';
+    case 'NARUTO_CLONE_RESCUE':
+    case 'SPAWN_PET_HELPER':
+      return 'Rescate Naruto';
+    case 'GYOMEI_STONE_GUARD': {
+      const dur = readNum('duration') ?? 14;
+      return `Roca Gyomei ${Math.floor(dur)}s`;
+    }
+    case 'NIMBUS_SKIP_CHECKPOINT':
     case 'SKIP_STAGE': {
       const stages = Math.max(1, Math.floor(readNum('stages') ?? 1));
       return `+${stages} Checkpoint`;
     }
-    case 'HEAL_AND_CHECKPOINT':
-      return 'Curar + Save';
-    case 'SPAWN_PET_HELPER':
-      return 'Kurama Rescate';
     default:
       return displayName.length > 22 ? `${displayName.slice(0, 21)}…` : displayName;
   }
