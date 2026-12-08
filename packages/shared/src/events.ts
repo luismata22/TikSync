@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCountryCode } from './countries.js';
 import {
   EventLogStatusSchema,
   EventTypeSchema,
@@ -132,7 +133,9 @@ export const SyncGiftsInputSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'Código de país inválido')
+    .refine((val) => isValidCountryCode(val), {
+      message: 'Código de país ISO inválido',
+    })
     .optional(),
   force: z.boolean().default(true),
 });

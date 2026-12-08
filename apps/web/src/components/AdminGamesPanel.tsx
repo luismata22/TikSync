@@ -5,6 +5,7 @@ import {
   Code2,
   Copy,
   Edit3,
+  ExternalLink,
   Flame,
   FlaskConical,
   Gamepad2,
@@ -31,6 +32,7 @@ interface GameFormState {
   isBeta: boolean;
   robloxPlaceId: string;
   robloxUniverseId: string;
+  robloxUrl: string;
   deliveryMode: DeliveryMode;
   isActive: boolean;
 }
@@ -53,6 +55,7 @@ const EMPTY_GAME_FORM: GameFormState = {
   isBeta: false,
   robloxPlaceId: '',
   robloxUniverseId: '',
+  robloxUrl: '',
   deliveryMode: 'POLLING',
   isActive: true,
 };
@@ -200,6 +203,7 @@ export function AdminGamesPanel() {
         isBeta: gameForm.isBeta,
         robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
         robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
+        robloxUrl: gameForm.robloxUrl.trim() || null,
         deliveryMode: gameForm.deliveryMode,
         isActive: gameForm.isActive,
       };
@@ -410,6 +414,17 @@ export function AdminGamesPanel() {
                       {selectedDetail.description && (
                         <p className="mt-1 text-xs text-zinc-400">{selectedDetail.description}</p>
                       )}
+                      {selectedDetail.robloxUrl && (
+                        <a
+                          href={selectedDetail.robloxUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 hover:underline"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Ver en Roblox
+                        </a>
+                      )}
                       {selectedDetail.imageUrl && (
                         <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                           <img
@@ -434,6 +449,7 @@ export function AdminGamesPanel() {
                             isBeta: selectedDetail.isBeta,
                             robloxPlaceId: selectedDetail.robloxPlaceId ?? '',
                             robloxUniverseId: selectedDetail.robloxUniverseId ?? '',
+                            robloxUrl: selectedDetail.robloxUrl ?? '',
                             deliveryMode: selectedDetail.deliveryMode,
                             isActive: selectedDetail.isActive,
                           });
@@ -613,7 +629,7 @@ export function AdminGamesPanel() {
       {/* Modal Juego */}
       {gameModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
                 {gameForm.id ? 'Editar Juego' : 'Registrar Nuevo Juego'}
@@ -691,6 +707,20 @@ export function AdminGamesPanel() {
                     />
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                  <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
+                  URL del Juego en Roblox (opcional)
+                </label>
+                <input
+                  type="url"
+                  value={gameForm.robloxUrl}
+                  onChange={(e) => setGameForm((p) => ({ ...p, robloxUrl: e.target.value }))}
+                  placeholder="https://www.roblox.com/games/..."
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-3">

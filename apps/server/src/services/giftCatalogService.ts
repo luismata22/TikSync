@@ -5,6 +5,7 @@ import {
 } from 'tiktok-live-connector';
 import {
   DEFAULT_TIKTOK_GIFTS,
+  isValidCountryCode,
   type SyncGiftsResponse,
 } from '@tiksync/shared';
 import { env } from '../config/env.js';
@@ -15,7 +16,29 @@ const DEFAULT_COUNTRY_CODE = 'VE';
 const DEFAULT_PUBLIC_TIKTOK_HANDLE = 'tiktok';
 const UPSERT_BATCH_SIZE = 100;
 
-const SPANISH_COUNTRIES = new Set(['VE', 'MX', 'CO', 'ES', 'AR', 'CL', 'PE', 'EC', 'DO']);
+const SPANISH_COUNTRIES = new Set([
+  'AR',
+  'BO',
+  'CL',
+  'CO',
+  'CR',
+  'CU',
+  'DO',
+  'EC',
+  'ES',
+  'GQ',
+  'GT',
+  'HN',
+  'MX',
+  'NI',
+  'PA',
+  'PE',
+  'PR',
+  'PY',
+  'SV',
+  'UY',
+  'VE',
+]);
 
 interface ParsedTikTokGift {
   giftId: number;
@@ -198,11 +221,11 @@ function buildTempConnectionOptions(): TikTokLiveConstructorConnectionOptions {
 }
 
 /**
- * Normaliza el código de país ISO-2 (por defecto VE).
+ * Normaliza el código de país ISO 3166-1 alpha-2 validándolo contra `ALL_COUNTRIES` (por defecto VE).
  */
 export function normalizeCountryCode(raw?: string | null): string {
   const clean = raw?.trim().toUpperCase();
-  if (clean && /^[A-Z]{2}$/.test(clean)) {
+  if (clean && isValidCountryCode(clean)) {
     return clean;
   }
   return DEFAULT_COUNTRY_CODE;

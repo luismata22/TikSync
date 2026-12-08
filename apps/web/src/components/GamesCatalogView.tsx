@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   Crown,
+  ExternalLink,
   FlaskConical,
   Gamepad2,
   Layers,
@@ -198,6 +199,18 @@ export function GamesCatalogView({
                             <Sliders className="h-3.5 w-3.5" />
                             Reglas
                           </button>
+                        )}
+                        {game.robloxUrl && (
+                          <a
+                            href={game.robloxUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir este juego en Roblox"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/20 hover:text-white"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Ver en Roblox
+                          </a>
                         )}
                       </>
                     ) : (

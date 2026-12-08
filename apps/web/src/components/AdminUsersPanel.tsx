@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   DEFAULT_ALLOWED_MENUS,
   MENU_PERMISSION_DEFINITIONS,
-  SUPPORTED_COUNTRIES,
+  getCountryByCode,
   type UserRole,
 } from '@tiksync/shared';
 import {
@@ -28,6 +28,7 @@ import {
 import { api, type AdminSubscriptionPlanRow, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
+import { CountrySelector } from './CountrySelector';
 import { UserMenuPermissionsModal } from './UserMenuPermissionsModal';
 
 interface UserFormState {
@@ -444,7 +445,15 @@ export function AdminUsersPanel() {
                         TT: {u.tiktokUsername ? `@${u.tiktokUsername}` : '—'}
                       </div>
                       <div className="text-cyan-300">RBX: {u.robloxUsername ?? '—'}</div>
-                      <div className="text-[10px] text-zinc-500">País: {u.countryCode ?? 'VE'}</div>
+                      <div className="text-[10px] text-zinc-500">
+                        País:{' '}
+                        {(() => {
+                          const country = getCountryByCode(u.countryCode ?? 'VE');
+                          return country
+                            ? `${country.flag} ${country.name} (${country.code})`
+                            : (u.countryCode ?? 'VE');
+                        })()}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col gap-1">
@@ -694,17 +703,10 @@ export function AdminUsersPanel() {
 
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">País</label>
-                  <select
+                  <CountrySelector
                     value={form.countryCode}
-                    onChange={(e) => setForm((p) => ({ ...p, countryCode: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-                  >
-                    {SUPPORTED_COUNTRIES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(code) => setForm((p) => ({ ...p, countryCode: code }))}
+                  />
                 </div>
 
                 <div className="space-y-1">

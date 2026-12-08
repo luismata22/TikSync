@@ -20,6 +20,7 @@ import {
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../utils/errors.js';
 import { emailService, type EmailDeliveryStatus } from './emailService.js';
+import { evaluatePlanDiscount } from './discountService.js';
 import { evaluatePlanUpgradeAndProration } from './prorationService.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -93,6 +94,27 @@ export function mergeGatewayMetadata(
   return JSON.stringify({ ...base, ...extra });
 }
 
+export function extractAppliedDiscountFromMetadata(
+  gatewayMetadataJson: string | null | undefined,
+): { effectiveDiscountPercent: number; effectivePrice: number } | null {
+  if (!gatewayMetadataJson) return null;
+  try {
+    const parsed: unknown = JSON.parse(gatewayMetadataJson);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const raw = (parsed as Record<string, unknown>)['appliedDiscount'];
+    if (!raw || typeof raw !== 'object') return null;
+    const record = raw as Record<string, unknown>;
+    const pct = record['effectiveDiscountPercent'];
+    const price = record['effectivePrice'];
+    if (typeof pct === 'number' && typeof price === 'number') {
+      return { effectiveDiscountPercent: pct, effectivePrice: price };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function serializePlanGame(
   game: Pick<Game, 'id' | 'name' | 'slug' | 'isBeta' | 'imageUrl' | 'isActive'>,
 ): PlanGameSummary {
@@ -113,6 +135,9 @@ export function serializeSubscriptionPlan(plan: PlanWithGames): SubscriptionPlan
     description: plan.description,
     price: plan.price,
     discountPercent: plan.discountPercent,
+    discountCondition: plan.discountCondition,
+    discountStartDate: plan.discountStartDate ? plan.discountStartDate.toISOString() : null,
+    discountEndDate: plan.discountEndDate ? plan.discountEndDate.toISOString() : null,
     finalPrice: calculateDiscountedPrice(plan.price, plan.discountPercent),
     durationDays: plan.durationDays,
     freeDays: plan.freeDays,
@@ -588,26 +613,40 @@ class SubscriptionService {
     const activeSub = await this.getActiveSubscription(userId);
     const now = new Date();
 
-    const plans = await prisma.subscriptionPlan.findMany({
-      where: { isActive: true },
-      include: PLAN_INCLUDE,
-      orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
-    });
+    const [plans, priorSubCount] = await Promise.all([
+      prisma.subscriptionPlan.findMany({
+        where: { isActive: true },
+        include: PLAN_INCLUDE,
+        orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
+      }),
+      prisma.userSubscription.count({
+        where: {
+          userId,
+          status: { in: ['ACTIVE', 'EXPIRED'] },
+        },
+      }),
+    ]);
+    const hasPriorActiveOrPaidSub = priorSubCount > 0;
 
     const offers: StreamerPlanOffer[] = [];
     for (const plan of plans) {
       const dto = serializeSubscriptionPlan(plan);
-      const [bonusEval, trialEval] = await Promise.all([
+      const [discountEval, bonusEval, trialEval] = await Promise.all([
+        evaluatePlanDiscount(userId, plan, { now, hasPriorActiveOrPaidSub }),
         this.evaluateBonusDays(userId, plan, { now }),
         this.evaluateTrialDays(userId, plan, {
           hasActiveSubscription: activeSub !== null,
           now,
         }),
       ]);
-      const upgradeEval = evaluatePlanUpgradeAndProration(activeSub, plan, now);
+      const upgradeEval = evaluatePlanUpgradeAndProration(activeSub, plan, discountEval, now);
 
       offers.push({
         ...dto,
+        isDiscountEligible: discountEval.isDiscountEligible,
+        effectiveDiscountPercent: discountEval.effectiveDiscountPercent,
+        effectivePrice: discountEval.effectivePrice,
+        discountLabel: discountEval.discountLabel,
         eligibleBonusDays: bonusEval.bonusDays,
         bonusLabel: bonusEval.bonusLabel,
         totalDaysWithBonus: plan.durationDays + bonusEval.bonusDays,
@@ -739,6 +778,9 @@ class SubscriptionService {
     const expiresAt = new Date(startsAt.getTime() + totalDays * MS_PER_DAY);
 
     const existingProration = extractProrationFromMetadata(existing.gatewayMetadataJson);
+    const existingAppliedDiscount = extractAppliedDiscountFromMetadata(
+      existing.gatewayMetadataJson,
+    );
     const mergedMetadata =
       options?.gatewayMetadataJson !== undefined
         ? mergeGatewayMetadata(existing.gatewayMetadataJson, {
@@ -752,6 +794,7 @@ class SubscriptionService {
                 })()
               : null,
             ...(existingProration ? { proration: existingProration } : {}),
+            ...(existingAppliedDiscount ? { appliedDiscount: existingAppliedDiscount } : {}),
           })
         : existing.gatewayMetadataJson;
 
@@ -823,10 +866,15 @@ class SubscriptionService {
     let emailDelivery: { deliveredVia: EmailDeliveryStatus } | undefined;
     if (options?.sendInvoiceEmail !== false && refreshed.user) {
       const proration = extractProrationFromMetadata(refreshed.gatewayMetadataJson);
-      const planDiscountedPrice = calculateDiscountedPrice(
-        refreshed.plan.price,
-        refreshed.plan.discountPercent,
-      );
+      const appliedDiscount = extractAppliedDiscountFromMetadata(refreshed.gatewayMetadataJson);
+      const effectiveDiscountPercent =
+        appliedDiscount?.effectiveDiscountPercent ??
+        proration?.newPlanDiscountPercent ??
+        (refreshed.amountPaid < refreshed.plan.price ? refreshed.plan.discountPercent : 0);
+      const planDiscountedPrice =
+        appliedDiscount?.effectivePrice ??
+        proration?.newPlanDiscountedPrice ??
+        calculateDiscountedPrice(refreshed.plan.price, effectiveDiscountPercent);
       emailDelivery = await emailService.sendPurchaseInvoiceEmail({
         to: refreshed.user.email,
         subscriptionId: refreshed.id,
@@ -834,7 +882,7 @@ class SubscriptionService {
         username: refreshed.user.username,
         planName: refreshed.plan.name,
         planBasePrice: refreshed.plan.price,
-        planDiscountPercent: refreshed.plan.discountPercent,
+        planDiscountPercent: effectiveDiscountPercent,
         planDiscountedPrice,
         amountPaid: refreshed.amountPaid,
         durationDays: refreshed.plan.durationDays,
@@ -905,7 +953,8 @@ class SubscriptionService {
     const startsAt = new Date();
     const totalDays = plan.durationDays + bonusDaysGranted;
     const expiresAt = new Date(startsAt.getTime() + totalDays * MS_PER_DAY);
-    const amountPaid = calculateDiscountedPrice(plan.price, plan.discountPercent);
+    const discountEval = await evaluatePlanDiscount(user.id, plan, { now: startsAt });
+    const amountPaid = discountEval.effectivePrice;
     const note = input.paymentReference?.trim() || 'Asignación manual por Administrador';
 
     const created = await prisma.userSubscription.create({

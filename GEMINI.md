@@ -30,7 +30,7 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
 - **Backend (`apps/server`)**: Node.js (v20+), TypeScript estricto, Express (rutas modulares por dominio: `auth.routes.ts`, `oauth.routes.ts`, `admin.routes.ts`, `adminUsers.routes.ts`, `adminGames.routes.ts`, `adminPlatform.routes.ts`, `platform.routes.ts`, `tiktok.routes.ts`, `subscriptions.routes.ts`, `webhooks.routes.ts`, `feedback.routes.ts`, `announcements.routes.ts`), middleware reutilizable `requireGameAccess` (`middlewares/gameAccess.middleware.ts`), servicio desacoplado de pasarelas `PaymentGatewayService` (`services/payment/`), Socket.IO (salas aisladas por `userId` con autenticación JWT), `bcryptjs`, `jsonwebtoken`, `nodemailer` (SMTP con respaldo de consola en desarrollo), `tiktok-live-connector`, Prisma ORM + SQLite con `PRAGMA journal_mode = WAL;` (listo para migrar a PostgreSQL cambiando solo `provider` y `DATABASE_URL`).
 - **Frontend (`apps/web`)**: React + Vite + TypeScript, React Router DOM, Tailwind CSS, Lucide Icons, Socket.IO Client, Zustand. Interfaz en modo oscuro con identidad neon/cibernética oficial (`Logo.tsx`), Sidebar lateral fijo y Topbar fija.
 - **Roblox (`sdks/roblox-luau` y `games/roblox/*`)**: Luau modular compatible con Rojo (`default.project.json`).
-- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `platform.ts`, `emailTemplates.ts`, `entities.ts`, `subscriptions.ts`, `feedback.ts`, `announcements.ts`, `events.ts`, `gifts.ts`).
+- **Validación (`packages/shared`)**: Zod para validar contratos entre Web, Backend y Roblox (`enums.ts`, `countries.ts` con catálogo mundial `ALL_COUNTRIES`, `platform.ts`, `emailTemplates.ts`, `entities.ts`, `subscriptions.ts`, `feedback.ts`, `announcements.ts`, `events.ts`, `gifts.ts`).
 
 ## 3. Modelo de Datos Prisma (Multi-Streamer + Plataforma + Permisos + WAL)
 Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode = WAL;` y `PRAGMA busy_timeout = 5000;` para evitar bloqueos `SQLITE_BUSY` con múltiples streamers concurrentes.
@@ -55,7 +55,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 3. **`Game`**:
    - `id` (UUID), `name`, `slug`, `description`, `thumbnailUrl`, `imageUrl` (portada para tarjetas), `isBeta` (boolean — marca juegos en Fase Beta).
-   - `robloxUniverseId` (opcional, para Open Cloud), `robloxPlaceId`.
+   - `robloxUniverseId` (opcional, para Open Cloud), `robloxPlaceId`, `robloxUrl` (opcional — enlace público del juego en Roblox para el botón **"Ver en Roblox"**).
    - `apiKey` (secreto único para autenticar las peticiones HTTP del servidor de Roblox).
    - `isActive` (boolean — controla si el juego es visible y utilizable por los streamers).
    - `deliveryMode` (`POLLING` | `OPEN_CLOUD`).
@@ -84,6 +84,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 9. **`SubscriptionPlan`** (Planes de Suscripción configurables por `ADMIN`):
    - `id` (UUID), `name` (único), `description`, `price` (Float USD), `discountPercent` (Int `0..100`), `durationDays` (Int).
+   - **Condiciones de Descuento**: `discountCondition` (`ALWAYS` | `FIRST_TIME_USER` | `DATE_RANGE`, default `ALWAYS`), `discountStartDate` (DateTime nullable), `discountEndDate` (DateTime nullable).
    - **Días Gratuitos Promocionales**: `freeDays` (Int), `freeDaysCondition` (`NONE` | `FIRST_PURCHASE` | `DATE_RANGE` | `ALWAYS`), `freeDaysStartDate` (DateTime nullable), `freeDaysEndDate` (DateTime nullable).
    - **Días de Prueba Gratuita ($0 USD)**: `trialDays` (Int, default `0`), `trialCondition` (`NONE` | `FIRST_TIME_USER` | `DATE_RANGE` | `ALWAYS`), `trialStartDate` (DateTime nullable), `trialEndDate` (DateTime nullable).
    - `isActive` (boolean), `externalPayPalPlanId` (nullable, enlace futuro con PayPal).
@@ -148,6 +149,9 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - **Dashboard Ejecutivo Consolidado (`GET /api/admin/dashboard-stats`)**: consolida en tiempo real pulso en vivo (streamers activos en TikTok Live con `@tiktokUsername`, juego conectado, viewers y contador de eventos de sesión, más conexiones activas de Socket.IO), usuarios registrados (total, hoy y últimos 7 días), planes activos desglosados por plan con alertas de vencimiento (≤ 7 días), resumen financiero (ingresos del mes, histórico y pagos pendientes de aprobación), actividad de juegos (eventos 24h/total, Top Juegos, Top Acciones y salud del catálogo TikTok vs. `robloxAssetId`), tickets de Mejoras/Errores abiertos y últimos 5 usuarios registrados.
   - Gestión completa de usuarios (crear, editar, alias único, rol `STREAMER` ↔ `ADMIN`, suscripción, verificación de correo, **permisos granulares `allowedMenus`**, habilitar/inhabilitar desconectando lives activos) y gestión de juegos/acciones/parámetros técnicos globales/API keys.
 - **Sesiones Independientes**: `TikTokManager`, `SessionStateService` y las salas de Socket.IO (`user:<userId>`) están aislados por `userId` para permitir múltiples streamers simultáneos.
+- **Catálogo Mundial de Países (`packages/shared/src/countries.ts`, `CountrySelector.tsx`)**:
+  - `ALL_COUNTRIES` contiene los 249 países y territorios ISO 3166-1 alpha-2 en mayúsculas con su nombre en español y bandera emoji, validados en todos los esquemas Zod (`CountryCodeSchema`, `OptionalCountryCodeSchema`, `SyncGiftsInputSchema`) y en `normalizeCountryCode` (`giftCatalogService.ts`).
+  - Todas las vistas y formularios de selección de país (`RegisterPage`, `ProfileView`, `AdminUsersPanel`, `AdminGiftsPanel`) utilizan el componente reutilizable buscable `CountrySelector`.
 - **Caché de Regalos por País y Subida Automática a Roblox Open Cloud (`src/routes/gifts.ts`, `src/routes/adminGifts.routes.ts`, `src/routes/tiktok.routes.ts`, `src/services/giftCatalogService.ts`, `src/services/roblox/RobloxAssetUploaderService.ts`)**:
   - Al invocar `POST /api/tiktok/sync-gifts`, `POST /api/gifts/sync` o `POST /api/admin/gifts/sync`, primero verifica si `@username` está en vivo resolviendo su `roomId` mediante `fetchRoomInfo()` (evitando el error `[fetchRoomGiftsRoute] Missing roomId`).
   - Si la cuenta no está en vivo, nunca devuelve error: intenta aprovechar una sala activa de la misma región, consulta el catálogo oficial de TikTok Webcast o sincroniza desde la caché regional (`GiftCatalog`) / catálogo de respaldo LATAM/VE en `packages/shared`, devolviendo un mensaje amigable.
@@ -165,6 +169,9 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
     - `saldoFavor = Math.min(amountPaid, valorDiarioActual * diasRestantes)`
     - `montoFinal = Math.max(0, precioNuevoPlanConDescuento - saldoFavor)`
   - Al completarse/aprobarse el upgrade (o la conversión desde prueba gratuita), una transacción atómica marca la suscripción anterior como `EXPIRED` y activa la nueva con renovación reiniciada a `now + durationDays + bonusDaysGranted`. Los planes inferiores o iguales mientras hay un plan pago vigente quedan bloqueados con aviso claro.
+- **Evaluación Centralizada de Condiciones de Descuento (`src/services/discountService.ts`)**:
+  - `evaluatePlanDiscount(userId, plan)` evalúa `isDiscountEligible`, `effectiveDiscountPercent`, `effectivePrice` y `discountLabel` según `discountCondition` (`ALWAYS`, `FIRST_TIME_USER` sin suscripciones `ACTIVE`/`EXPIRED` previas, o `DATE_RANGE` vigente entre `discountStartDate` y `discountEndDate`).
+  - Se aplica de forma unificada en `GET /api/subscriptions/plans`, en el checkout (`POST /api/subscriptions/request` para PayPal, Binance Pay y Manual), en el cálculo de prorrateo (`prorationService.ts`), en las facturas enviadas por correo y en las etiquetas de planes de `GET /api/games`.
 - **Evaluación Automática de Días Gratuitos (`src/services/subscriptionService.ts`)**:
   - Calcula automáticamente `bonusDaysGranted` según `freeDaysCondition`: `ALWAYS`, `FIRST_PURCHASE` (sin compras previas `isTrial: false` en estado `ACTIVE`/`EXPIRED`) o `DATE_RANGE`.
 - **Middleware `requireGameAccess` (`src/middlewares/gameAccess.middleware.ts`)**:
@@ -208,10 +215,10 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
      - *Usuarios* (`AdminUsersPanel.tsx`): CRUD completo + control de Plan Único (**"Quitar / Cancelar Plan"** / **"Asignar Plan"**).
      - *Roles y Permisos* (`AdminRolesPermissionsPanel.tsx`): Matriz interactiva de roles (`ADMIN` / `STREAMER`) y permisos granulares de menú (`allowedMenus`) + modal `UserMenuPermissionsModal.tsx`.
   3. **Juegos y Regalos**:
-     - *Juegos y Acciones* (`AdminGamesPanel.tsx` + `ParamEditor.tsx`): Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), edición mejorada de **parámetros técnicos globales** por acción (con presets rápidos de `duration`, `intensity`, `speed`, `amount`, `power`, `radius` y badges visuales), `apiKey` y snippet `Config.luau`.
-     - *Catálogo de Regalos TikTok* (`AdminGiftsPanel.tsx` + `/api/admin/gifts` + `GET /api/gifts/roblox-upload-status`): Sincronización oficial, progreso en tiempo real de subida a Roblox Open Cloud y edición manual de `robloxAssetId`.
+     - *Juegos y Acciones* (`AdminGamesPanel.tsx` + `ParamEditor.tsx`): Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), campo **URL del Juego en Roblox (`robloxUrl`)**, edición mejorada de **parámetros técnicos globales** por acción (con presets rápidos de `duration`, `intensity`, `speed`, `amount`, `power`, `radius` y badges visuales), `apiKey` y snippet `Config.luau`.
+     - *Catálogo de Regalos TikTok* (`AdminGiftsPanel.tsx` + `/api/admin/gifts` + `GET /api/gifts/roblox-upload-status`): Selector de país buscable (`CountrySelector`), sincronización oficial, progreso en tiempo real de subida a Roblox Open Cloud y edición manual de `robloxAssetId`.
   4. **Facturación y Planes**:
-     - *Planes de Suscripción* (`AdminPlansPage.tsx`): CRUD con precio, descuento `%`, días gratis promocionales, **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)** y juegos incluidos.
+     - *Planes de Suscripción* (`AdminPlansPage.tsx`): CRUD con precio, descuento `%` con **condición de descuento (`discountCondition`: `ALWAYS` | `FIRST_TIME_USER` | `DATE_RANGE` + rango de fechas)**, días gratis promocionales, **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)** y juegos incluidos.
      - *Formas de Pago* (`AdminPaymentMethodsPage.tsx`): CRUD de métodos (`MANUAL`, `BINANCE_PAY`, `PAYPAL`).
      - *Suscripciones y Pagos* (`AdminSubscriptionsPage.tsx`): Badge de pagos pendientes en el sidebar, revisión de comprobantes, aprobación/rechazo con motivo y cancelación de plan activo.
   5. **Comunidad y Novedades**:
@@ -225,10 +232,10 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
      - *Pasarelas y Webhooks*: Credenciales PayPal / Binance Pay + URLs copiables de webhooks (`/api/webhooks/paypal`, `/api/webhooks/binance-pay`).
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus`, con botón discreto **`? Ver Tutorial`** (`TutorialButton.tsx` + `data/streamerTutorials.ts`) en la cabecera de cada sección que abre un panel lateral interactivo paso a paso:
   - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real, Simulador y tutorial paso a paso.
-  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl`, badge `BETA`, etiqueta de planes incluidos, botón **"Reportar / Sugerir"** (`GameFeedbackModal.tsx`), botones de acceso/suscripción y tutorial de sección.
+  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl`, badge `BETA`, etiqueta de planes incluidos, botón secundario **"Ver en Roblox"** (`game.robloxUrl` en nueva pestaña, visible únicamente con acceso/suscripción activa), botón **"Reportar / Sugerir"** (`GameFeedbackModal.tsx`), botones de acceso/suscripción y tutorial de sección.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando, catálogo visual y **modal simplificado de Crear / Editar Regla** sin campos técnicos (`Gift ID`, nombre/monedas manuales ni parámetros JSON), con selector visual de regalo oficial (solo lectura), selector visual de acciones agrupado en **Ayudas** y **Sabotajes** (heredando automáticamente los parámetros globales configurados por el Admin), interruptor simple **Activa / Inactiva** y tutorial interactivo.
-  - **`profile` (Mi Perfil)**: Alias único, `@usuario_tiktok` con botón **"Sincronizar regalos de mi cuenta TikTok"**, `robloxUsername` con verificación y avatar oficial, país, tutorial de vinculación y Zona de Peligro (**"Eliminar mi cuenta"**).
-  - **`subscriptions` (Suscripción)**: Plan activo o `PRUEBA GRATUITA`, días de prueba `$0`, upgrades con prorrateo, PayPal, Binance Pay, pagos manuales y tutorial interactivo.
+  - **`profile` (Mi Perfil)**: Alias único, `@usuario_tiktok` con botón **"Sincronizar regalos de mi cuenta TikTok"**, `robloxUsername` con verificación y avatar oficial, selector de país buscable (`CountrySelector` con `ALL_COUNTRIES`), tutorial de vinculación y Zona de Peligro (**"Eliminar mi cuenta"**).
+  - **`subscriptions` (Suscripción)**: Plan activo o `PRUEBA GRATUITA`, días de prueba `$0`, precios y descuentos condicionados según elegibilidad real del usuario (`isDiscountEligible` + etiquetas *"Descuento 1ra compra"* / *"Oferta por tiempo limitado"*), upgrades con prorrateo, PayPal, Binance Pay, pagos manuales y tutorial interactivo.
 
 ## 6. Reglas de Desarrollo y Calidad
 - TypeScript estricto (`strict: true`), sin `any` injustificados.

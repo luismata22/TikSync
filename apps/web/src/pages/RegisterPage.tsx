@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { SUPPORTED_COUNTRIES } from '@tiksync/shared';
 import {
   AlertCircle,
   AtSign,
   CheckCircle2,
-  Globe2,
   Loader2,
   Lock,
   Mail,
@@ -13,6 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { AuthBackground } from '../components/AuthBackground';
+import { CountrySelector } from '../components/CountrySelector';
 import { Logo } from '../components/Logo';
 import { OAuthButtons } from '../components/OAuthButtons';
 import { TermsModal } from '../components/TermsModal';
@@ -272,20 +271,7 @@ export function RegisterPage() {
                 <label className="text-xs font-medium text-zinc-300">
                   País (catálogo regional de regalos TikTok)
                 </label>
-                <div className="relative">
-                  <Globe2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                  <select
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-                  >
-                    {SUPPORTED_COUNTRIES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <CountrySelector value={countryCode} onChange={setCountryCode} />
               </div>
             </div>
 

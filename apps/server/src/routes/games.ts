@@ -3,11 +3,11 @@ import {
   CreateEventMappingSchema,
   UpdateEventMappingSchema,
   UpdateStreamerGameConfigSchema,
-  calculateDiscountedPrice,
 } from '@tiksync/shared';
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
+import { evaluatePlanDiscount } from '../services/discountService.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { subscriptionService } from '../services/subscriptionService.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
@@ -39,6 +39,7 @@ gamesRouter.get(
         isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
+        robloxUrl: true,
         isActive: true,
         deliveryMode: true,
         createdAt: true,
@@ -55,13 +56,16 @@ gamesRouter.get(
             name: true,
             price: true,
             discountPercent: true,
+            discountCondition: true,
+            discountStartDate: true,
+            discountEndDate: true,
           },
           orderBy: { price: 'asc' },
         },
       },
     });
 
-    const [userMappingCounts, unlockedGameIds] = await Promise.all([
+    const [userMappingCounts, unlockedGameIds, priorSubCount] = await Promise.all([
       prisma.eventMapping.groupBy({
         by: ['gameId'],
         where: { userId: user.id },
@@ -70,28 +74,53 @@ gamesRouter.get(
       user.role === 'ADMIN'
         ? Promise.resolve(new Set<string>(games.map((g) => g.id)))
         : subscriptionService.getUserUnlockedGameIds(user.id),
+      prisma.userSubscription.count({
+        where: {
+          userId: user.id,
+          status: { in: ['ACTIVE', 'EXPIRED'] },
+        },
+      }),
     ]);
+    const hasPriorActiveOrPaidSub = priorSubCount > 0;
+    const now = new Date();
     const mappingCountByGame = new Map<string, number>(
       userMappingCounts.map((row) => [row.gameId, row._count._all]),
     );
 
+    const enrichedGames = await Promise.all(
+      games.map(async ({ subscriptionPlans, ...game }) => {
+        const hasAccess = user.role === 'ADMIN' || unlockedGameIds.has(game.id);
+        const includedInPlans = await Promise.all(
+          subscriptionPlans.map(async (plan) => {
+            const discountEval = await evaluatePlanDiscount(user.id, plan, {
+              now,
+              hasPriorActiveOrPaidSub,
+            });
+            return {
+              id: plan.id,
+              name: plan.name,
+              price: plan.price,
+              discountPercent: discountEval.effectiveDiscountPercent,
+              finalPrice: discountEval.effectivePrice,
+            };
+          }),
+        );
+        return {
+          ...game,
+          robloxUrl: hasAccess ? game.robloxUrl : null,
+          queueSize: eventQueueService.getSizeForUser(user.id, game.id),
+          hasAccess,
+          includedInPlans,
+          _count: {
+            actions: game._count.actions,
+            mappings: mappingCountByGame.get(game.id) ?? 0,
+          },
+        };
+      }),
+    );
+
     res.json({
-      games: games.map(({ subscriptionPlans, ...game }) => ({
-        ...game,
-        queueSize: eventQueueService.getSizeForUser(user.id, game.id),
-        hasAccess: user.role === 'ADMIN' || unlockedGameIds.has(game.id),
-        includedInPlans: subscriptionPlans.map((plan) => ({
-          id: plan.id,
-          name: plan.name,
-          price: plan.price,
-          discountPercent: plan.discountPercent,
-          finalPrice: calculateDiscountedPrice(plan.price, plan.discountPercent),
-        })),
-        _count: {
-          actions: game._count.actions,
-          mappings: mappingCountByGame.get(game.id) ?? 0,
-        },
-      })),
+      games: enrichedGames,
     });
   }),
 );
@@ -120,6 +149,7 @@ gamesRouter.get(
         isBeta: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
+        robloxUrl: true,
         isActive: true,
         deliveryMode: true,
         createdAt: true,
