@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   calculateDiscountedPrice,
+  type DiscountCondition,
   type FreeDaysCondition,
   type TrialCondition,
 } from '@tiksync/shared';
@@ -34,6 +35,9 @@ interface PlanFormState {
   description: string;
   price: string;
   discountPercent: string;
+  discountCondition: DiscountCondition;
+  discountStartDate: string;
+  discountEndDate: string;
   durationDays: string;
   freeDays: string;
   freeDaysCondition: FreeDaysCondition;
@@ -54,6 +58,9 @@ const EMPTY_PLAN_FORM: PlanFormState = {
   description: '',
   price: '9.99',
   discountPercent: '0',
+  discountCondition: 'ALWAYS',
+  discountStartDate: '',
+  discountEndDate: '',
   durationDays: '30',
   freeDays: '0',
   freeDaysCondition: 'NONE',
@@ -66,6 +73,12 @@ const EMPTY_PLAN_FORM: PlanFormState = {
   isActive: true,
   externalPayPalPlanId: '',
   gameIds: [],
+};
+
+const DISCOUNT_CONDITION_LABELS: Record<DiscountCondition, string> = {
+  ALWAYS: 'Aplica a todos los usuarios',
+  FIRST_TIME_USER: 'Solo usuarios nuevos (1ra compra)',
+  DATE_RANGE: 'Por rango de fechas promocional',
 };
 
 const FREE_DAYS_CONDITION_LABELS: Record<FreeDaysCondition, string> = {
@@ -137,6 +150,9 @@ export function AdminPlansPage() {
       description: plan.description ?? '',
       price: String(plan.price),
       discountPercent: String(plan.discountPercent),
+      discountCondition: plan.discountCondition,
+      discountStartDate: toDateTimeLocalValue(plan.discountStartDate),
+      discountEndDate: toDateTimeLocalValue(plan.discountEndDate),
       durationDays: String(plan.durationDays),
       freeDays: String(plan.freeDays),
       freeDaysCondition: plan.freeDaysCondition,
@@ -172,6 +188,8 @@ export function AdminPlansPage() {
     e.preventDefault();
     setIsSaving(true);
     try {
+      const isDiscountDateRange =
+        parsedDiscount > 0 && form.discountCondition === 'DATE_RANGE';
       const isDateRange = parsedFreeDays > 0 && form.freeDaysCondition === 'DATE_RANGE';
       const isTrialDateRange = parsedTrialDays > 0 && form.trialCondition === 'DATE_RANGE';
       const payload = {
@@ -179,6 +197,16 @@ export function AdminPlansPage() {
         description: form.description.trim() || null,
         price: parsedPrice,
         discountPercent: parsedDiscount,
+        discountCondition:
+          parsedDiscount === 0 ? ('ALWAYS' as const) : form.discountCondition,
+        discountStartDate:
+          isDiscountDateRange && form.discountStartDate
+            ? new Date(form.discountStartDate).toISOString()
+            : null,
+        discountEndDate:
+          isDiscountDateRange && form.discountEndDate
+            ? new Date(form.discountEndDate).toISOString()
+            : null,
         durationDays: Math.max(1, Number.parseInt(form.durationDays, 10) || 30),
         freeDays: form.freeDaysCondition === 'NONE' ? 0 : parsedFreeDays,
         freeDaysCondition: parsedFreeDays === 0 ? ('NONE' as const) : form.freeDaysCondition,
@@ -306,11 +334,10 @@ export function AdminPlansPage() {
           {plans.map((plan) => (
             <div
               key={plan.id}
-              className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-                plan.isActive
+              className={`flex flex-col justify-between rounded-2xl border p-5 transition ${plan.isActive
                   ? 'border-zinc-800 bg-zinc-900/70 hover:border-fuchsia-500/40'
                   : 'border-zinc-800/60 bg-zinc-950/60 opacity-75'
-              }`}
+                }`}
             >
               <div className="space-y-3.5">
                 <div className="flex items-start justify-between gap-2">
@@ -326,11 +353,10 @@ export function AdminPlansPage() {
                   <button
                     type="button"
                     onClick={() => void handleToggleActive(plan)}
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      plan.isActive
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${plan.isActive
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-zinc-700 bg-zinc-800 text-zinc-400'
-                    }`}
+                      }`}
                   >
                     {plan.isActive ? 'ACTIVO' : 'INACTIVO'}
                   </button>
@@ -356,6 +382,24 @@ export function AdminPlansPage() {
                       / {plan.durationDays} días
                     </span>
                   </div>
+
+                  {plan.discountPercent > 0 && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                      <Percent className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                      <div>
+                        <span className="font-bold">-{plan.discountPercent}% descuento</span> ·{' '}
+                        {DISCOUNT_CONDITION_LABELS[plan.discountCondition]}
+                        {plan.discountCondition === 'DATE_RANGE' &&
+                          plan.discountStartDate &&
+                          plan.discountEndDate && (
+                            <p className="mt-0.5 text-[10px] text-emerald-300/90">
+                              {new Date(plan.discountStartDate).toLocaleDateString('es-ES')} →{' '}
+                              {new Date(plan.discountEndDate).toLocaleDateString('es-ES')}
+                            </p>
+                          )}
+                      </div>
+                    </div>
+                  )}
 
                   {plan.freeDays > 0 && plan.freeDaysCondition !== 'NONE' && (
                     <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] text-fuchsia-200">
@@ -552,6 +596,82 @@ export function AdminPlansPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Condición de aplicación del descuento (visible solo cuando discountPercent > 0) */}
+              {parsedDiscount > 0 && (
+                <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-950/15 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Percent className="h-4 w-4 text-emerald-400" />
+                      <h4 className="text-xs font-bold tracking-wide text-emerald-200 uppercase">
+                        Condición del Descuento (-{parsedDiscount}%)
+                      </h4>
+                    </div>
+                    <span className="text-[10px] text-emerald-300/80">
+                      Controla quién ve y recibe este precio
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-zinc-300">
+                      Condición de aplicación (`discountCondition`)
+                    </label>
+                    <select
+                      value={form.discountCondition}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          discountCondition: e.target.value as DiscountCondition,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                    >
+                      <option value="ALWAYS">Aplica a todos los usuarios</option>
+                      <option value="FIRST_TIME_USER">
+                        Solo usuarios nuevos (sin suscripción previa)
+                      </option>
+                      <option value="DATE_RANGE">
+                        Por rango de fechas promocional
+                      </option>
+                    </select>
+                  </div>
+
+                  {form.discountCondition === 'DATE_RANGE' && (
+                    <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="flex items-center gap-1 text-xs font-medium text-zinc-300">
+                          <Calendar className="h-3.5 w-3.5 text-emerald-400" />
+                          Inicio del descuento (`discountStartDate`)
+                        </label>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={form.discountStartDate}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, discountStartDate: e.target.value }))
+                          }
+                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="flex items-center gap-1 text-xs font-medium text-zinc-300">
+                          <Calendar className="h-3.5 w-3.5 text-emerald-400" />
+                          Fin del descuento (`discountEndDate`)
+                        </label>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={form.discountEndDate}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, discountEndDate: e.target.value }))
+                          }
+                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Sección de Días Gratuitos Promocionales */}
               <div className="space-y-3 rounded-2xl border border-fuchsia-500/30 bg-fuchsia-950/15 p-4">
@@ -768,19 +888,17 @@ export function AdminPlansPage() {
                           key={g.id}
                           type="button"
                           onClick={() => toggleGameSelection(g.id)}
-                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
-                            checked
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition ${checked
                               ? 'border-cyan-400/60 bg-cyan-500/15 text-white'
                               : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700'
-                          }`}
+                            }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                                checked
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked
                                   ? 'border-cyan-400 bg-cyan-400 text-zinc-950'
                                   : 'border-zinc-700 bg-zinc-900'
-                              }`}
+                                }`}
                             >
                               {checked && <Check className="h-3 w-3 stroke-[3]" />}
                             </span>

@@ -15,6 +15,7 @@ import {
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { emailService } from '../services/emailService.js';
+import { evaluatePlanDiscount } from '../services/discountService.js';
 import { binancePayService } from '../services/payment/binance.service.js';
 import { paymentGatewayService } from '../services/payment/paymentGatewayService.js';
 import { paypalService } from '../services/payment/paypal.service.js';
@@ -132,8 +133,12 @@ subscriptionsRouter.post(
       );
     }
 
-    // Regla de Plan Único + Cálculo de Prorrateo para Upgrades
-    const upgradeEval = evaluatePlanUpgradeAndProration(activeSub, plan);
+    // Evaluación centralizada de elegibilidad del descuento del plan
+    const now = new Date();
+    const discountEval = await evaluatePlanDiscount(user.id, plan, { now });
+
+    // Regla de Plan Único + Cálculo de Prorrateo para Upgrades (usando effectivePrice)
+    const upgradeEval = evaluatePlanUpgradeAndProration(activeSub, plan, discountEval, now);
     if (!upgradeEval.canPurchase) {
       throw new AppError(
         409,
@@ -181,10 +186,11 @@ subscriptionsRouter.post(
     }
 
     // Evaluar días gratuitos promocionales aplicables
-    const bonusEvaluation = await subscriptionService.evaluateBonusDays(user.id, plan);
-    const initialMetadata = upgradeEval.proration
-      ? JSON.stringify({ proration: upgradeEval.proration })
-      : null;
+    const bonusEvaluation = await subscriptionService.evaluateBonusDays(user.id, plan, { now });
+    const initialMetadata = JSON.stringify({
+      appliedDiscount: discountEval,
+      ...(upgradeEval.proration ? { proration: upgradeEval.proration } : {}),
+    });
 
     const createdSub = await prisma.userSubscription.create({
       data: {
@@ -243,6 +249,7 @@ subscriptionsRouter.post(
           })()
         : null,
       ...(upgradeEval.proration ? { proration: upgradeEval.proration } : {}),
+      appliedDiscount: discountEval,
     });
 
     if (checkout.autoActivate) {
@@ -550,6 +557,8 @@ adminPlansRouter.post(
       );
     }
 
+    const isDiscountDateRange =
+      input.discountPercent > 0 && input.discountCondition === 'DATE_RANGE';
     const isFreeDateRange = input.freeDays > 0 && input.freeDaysCondition === 'DATE_RANGE';
     const isTrialDateRange = input.trialDays > 0 && input.trialCondition === 'DATE_RANGE';
 
@@ -559,6 +568,13 @@ adminPlansRouter.post(
         description: input.description ?? null,
         price: input.price,
         discountPercent: input.discountPercent,
+        discountCondition: input.discountPercent === 0 ? 'ALWAYS' : input.discountCondition,
+        discountStartDate:
+          isDiscountDateRange && input.discountStartDate
+            ? new Date(input.discountStartDate)
+            : null,
+        discountEndDate:
+          isDiscountDateRange && input.discountEndDate ? new Date(input.discountEndDate) : null,
         durationDays: input.durationDays,
         freeDays: input.freeDaysCondition === 'NONE' ? 0 : input.freeDays,
         freeDaysCondition: input.freeDays === 0 ? 'NONE' : input.freeDaysCondition,
@@ -608,6 +624,43 @@ adminPlansRouter.patch(
           'PLAN_NAME_EXISTS',
         );
       }
+    }
+
+    const nextDiscountPercent =
+      input.discountPercent !== undefined ? input.discountPercent : existing.discountPercent;
+    const nextDiscountCondition =
+      input.discountCondition !== undefined
+        ? input.discountCondition
+        : existing.discountCondition;
+    const effectiveDiscountCondition =
+      nextDiscountPercent <= 0 ? 'ALWAYS' : nextDiscountCondition;
+    const isDiscountDateRange =
+      nextDiscountPercent > 0 && effectiveDiscountCondition === 'DATE_RANGE';
+
+    const nextDiscountStartDate =
+      input.discountStartDate !== undefined
+        ? input.discountStartDate
+          ? new Date(input.discountStartDate)
+          : null
+        : existing.discountStartDate;
+    const nextDiscountEndDate =
+      input.discountEndDate !== undefined
+        ? input.discountEndDate
+          ? new Date(input.discountEndDate)
+          : null
+        : existing.discountEndDate;
+
+    if (
+      isDiscountDateRange &&
+      (!nextDiscountStartDate ||
+        !nextDiscountEndDate ||
+        nextDiscountEndDate <= nextDiscountStartDate)
+    ) {
+      throw new AppError(
+        400,
+        'Para descuentos por rango de fechas debes indicar fecha de inicio y fin válidas.',
+        'INVALID_DISCOUNT_DATE_RANGE',
+      );
     }
 
     const nextFreeDays = input.freeDays !== undefined ? input.freeDays : existing.freeDays;
@@ -683,6 +736,9 @@ adminPlansRouter.patch(
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.price !== undefined ? { price: input.price } : {}),
         ...(input.discountPercent !== undefined ? { discountPercent: input.discountPercent } : {}),
+        discountCondition: effectiveDiscountCondition,
+        discountStartDate: isDiscountDateRange ? nextDiscountStartDate : null,
+        discountEndDate: isDiscountDateRange ? nextDiscountEndDate : null,
         ...(input.durationDays !== undefined ? { durationDays: input.durationDays } : {}),
         freeDays: effectiveFreeDays,
         freeDaysCondition: effectiveFreeCondition,

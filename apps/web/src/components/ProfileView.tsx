@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SUPPORTED_COUNTRIES, type RobloxUserLookup } from '@tiksync/shared';
+import { getCountryByCode, type RobloxUserLookup } from '@tiksync/shared';
 import {
   AlertTriangle,
   AtSign,
   CheckCircle2,
   Gamepad2,
-  Globe2,
   Loader2,
   Lock,
   RefreshCw,
@@ -18,6 +17,7 @@ import {
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
+import { CountrySelector } from './CountrySelector';
 import { TutorialButton } from './TutorialButton';
 
 /**
@@ -320,20 +320,7 @@ export function ProfileView() {
             <label className="text-xs font-medium text-zinc-300">
               País del catálogo de regalos TikTok
             </label>
-            <div className="relative">
-              <Globe2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <select
-                value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-              >
-                {SUPPORTED_COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name} ({c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CountrySelector value={countryCode} onChange={setCountryCode} />
           </div>
 
           <div className="pt-2">
@@ -402,7 +389,12 @@ export function ProfileView() {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">País catálogo</span>
-              <span className="font-mono text-fuchsia-300">{countryCode}</span>
+              <span className="font-mono text-fuchsia-300">
+                {(() => {
+                  const country = getCountryByCode(countryCode);
+                  return country ? `${country.flag} ${country.name} (${country.code})` : countryCode;
+                })()}
+              </span>
             </div>
           </div>
         </div>

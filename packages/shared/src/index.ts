@@ -1,4 +1,5 @@
 export * from './enums.js';
+export * from './countries.js';
 export * from './json.js';
 export * from './platform.js';
 export * from './emailTemplates.js';

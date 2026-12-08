@@ -4,6 +4,7 @@ import {
   type PlanUpgradeAction,
   type ProrationBreakdown,
 } from '@tiksync/shared';
+import type { PlanDiscountEvaluation } from './discountService.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -53,13 +54,15 @@ function formatDateEs(date: Date | null): string {
 export function isSuperiorPlan(
   currentPlan: Pick<SubscriptionPlan, 'id' | 'price' | 'discountPercent' | 'durationDays'>,
   targetPlan: Pick<SubscriptionPlan, 'id' | 'price' | 'discountPercent' | 'durationDays'>,
+  targetEffectivePrice?: number,
 ): boolean {
   if (targetPlan.id === currentPlan.id) {
     return false;
   }
 
   const currentFinalPrice = calculateDiscountedPrice(currentPlan.price, currentPlan.discountPercent);
-  const targetFinalPrice = calculateDiscountedPrice(targetPlan.price, targetPlan.discountPercent);
+  const targetFinalPrice =
+    targetEffectivePrice ?? calculateDiscountedPrice(targetPlan.price, targetPlan.discountPercent);
 
   return (
     targetFinalPrice > currentFinalPrice ||
@@ -73,17 +76,15 @@ export function isSuperiorPlan(
  * - valorDiarioActual = amountPaid / diasTotalesPlanActual
  * - diasRestantes = Math.max(0, Math.ceil((expiresAt - now) / (1000 * 60 * 60 * 24)))
  * - saldoFavor = valorDiarioActual * diasRestantes (topado a amountPaid)
- * - montoFinal = Math.max(0, precioNuevoPlanConDescuento - saldoFavor)
+ * - montoFinal = Math.max(0, precioEfectivoNuevoPlan - saldoFavor)
  */
 export function evaluatePlanUpgradeAndProration(
   activeSub: ActiveSubscriptionForProration | null,
   targetPlan: TargetPlanForProration,
+  discountEval: PlanDiscountEvaluation,
   now: Date = new Date(),
 ): PlanUpgradeEvaluation {
-  const newPlanDiscountedPrice = calculateDiscountedPrice(
-    targetPlan.price,
-    targetPlan.discountPercent,
-  );
+  const newPlanDiscountedPrice = discountEval.effectivePrice;
 
   // Caso 1: El usuario no tiene ninguna suscripción activa
   if (!activeSub) {
@@ -123,7 +124,7 @@ export function evaluatePlanUpgradeAndProration(
   }
 
   // Caso 4: El plan destino NO es superior (igual o inferior en precio y duración)
-  if (!isSuperiorPlan(activeSub.plan, targetPlan)) {
+  if (!isSuperiorPlan(activeSub.plan, targetPlan, newPlanDiscountedPrice)) {
     const expiryLabel = activeSub.expiresAt
       ? ` hasta el ${formatDateEs(activeSub.expiresAt)}`
       : '';
@@ -155,7 +156,7 @@ export function evaluatePlanUpgradeAndProration(
     remainingDays,
     creditAmount,
     newPlanBasePrice: targetPlan.price,
-    newPlanDiscountPercent: targetPlan.discountPercent,
+    newPlanDiscountPercent: discountEval.effectiveDiscountPercent,
     newPlanDiscountedPrice,
     finalAmountToPay,
   };

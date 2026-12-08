@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  DiscountConditionSchema,
   FreeDaysConditionSchema,
   PaymentProviderTypeSchema,
   PlanUpgradeActionSchema,
@@ -36,6 +37,9 @@ export const GamePlanBadgeSchema = z.object({
   name: z.string(),
   price: z.number(),
   discountPercent: z.number().int(),
+  discountCondition: DiscountConditionSchema,
+  discountStartDate: z.string().datetime().nullable(),
+  discountEndDate: z.string().datetime().nullable(),
   finalPrice: z.number(),
 });
 export type GamePlanBadge = z.infer<typeof GamePlanBadgeSchema>;
@@ -67,6 +71,9 @@ const SubscriptionPlanBaseSchema = z.object({
     .min(0, 'El descuento mínimo es 0%')
     .max(100, 'El descuento máximo es 100%')
     .default(0),
+  discountCondition: DiscountConditionSchema.default('ALWAYS'),
+  discountStartDate: OptionalIsoDateSchema,
+  discountEndDate: OptionalIsoDateSchema,
   durationDays: z.coerce
     .number()
     .int('La duración debe ser un entero positivo')
@@ -103,6 +110,22 @@ const SubscriptionPlanBaseSchema = z.object({
 });
 
 export const CreateSubscriptionPlanSchema = SubscriptionPlanBaseSchema.superRefine((data, ctx) => {
+  if (data.discountPercent > 0 && data.discountCondition === 'DATE_RANGE') {
+    if (!data.discountStartDate || !data.discountEndDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debes indicar fecha de inicio y fin para el descuento por rango de fechas.',
+        path: ['discountStartDate'],
+      });
+    } else if (Date.parse(data.discountEndDate) <= Date.parse(data.discountStartDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La fecha de fin del descuento debe ser posterior a la fecha de inicio.',
+        path: ['discountEndDate'],
+      });
+    }
+  }
+
   if (data.freeDays > 0 && data.freeDaysCondition === 'DATE_RANGE') {
     if (!data.freeDaysStartDate || !data.freeDaysEndDate) {
       ctx.addIssue({
@@ -140,6 +163,19 @@ export type CreateSubscriptionPlanInput = z.infer<typeof CreateSubscriptionPlanS
 export const UpdateSubscriptionPlanSchema = SubscriptionPlanBaseSchema.partial().superRefine(
   (data, ctx) => {
     if (
+      data.discountCondition === 'DATE_RANGE' &&
+      data.discountStartDate &&
+      data.discountEndDate &&
+      Date.parse(data.discountEndDate) <= Date.parse(data.discountStartDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La fecha de fin del descuento debe ser posterior a la fecha de inicio.',
+        path: ['discountEndDate'],
+      });
+    }
+
+    if (
       data.freeDaysCondition === 'DATE_RANGE' &&
       data.freeDaysStartDate &&
       data.freeDaysEndDate &&
@@ -174,6 +210,9 @@ export const SubscriptionPlanDtoSchema = z.object({
   description: z.string().nullable(),
   price: z.number(),
   discountPercent: z.number().int(),
+  discountCondition: DiscountConditionSchema,
+  discountStartDate: z.string().datetime().nullable(),
+  discountEndDate: z.string().datetime().nullable(),
   finalPrice: z.number(),
   durationDays: z.number().int(),
   freeDays: z.number().int(),
@@ -208,6 +247,10 @@ export const ProrationBreakdownSchema = z.object({
 export type ProrationBreakdown = z.infer<typeof ProrationBreakdownSchema>;
 
 export const StreamerPlanOfferSchema = SubscriptionPlanDtoSchema.extend({
+  isDiscountEligible: z.boolean(),
+  effectiveDiscountPercent: z.number().int().min(0).max(100),
+  effectivePrice: z.number().nonnegative(),
+  discountLabel: z.string().nullable(),
   eligibleBonusDays: z.number().int().nonnegative(),
   bonusLabel: z.string().nullable(),
   totalDaysWithBonus: z.number().int().positive(),

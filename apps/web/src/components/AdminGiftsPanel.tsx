@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SUPPORTED_COUNTRIES,
   type GiftCatalogItem,
   type RobloxAssetUploadStatus,
 } from '@tiksync/shared';
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
+import { CountrySelector } from './CountrySelector';
 import { GiftAvatar } from './GiftAvatar';
 
 const INITIAL_ADMIN_LIMIT = 50;
@@ -267,17 +267,12 @@ export function AdminGiftsPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <CountrySelector
               value={countryCode}
-              onChange={(e) => setCountryCode(e.target.value)}
-              className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
-            >
-              {SUPPORTED_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
+              onChange={setCountryCode}
+              compact
+              className="w-56"
+            />
 
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCountryCode } from './countries.js';
 import {
   DEFAULT_ALLOWED_MENUS,
   DeliveryModeSchema,
@@ -59,14 +60,16 @@ export const CountryCodeSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z]{2}$/, 'El código de país debe tener 2 letras ISO (ej: VE, MX, CO, ES)');
+  .refine((val) => isValidCountryCode(val), {
+    message: 'El código de país debe ser un código ISO 3166-1 alpha-2 válido (ej: VE, MX, CO, ES)',
+  });
 
 const OptionalCountryCodeSchema = z
   .string()
   .trim()
   .transform((val) => (val.length > 0 ? val.toUpperCase() : null))
-  .refine((val) => val === null || /^[A-Z]{2}$/.test(val), {
-    message: 'El código de país debe tener 2 letras ISO (ej: VE, MX, CO, ES)',
+  .refine((val) => val === null || isValidCountryCode(val), {
+    message: 'El código de país debe ser un código ISO 3166-1 alpha-2 válido (ej: VE, MX, CO, ES)',
   })
   .nullable()
   .optional();
@@ -252,6 +255,7 @@ export const GameSchema = z.object({
   isBeta: z.boolean(),
   robloxUniverseId: z.string().max(64).nullable(),
   robloxPlaceId: z.string().max(64).nullable(),
+  robloxUrl: z.string().nullable(),
   apiKey: z.string().min(16),
   isActive: z.boolean(),
   deliveryMode: DeliveryModeSchema,
@@ -273,6 +277,15 @@ export const CreateGameSchema = z.object({
   isBeta: z.boolean().default(false),
   robloxUniverseId: z.string().trim().max(64).nullable().optional(),
   robloxPlaceId: z.string().trim().max(64).nullable().optional(),
+  robloxUrl: z
+    .string()
+    .trim()
+    .url('URL del juego en Roblox inválida')
+    .refine((val) => /^https?:\/\//i.test(val), {
+      message: 'La URL del juego en Roblox debe comenzar con http:// o https://',
+    })
+    .nullable()
+    .optional(),
   isActive: z.boolean().default(true),
   deliveryMode: DeliveryModeSchema.default('POLLING'),
 });

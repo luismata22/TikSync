@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCountryCode } from './countries.js';
 import {
   EventLogStatusSchema,
   EventTypeSchema,
@@ -76,12 +77,16 @@ export const RobloxStreamerMappingItemSchema = z.object({
 export type RobloxStreamerMappingItem = z.infer<typeof RobloxStreamerMappingItemSchema>;
 
 export const RobloxStreamerConfigItemSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.string().uuid().nullable(),
   robloxUsername: z.string(),
   tiktokUsername: z.string().nullable(),
+  hasActiveSubscription: z.boolean(),
+  isAuthorized: z.boolean(),
+  message: z.string().nullable(),
   sabotageColumnTitle: z.string(),
   helpColumnTitle: z.string(),
   mappings: z.array(RobloxStreamerMappingItemSchema),
+  rules: z.array(RobloxStreamerMappingItemSchema),
 });
 export type RobloxStreamerConfigItem = z.infer<typeof RobloxStreamerConfigItemSchema>;
 
@@ -93,6 +98,10 @@ export const RobloxConfigResponseSchema = z.object({
   gameName: z.string(),
   serverTime: z.string().datetime(),
   streamers: z.record(z.string(), RobloxStreamerConfigItemSchema),
+  hasActiveSubscription: z.boolean().optional(),
+  isAuthorized: z.boolean().optional(),
+  rules: z.array(RobloxStreamerMappingItemSchema).optional(),
+  message: z.string().nullable().optional(),
 });
 export type RobloxConfigResponse = z.infer<typeof RobloxConfigResponseSchema>;
 
@@ -132,7 +141,9 @@ export const SyncGiftsInputSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'Código de país inválido')
+    .refine((val) => isValidCountryCode(val), {
+      message: 'Código de país ISO inválido',
+    })
     .optional(),
   force: z.boolean().default(true),
 });

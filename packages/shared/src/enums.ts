@@ -131,6 +131,16 @@ export const TrialConditionSchema = z.enum([
 export type TrialCondition = z.infer<typeof TrialConditionSchema>;
 
 /**
+ * Condición de aplicación para el porcentaje de descuento de un plan de suscripción.
+ */
+export const DiscountConditionSchema = z.enum([
+  'ALWAYS',
+  'FIRST_TIME_USER',
+  'DATE_RANGE',
+]);
+export type DiscountCondition = z.infer<typeof DiscountConditionSchema>;
+
+/**
  * Acción disponible en una tarjeta de plan para el streamer según su suscripción actual.
  */
 export const PlanUpgradeActionSchema = z.enum([

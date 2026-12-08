@@ -707,34 +707,58 @@ export function SubscriptionsView() {
                           </div>
                         )}
 
-                        {/* Precio y Descuento */}
+                        {/* Precio y Descuento (condicionado a isDiscountEligible) */}
                         <div>
                           <div className="flex items-baseline gap-2">
                             <span className="text-3xl font-extrabold text-white">
-                              ${(isUpgrade ? plan.effectivePriceToPay : plan.finalPrice).toFixed(2)}
+                              ${(isUpgrade ? plan.effectivePriceToPay : plan.effectivePrice).toFixed(2)}
                             </span>
                             <span className="text-xs text-zinc-400">
                               USD / {plan.durationDays} días
                             </span>
                           </div>
                           {isUpgrade && plan.proration && plan.proration.creditAmount > 0 ? (
-                            <div className="mt-1 flex items-center gap-2">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <span className="text-xs text-zinc-500 line-through">
-                                ${plan.finalPrice.toFixed(2)} USD
+                                ${plan.effectivePrice.toFixed(2)} USD
                               </span>
                               <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                                 CON PRORRATEO
                               </span>
+                              {plan.isDiscountEligible && plan.effectiveDiscountPercent > 0 && (
+                                <span className="rounded-full bg-fuchsia-500/20 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">
+                                  -{plan.effectiveDiscountPercent}%
+                                  {plan.discountLabel ? ` · ${plan.discountLabel}` : ''}
+                                </span>
+                              )}
                             </div>
                           ) : (
-                            plan.discountPercent > 0 && (
-                              <div className="mt-1 flex items-center gap-2">
-                                <span className="text-xs text-zinc-500 line-through">
-                                  ${plan.price.toFixed(2)} USD
-                                </span>
-                                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                                  AHORRA {plan.discountPercent}%
-                                </span>
+                            plan.isDiscountEligible &&
+                            plan.effectiveDiscountPercent > 0 && (
+                              <div className="mt-1.5 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs text-zinc-500 line-through">
+                                    ${plan.price.toFixed(2)} USD
+                                  </span>
+                                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    AHORRA {plan.effectiveDiscountPercent}%
+                                  </span>
+                                  {plan.discountLabel && (
+                                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                                      {plan.discountLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                {plan.discountCondition === 'DATE_RANGE' && plan.discountEndDate && (
+                                  <p className="text-[11px] text-amber-200/80">
+                                    Válido hasta el{' '}
+                                    {new Date(plan.discountEndDate).toLocaleDateString('es-ES', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })}
+                                  </p>
+                                )}
                               </div>
                             )
                           )}
@@ -908,15 +932,23 @@ export function SubscriptionsView() {
                 {/* Desglose financiero transparente */}
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-zinc-300">
-                    <span>Costo del nuevo plan:</span>
-                    <div className="flex items-baseline gap-2">
-                      {checkoutPlan.discountPercent > 0 && (
-                        <span className="text-[11px] text-zinc-500 line-through">
-                          ${checkoutPlan.price.toFixed(2)}
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      Costo del nuevo plan:
+                      {checkoutPlan.isDiscountEligible && checkoutPlan.discountLabel && (
+                        <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                          {checkoutPlan.discountLabel}
                         </span>
                       )}
+                    </span>
+                    <div className="flex items-baseline gap-2">
+                      {checkoutPlan.isDiscountEligible &&
+                        checkoutPlan.effectiveDiscountPercent > 0 && (
+                          <span className="text-[11px] text-zinc-500 line-through">
+                            ${checkoutPlan.price.toFixed(2)}
+                          </span>
+                        )}
                       <span className="font-semibold text-white">
-                        ${checkoutPlan.finalPrice.toFixed(2)} USD
+                        ${checkoutPlan.effectivePrice.toFixed(2)} USD
                       </span>
                     </div>
                   </div>

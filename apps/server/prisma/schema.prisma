@@ -63,6 +63,12 @@ enum TrialCondition {
   ALWAYS
 }
 
+enum DiscountCondition {
+  ALWAYS
+  FIRST_TIME_USER
+  DATE_RANGE
+}
+
 enum PaymentProviderType {
   MANUAL
   BINANCE_PAY
@@ -184,6 +190,7 @@ model Game {
   isBeta           Boolean      @default(false)
   robloxUniverseId String?
   robloxPlaceId    String?
+  robloxUrl        String?
   apiKey           String       @unique
   isActive         Boolean      @default(true)
   deliveryMode     DeliveryMode @default(POLLING)
@@ -312,6 +319,9 @@ model SubscriptionPlan {
   description          String?
   price                Float
   discountPercent      Int               @default(0)
+  discountCondition    DiscountCondition @default(ALWAYS)
+  discountStartDate    DateTime?
+  discountEndDate      DateTime?
   durationDays         Int               @default(30)
   freeDays             Int               @default(0)
   freeDaysCondition    FreeDaysCondition @default(NONE)

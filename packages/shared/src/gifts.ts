@@ -1,20 +1,10 @@
+import { ALL_COUNTRIES, type CountryOption } from './countries.js';
 import type { DefaultGiftSeedItem } from './entities.js';
 
 /**
- * Países frecuentes para el selector de catálogo regional de regalos en TikTok Live.
+ * Alias de compatibilidad hacia el catálogo completo mundial `ALL_COUNTRIES`.
  */
-export const SUPPORTED_COUNTRIES: ReadonlyArray<{ code: string; name: string }> = [
-  { code: 'VE', name: 'Venezuela' },
-  { code: 'MX', name: 'México' },
-  { code: 'CO', name: 'Colombia' },
-  { code: 'ES', name: 'España' },
-  { code: 'AR', name: 'Argentina' },
-  { code: 'CL', name: 'Chile' },
-  { code: 'PE', name: 'Perú' },
-  { code: 'EC', name: 'Ecuador' },
-  { code: 'DO', name: 'República Dominicana' },
-  { code: 'US', name: 'Estados Unidos' },
-];
+export const SUPPORTED_COUNTRIES: ReadonlyArray<CountryOption> = ALL_COUNTRIES;
 
 /**
  * Ícono gráfico público de Roblox por defecto para regalos que aún no están
