@@ -22,8 +22,73 @@ export interface SendTemplatedEmailResult {
   subject: string;
 }
 
+const RESEND_API_HOST = 'api.resend.com';
+const RESEND_EMAILS_ENDPOINT = 'https://api.resend.com/emails';
+
+function isResendApiHost(host: string): boolean {
+  return host.trim().toLowerCase() === RESEND_API_HOST;
+}
+
+async function sendEmailViaResend(params: {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<void> {
+  const response = await fetch(RESEND_EMAILS_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: params.from,
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+    }),
+  });
+
+  if (response.status !== 200) {
+    const rawBody = await response.text();
+    let resendErrorMessage =
+      rawBody.trim() || `HTTP ${response.status} ${response.statusText}`.trim();
+
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (parsed && typeof parsed === 'object') {
+        const record = parsed as Record<string, unknown>;
+        if (typeof record['message'] === 'string' && record['message'].trim().length > 0) {
+          resendErrorMessage = record['message'];
+        } else if (typeof record['error'] === 'string' && record['error'].trim().length > 0) {
+          resendErrorMessage = record['error'];
+        }
+      }
+    } catch {
+      // Conservar el cuerpo de respuesta exacto si no es JSON válido.
+    }
+
+    if (rawBody.trim() && rawBody.trim() !== resendErrorMessage) {
+      console.error(
+        `[TikSync Email][Resend] Error HTTP ${response.status} al enviar a ${params.to}: ${resendErrorMessage} | Respuesta API: ${rawBody}`,
+      );
+    } else {
+      console.error(
+        `[TikSync Email][Resend] Error HTTP ${response.status} al enviar a ${params.to}: ${resendErrorMessage}`,
+      );
+    }
+
+    throw new AppError(502, resendErrorMessage, 'RESEND_DELIVERY_FAILED', {
+      status: response.status,
+      resendError: resendErrorMessage,
+      rawResponse: rawBody || undefined,
+    });
+  }
+}
+
 function buildTransporter(config: RuntimeSmtpConfig): Transporter | null {
-  if (!config.isConfigured) {
+  if (!config.isConfigured || isResendApiHost(config.host)) {
     return null;
   }
 
@@ -110,6 +175,35 @@ export async function sendTemplatedEmail(
   const renderedText = htmlToPlainText(renderedHtml);
 
   const config = await platformService.getRuntimeSmtpConfig();
+
+  if (isResendApiHost(config.host)) {
+    if (!config.pass) {
+      logConsoleFallback({
+        templateKey,
+        to,
+        subject: renderedSubject,
+        variables,
+        reason: 'API Key de Resend no configurada (Modo Desarrollo)',
+      });
+      return {
+        deliveredVia: 'console',
+        subject: renderedSubject,
+      };
+    }
+
+    await sendEmailViaResend({
+      apiKey: config.pass,
+      from: config.from,
+      to,
+      subject: renderedSubject,
+      html: renderedHtml,
+    });
+    return {
+      deliveredVia: 'smtp',
+      subject: renderedSubject,
+    };
+  }
+
   const transporter = buildTransporter(config);
 
   if (!transporter) {
@@ -173,8 +267,17 @@ export async function sendTemplateTestEmail(params: {
   }
 
   const config = await platformService.getRuntimeSmtpConfig();
-  const transporter = buildTransporter(config);
-  if (!transporter || config.source === 'none') {
+  const useResendApi = isResendApiHost(config.host);
+
+  if (useResendApi) {
+    if (!config.pass || config.source === 'none') {
+      throw new AppError(
+        400,
+        'La configuración de Resend está incompleta. Guarda Host (api.resend.com) y API Key (Contraseña SMTP) antes de enviar pruebas de plantillas.',
+        'SMTP_NOT_CONFIGURED',
+      );
+    }
+  } else if (!config.isConfigured || config.source === 'none') {
     throw new AppError(
       400,
       'La configuración SMTP está incompleta. Guarda Host, Usuario y Contraseña SMTP antes de enviar pruebas de plantillas.',
@@ -198,6 +301,44 @@ export async function sendTemplateTestEmail(params: {
     escapeValues: true,
   });
   const renderedText = htmlToPlainText(renderedHtml);
+
+  if (useResendApi) {
+    try {
+      await sendEmailViaResend({
+        apiKey: config.pass,
+        from: config.from,
+        to: params.to,
+        subject: renderedSubject,
+        html: renderedHtml,
+      });
+
+      return {
+        to: params.to,
+        key: parsedKey.data,
+        source: config.source,
+      };
+    } catch (error: unknown) {
+      if (error instanceof AppError) {
+        throw error;
+      }
+      const detail =
+        error instanceof Error ? error.message : 'Error desconocido conectando con la API de Resend.';
+      console.error(
+        `[TikSync Email][Resend] Error de red enviando prueba de plantilla a ${params.to}:`,
+        detail,
+      );
+      throw new AppError(502, detail, 'RESEND_DELIVERY_FAILED');
+    }
+  }
+
+  const transporter = buildTransporter(config);
+  if (!transporter) {
+    throw new AppError(
+      400,
+      'La configuración SMTP está incompleta. Guarda Host, Usuario y Contraseña SMTP antes de enviar pruebas de plantillas.',
+      'SMTP_NOT_CONFIGURED',
+    );
+  }
 
   try {
     await transporter.sendMail({
@@ -230,9 +371,17 @@ export async function sendSmtpDiagnosticEmail(
   to: string,
 ): Promise<{ to: string; source: 'database' | 'env' }> {
   const config = await platformService.getRuntimeSmtpConfig();
-  const transporter = buildTransporter(config);
+  const useResendApi = isResendApiHost(config.host);
 
-  if (!transporter || config.source === 'none') {
+  if (useResendApi) {
+    if (!config.pass || config.source === 'none') {
+      throw new AppError(
+        400,
+        'La configuración de Resend está incompleta. Guarda Host (api.resend.com) y API Key (Contraseña SMTP) antes de probar el envío.',
+        'SMTP_NOT_CONFIGURED',
+      );
+    }
+  } else if (!config.isConfigured || config.source === 'none') {
     throw new AppError(
       400,
       'La configuración SMTP está incompleta. Guarda Host, Usuario y Contraseña SMTP antes de probar el envío.',
@@ -249,6 +398,40 @@ export async function sendSmtpDiagnosticEmail(
     source: config.source,
     nowLabel,
   });
+
+  if (useResendApi) {
+    try {
+      await sendEmailViaResend({
+        apiKey: config.pass,
+        from: config.from,
+        to,
+        subject: diagnostic.subject,
+        html: diagnostic.html,
+      });
+
+      return { to, source: config.source };
+    } catch (error: unknown) {
+      if (error instanceof AppError) {
+        throw error;
+      }
+      const detail =
+        error instanceof Error ? error.message : 'Error desconocido conectando con la API de Resend.';
+      console.error(
+        `[TikSync Email][Resend] Error de red enviando correo de diagnóstico a ${to}:`,
+        detail,
+      );
+      throw new AppError(502, detail, 'RESEND_DELIVERY_FAILED');
+    }
+  }
+
+  const transporter = buildTransporter(config);
+  if (!transporter) {
+    throw new AppError(
+      400,
+      'La configuración SMTP está incompleta. Guarda Host, Usuario y Contraseña SMTP antes de probar el envío.',
+      'SMTP_NOT_CONFIGURED',
+    );
+  }
 
   try {
     await transporter.verify();

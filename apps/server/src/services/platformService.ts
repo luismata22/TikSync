@@ -323,7 +323,8 @@ class PlatformService {
     const from = (record.smtpFrom?.trim() || env.SMTP_FROM || 'TikSync <no-reply@tiksync.local>').trim();
     const adminNotificationEmail = (record.adminNotificationEmail?.trim() || '').trim();
 
-    const isConfigured = host.length > 0 && user.length > 0 && pass.length > 0;
+    const isResendApi = host.toLowerCase() === 'api.resend.com';
+    const isConfigured = host.length > 0 && pass.length > 0 && (isResendApi || user.length > 0);
     const source: RuntimeSmtpConfig['source'] = !isConfigured
       ? 'none'
       : dbHasHost
