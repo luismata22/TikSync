@@ -391,7 +391,14 @@ local function resolveGiftIcon(item: { [string]: any }, isSabotage: boolean): Ic
 	}
 end
 
--- Estado local sincronizado
+-- Estado local sincronizado (SIEMPRE oculto/no autorizado por defecto hasta confirmación del servidor)
+local isSubscriptionAuthorized = false
+local hasReceivedSubscriptionStatus = false
+local isVerifyingSubscription = false
+local verifyCooldownEndsAt = 0
+local VERIFY_COOLDOWN_SECONDS = 4
+local DEFAULT_INACTIVE_SUB_TEXT = "Suscripción inactiva — Adquiere un plan en apptiksync.com"
+
 local sabotageTitle = "SABOTAJES"
 local helpTitle = "AYUDAS"
 local localTitleOverride = false
@@ -403,6 +410,62 @@ local currentCheckpoint = 0
 local totalCheckpoints = 5
 local sabotageScore = 0
 local helpScore = 0
+
+-- Control local de posibles columnas/overlays 3D en Workspace (Transparency = 1 y GUIs desactivadas sin suscripción)
+local cachedPartTransparency: { [BasePart]: number } = {}
+local cachedGuiEnabled: { [LayerCollector]: boolean } = {}
+
+local function isWorkspaceStreamerOverlayObject(inst: Instance): boolean
+	if inst:GetAttribute("StreamerOverlayOnly") == true then
+		return true
+	end
+	local lower = string.lower(inst.Name)
+	return string.find(lower, "overlaycolumn", 1, true) ~= nil
+		or string.find(lower, "giftcolumn", 1, true) ~= nil
+		or string.find(lower, "streameroverlay", 1, true) ~= nil
+end
+
+local function isInsideStreamerOverlay(inst: Instance): boolean
+	local cur: Instance? = inst
+	while cur and cur ~= Workspace do
+		if isWorkspaceStreamerOverlayObject(cur) then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function applyOverlayVisibilityToInstance(inst: Instance, visible: boolean): ()
+	if inst:IsA("BasePart") then
+		if cachedPartTransparency[inst] == nil then
+			cachedPartTransparency[inst] = inst.Transparency
+		end
+		inst.Transparency = if visible then cachedPartTransparency[inst] else 1
+	elseif inst:IsA("SurfaceGui") or inst:IsA("BillboardGui") then
+		local collector = inst :: LayerCollector
+		if cachedGuiEnabled[collector] == nil then
+			cachedGuiEnabled[collector] = collector.Enabled
+		end
+		collector.Enabled = if visible then cachedGuiEnabled[collector] else false
+	end
+end
+
+local function setWorkspaceStreamerOverlaysVisible(visible: boolean): ()
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if isInsideStreamerOverlay(desc) then
+			applyOverlayVisibilityToInstance(desc, visible)
+		end
+	end
+end
+
+Workspace.DescendantAdded:Connect(function(desc: Instance)
+	if isInsideStreamerOverlay(desc) then
+		applyOverlayVisibilityToInstance(desc, isSubscriptionAuthorized and overlayVisible)
+	end
+end)
+
+setWorkspaceStreamerOverlaysVisible(false)
 
 -- Utilidades UI
 local function addCorner(parent: GuiObject, radius: number): ()
@@ -472,6 +535,7 @@ topHud.Size = UDim2.fromOffset(500, 56)
 topHud.BackgroundColor3 = BG_DEEP
 topHud.BackgroundTransparency = 0.14
 topHud.BorderSizePixel = 0
+topHud.Visible = false
 topHud.ZIndex = 10
 topHud.Parent = screenGui
 addCorner(topHud, 14)
@@ -765,7 +829,7 @@ local function buildSideColumn(
 	headerColor: Color3,
 	defaultHeader: string
 ): (Frame, TextLabel, ScrollingFrame)
-	-- Contenedor limpio y flotante (fondo totalmente transparente para no tapar el stream)
+	-- Contenedor limpio y flotante (inicia oculto hasta validar suscripción activa)
 	local container = Instance.new("Frame")
 	container.Name = name
 	container.AnchorPoint = Vector2.new(anchorX, 0.5)
@@ -773,6 +837,7 @@ local function buildSideColumn(
 	container.Size = UDim2.fromOffset(224, 424)
 	container.BackgroundTransparency = 1
 	container.BorderSizePixel = 0
+	container.Visible = false
 	container.ZIndex = 10
 	container.Parent = screenGui
 
@@ -1079,6 +1144,7 @@ togglePanelBtn.Text = "PANEL STREAMER"
 togglePanelBtn.TextColor3 = TEXT_PRIMARY
 togglePanelBtn.Font = Enum.Font.GothamBlack
 togglePanelBtn.TextSize = 12
+togglePanelBtn.Visible = false
 togglePanelBtn.ZIndex = 30
 togglePanelBtn.Parent = screenGui
 addCorner(togglePanelBtn, 10)
@@ -1329,9 +1395,13 @@ end)
 
 local toggleOverlayBtn: TextButton
 toggleOverlayBtn = makeDrawerButton(11, "Ocultar Columnas Overlay", BG_CARD, function()
+	if not isSubscriptionAuthorized then
+		return
+	end
 	overlayVisible = not overlayVisible
 	sabotagePanel.Visible = overlayVisible
 	helpPanel.Visible = overlayVisible
+	setWorkspaceStreamerOverlaysVisible(overlayVisible)
 	toggleOverlayBtn.Text = if overlayVisible
 		then "Ocultar Columnas Overlay"
 		else "Mostrar Columnas Overlay"
@@ -1378,6 +1448,10 @@ restartWinsBtn.MouseButton1Click:Connect(function()
 end)
 
 togglePanelBtn.MouseButton1Click:Connect(function()
+	if not isSubscriptionAuthorized then
+		drawer.Visible = false
+		return
+	end
 	drawer.Visible = not drawer.Visible
 	if drawer.Visible then
 		setCheckpointInput(totalCheckpoints)
@@ -1386,6 +1460,127 @@ togglePanelBtn.MouseButton1Click:Connect(function()
 		helpInput.Text = helpTitle
 	end
 end)
+
+-- ============================================================================
+-- 4B. Aviso Compacto de Suscripción Inactiva + Botón "Verificar Suscripción / Refrescar"
+-- ============================================================================
+
+local subNoticeCard = Instance.new("Frame")
+subNoticeCard.Name = "SubscriptionNoticeCard"
+subNoticeCard.AnchorPoint = Vector2.new(1, 0)
+subNoticeCard.Position = UDim2.new(1, -14, 0, 14)
+subNoticeCard.Size = UDim2.fromOffset(276, 0)
+subNoticeCard.AutomaticSize = Enum.AutomaticSize.Y
+subNoticeCard.BackgroundColor3 = BG_DEEP
+subNoticeCard.BackgroundTransparency = 0.1
+subNoticeCard.BorderSizePixel = 0
+subNoticeCard.Visible = false
+subNoticeCard.ZIndex = 35
+subNoticeCard.Parent = screenGui
+addCorner(subNoticeCard, 12)
+addStroke(subNoticeCard, SABOTAGE_ACCENT, 1.4, 0.3)
+addSoftGradient(subNoticeCard, Color3.fromRGB(24, 34, 54), Color3.fromRGB(13, 19, 34))
+
+local subNoticePad = Instance.new("UIPadding")
+subNoticePad.PaddingTop = UDim.new(0, 10)
+subNoticePad.PaddingBottom = UDim.new(0, 10)
+subNoticePad.PaddingLeft = UDim.new(0, 12)
+subNoticePad.PaddingRight = UDim.new(0, 12)
+subNoticePad.Parent = subNoticeCard
+
+local subNoticeLayout = Instance.new("UIListLayout")
+subNoticeLayout.Padding = UDim.new(0, 7)
+subNoticeLayout.SortOrder = Enum.SortOrder.LayoutOrder
+subNoticeLayout.Parent = subNoticeCard
+
+local subBadgeRow = Instance.new("Frame")
+subBadgeRow.LayoutOrder = 1
+subBadgeRow.Size = UDim2.new(1, 0, 0, 16)
+subBadgeRow.BackgroundTransparency = 1
+subBadgeRow.Parent = subNoticeCard
+
+local subStatusDot = Instance.new("Frame")
+subStatusDot.Size = UDim2.fromOffset(8, 8)
+subStatusDot.Position = UDim2.new(0, 0, 0.5, -4)
+subStatusDot.BackgroundColor3 = SABOTAGE_ACCENT
+subStatusDot.BorderSizePixel = 0
+subStatusDot.Parent = subBadgeRow
+addCorner(subStatusDot, 4)
+
+local subBadgeTitle = Instance.new("TextLabel")
+subBadgeTitle.Size = UDim2.new(1, -14, 1, 0)
+subBadgeTitle.Position = UDim2.fromOffset(14, 0)
+subBadgeTitle.BackgroundTransparency = 1
+subBadgeTitle.Text = "TIKSYNC • ACCESO STREAMER"
+subBadgeTitle.TextColor3 = SABOTAGE_ACCENT
+subBadgeTitle.Font = Enum.Font.GothamBlack
+subBadgeTitle.TextSize = 10
+subBadgeTitle.TextXAlignment = Enum.TextXAlignment.Left
+subBadgeTitle.Parent = subBadgeRow
+
+local subNoticeMessage = Instance.new("TextLabel")
+subNoticeMessage.LayoutOrder = 2
+subNoticeMessage.Size = UDim2.new(1, 0, 0, 0)
+subNoticeMessage.AutomaticSize = Enum.AutomaticSize.Y
+subNoticeMessage.BackgroundTransparency = 1
+subNoticeMessage.Text = DEFAULT_INACTIVE_SUB_TEXT
+subNoticeMessage.TextColor3 = TEXT_PRIMARY
+subNoticeMessage.Font = Enum.Font.GothamSemibold
+subNoticeMessage.TextSize = 12
+subNoticeMessage.TextWrapped = true
+subNoticeMessage.TextXAlignment = Enum.TextXAlignment.Left
+subNoticeMessage.Parent = subNoticeCard
+
+local subFeedbackLabel = Instance.new("TextLabel")
+subFeedbackLabel.LayoutOrder = 3
+subFeedbackLabel.Size = UDim2.new(1, 0, 0, 0)
+subFeedbackLabel.AutomaticSize = Enum.AutomaticSize.Y
+subFeedbackLabel.BackgroundColor3 = BG_PANEL
+subFeedbackLabel.BackgroundTransparency = 0.15
+subFeedbackLabel.Text = ""
+subFeedbackLabel.TextColor3 = GOAL_GOLD
+subFeedbackLabel.Font = Enum.Font.GothamBold
+subFeedbackLabel.TextSize = 11
+subFeedbackLabel.TextWrapped = true
+subFeedbackLabel.TextXAlignment = Enum.TextXAlignment.Left
+subFeedbackLabel.Visible = false
+subFeedbackLabel.Parent = subNoticeCard
+addCorner(subFeedbackLabel, 7)
+
+local subFeedbackPad = Instance.new("UIPadding")
+subFeedbackPad.PaddingTop = UDim.new(0, 5)
+subFeedbackPad.PaddingBottom = UDim.new(0, 5)
+subFeedbackPad.PaddingLeft = UDim.new(0, 8)
+subFeedbackPad.PaddingRight = UDim.new(0, 8)
+subFeedbackPad.Parent = subFeedbackLabel
+
+local verifySubBtn = Instance.new("TextButton")
+verifySubBtn.Name = "VerifySubscriptionButton"
+verifySubBtn.LayoutOrder = 4
+verifySubBtn.Size = UDim2.new(1, 0, 0, 32)
+verifySubBtn.BackgroundColor3 = Color3.fromRGB(48, 84, 114)
+verifySubBtn.Text = "Verificar Suscripción / Refrescar"
+verifySubBtn.TextColor3 = TEXT_PRIMARY
+verifySubBtn.Font = Enum.Font.GothamBold
+verifySubBtn.TextSize = 11
+verifySubBtn.Parent = subNoticeCard
+addCorner(verifySubBtn, 8)
+addStroke(verifySubBtn, INFO_STEEL, 1.2, 0.25)
+
+local subFeedbackToken = 0
+local function showSubscriptionNoticeFeedback(text: string, color: Color3?): ()
+	subFeedbackToken += 1
+	local myToken = subFeedbackToken
+	subFeedbackLabel.Text = text
+	subFeedbackLabel.TextColor3 = color or GOAL_GOLD
+	subFeedbackLabel.Visible = true
+
+	task.delay(5.5, function()
+		if subFeedbackToken == myToken then
+			subFeedbackLabel.Visible = false
+		end
+	end)
+end
 
 -- ============================================================================
 -- 5. Barra de Efectos Activos (Abajo al centro)
@@ -1397,6 +1592,7 @@ effectsBar.AnchorPoint = Vector2.new(0.5, 1)
 effectsBar.Position = UDim2.new(0.5, 0, 1, -18)
 effectsBar.Size = UDim2.new(0, 620, 0, 44)
 effectsBar.BackgroundTransparency = 1
+effectsBar.Visible = false
 effectsBar.ZIndex = 15
 effectsBar.Parent = screenGui
 
@@ -1497,14 +1693,165 @@ local function triggerBlur(duration: number): ()
 end
 
 -- ============================================================================
--- 7. Conexiones con los RemoteEvents del Servidor
+-- 7. Control Estricto de Visibilidad por Suscripción + Botón de Verificación
+-- ============================================================================
+
+local function clearAllActiveEffectPills(): ()
+	for id, entry in pairs(activeEffectPills) do
+		if entry.frame.Parent then
+			entry.frame:Destroy()
+		end
+		activeEffectPills[id] = nil
+	end
+end
+
+local function applySubscriptionState(authorized: boolean, _statusMessage: string?): ()
+	isSubscriptionAuthorized = authorized
+
+	if authorized then
+		subNoticeCard.Visible = false
+		subFeedbackLabel.Visible = false
+		topHud.Visible = true
+		togglePanelBtn.Visible = true
+		effectsBar.Visible = true
+		sabotagePanel.Visible = overlayVisible
+		helpPanel.Visible = overlayVisible
+		setWorkspaceStreamerOverlaysVisible(overlayVisible)
+	else
+		topHud.Visible = false
+		togglePanelBtn.Visible = false
+		drawer.Visible = false
+		sabotagePanel.Visible = false
+		helpPanel.Visible = false
+		effectsBar.Visible = false
+		alertBanner.Visible = false
+		clearAllActiveEffectPills()
+		clearListChildren(sabotageList)
+		clearListChildren(helpList)
+		setWorkspaceStreamerOverlaysVisible(false)
+
+		subNoticeMessage.Text = DEFAULT_INACTIVE_SUB_TEXT
+		subNoticeCard.Visible = true
+	end
+end
+
+local function startVerifyCooldown(seconds: number): ()
+	local duration = math.max(1, math.ceil(seconds))
+	verifyCooldownEndsAt = os.clock() + duration
+	verifySubBtn.Active = false
+	verifySubBtn.AutoButtonColor = false
+	verifySubBtn.BackgroundColor3 = BG_CARD
+
+	task.spawn(function()
+		while not isSubscriptionAuthorized do
+			local remaining = math.ceil(verifyCooldownEndsAt - os.clock())
+			if remaining <= 0 then
+				break
+			end
+			verifySubBtn.Text = string.format("Espera %ds...", remaining)
+			task.wait(0.25)
+		end
+
+		verifySubBtn.Text = "Verificar Suscripción / Refrescar"
+		verifySubBtn.BackgroundColor3 = Color3.fromRGB(48, 84, 114)
+		verifySubBtn.Active = true
+		verifySubBtn.AutoButtonColor = true
+	end)
+end
+
+verifySubBtn.MouseButton1Click:Connect(function()
+	if isVerifyingSubscription or isSubscriptionAuthorized then
+		return
+	end
+	local now = os.clock()
+	if now < verifyCooldownEndsAt then
+		local remaining = math.max(1, math.ceil(verifyCooldownEndsAt - now))
+		showSubscriptionNoticeFeedback(
+			string.format("Espera %ds antes de volver a verificar.", remaining),
+			GOAL_GOLD
+		)
+		return
+	end
+
+	isVerifyingSubscription = true
+	verifySubBtn.Active = false
+	verifySubBtn.AutoButtonColor = false
+	verifySubBtn.BackgroundColor3 = BG_CARD
+	verifySubBtn.Text = "Verificando..."
+
+	task.spawn(function()
+		local invokeOk, result = pcall(function()
+			return remotes.VerifySubscription:InvokeServer()
+		end)
+
+		isVerifyingSubscription = false
+		hasReceivedSubscriptionStatus = true
+
+		if invokeOk and type(result) == "table" and result.hasActiveSubscription == true then
+			if type(result.config) == "table" then
+				renderSyncedConfig(result.config)
+			end
+			applySubscriptionState(true, nil)
+			verifySubBtn.Text = "Verificar Suscripción / Refrescar"
+			verifySubBtn.BackgroundColor3 = Color3.fromRGB(48, 84, 114)
+			verifySubBtn.Active = true
+			verifySubBtn.AutoButtonColor = true
+			showAlertBanner(
+				"¡Suscripción Activa!",
+				"Panel Streamer y columnas de regalos habilitados en tiempo real.",
+				HELP_ACCENT,
+				3.4
+			)
+			return
+		end
+
+		applySubscriptionState(false, nil)
+
+		local feedbackMsg = "Aún no tienes una suscripción activa para este juego"
+		local cooldownSec = VERIFY_COOLDOWN_SECONDS
+		if invokeOk and type(result) == "table" then
+			if type(result.message) == "string" and #result.message > 0 then
+				feedbackMsg = result.message
+			end
+			if type(result.cooldownRemaining) == "number" and result.cooldownRemaining > 0 then
+				cooldownSec = result.cooldownRemaining
+			end
+		elseif not invokeOk then
+			feedbackMsg = "Error al consultar TikSync. Intenta de nuevo en unos segundos."
+		end
+
+		showSubscriptionNoticeFeedback(feedbackMsg, SABOTAGE_ACCENT)
+		startVerifyCooldown(cooldownSec)
+	end)
+end)
+
+-- ============================================================================
+-- 8. Conexiones con los RemoteEvents del Servidor
 -- ============================================================================
 
 remotes.ConfigSyncEvent.OnClientEvent:Connect(function(payload: any)
-	if type(payload) ~= "table" or type(payload.config) ~= "table" then
+	if type(payload) ~= "table" then
 		return
 	end
-	renderSyncedConfig(payload.config)
+
+	hasReceivedSubscriptionStatus = true
+	local cfg = if type(payload.config) == "table" then payload.config else nil
+	local hasActive = payload.hasActiveSubscription == true
+		and payload.isAuthorized ~= false
+		and (if cfg then cfg.hasActiveSubscription ~= false and cfg.isAuthorized ~= false else true)
+
+	if hasActive then
+		if cfg then
+			renderSyncedConfig(cfg)
+		end
+		applySubscriptionState(true, nil)
+	else
+		local msg = if type(payload.message) == "string" and #payload.message > 0
+			then payload.message
+			elseif cfg and type(cfg.message) == "string" and #cfg.message > 0 then cfg.message
+			else nil
+		applySubscriptionState(false, msg)
+	end
 end)
 
 remotes.HudEvent.OnClientEvent:Connect(function(payload: any)
@@ -1554,7 +1901,7 @@ remotes.HudEvent.OnClientEvent:Connect(function(payload: any)
 end)
 
 remotes.AlertEvent.OnClientEvent:Connect(function(payload: any)
-	if type(payload) ~= "table" then
+	if type(payload) ~= "table" or not isSubscriptionAuthorized then
 		return
 	end
 	local cat = tostring(payload.category or "INFO")
@@ -1586,7 +1933,7 @@ remotes.AlertEvent.OnClientEvent:Connect(function(payload: any)
 end)
 
 remotes.EffectsEvent.OnClientEvent:Connect(function(payload: any)
-	if type(payload) ~= "table" then
+	if type(payload) ~= "table" or not isSubscriptionAuthorized then
 		return
 	end
 	local effectType = payload.type
@@ -1620,7 +1967,14 @@ remotes.EffectsEvent.OnClientEvent:Connect(function(payload: any)
 	end
 end)
 
--- Pedir sincronización inicial al servidor en cuanto carga el cliente
-task.delay(1.0, function()
-	remotes.StreamerControl:FireServer({ action = "FORCE_SYNC" })
+-- Pedir estado inicial de suscripción al servidor en cuanto carga el cliente (sin consumir cooldown manual)
+task.delay(0.8, function()
+	remotes.StreamerControl:FireServer({ action = "REQUEST_INITIAL_STATUS" })
+end)
+
+-- Respaldo: si tras 3.5s el servidor no confirmó suscripción activa, mostrar únicamente el aviso compacto
+task.delay(3.5, function()
+	if not hasReceivedSubscriptionStatus and not isSubscriptionAuthorized then
+		applySubscriptionState(false, nil)
+	end
 end)

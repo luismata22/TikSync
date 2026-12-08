@@ -10,12 +10,16 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "ObbyTikSyncRemotes"
 
 local REMOTE_NAMES = {
-	"ConfigSyncEvent", -- Server -> Client: títulos personalizados y regalos configurados en la web
+	"ConfigSyncEvent", -- Server -> Client: estado de suscripción, títulos personalizados y regalos configurados en la web
 	"AlertEvent",      -- Server -> Client: banner animado de alerta en vivo, meta de wins y marcador
 	"EffectsEvent",    -- Server -> Client: barra de efectos activos y avisos de escudo/rescate
 	"VFXEvent",        -- Server -> Client: coreografías 3D a 60 FPS, modelos .rbxm, cámara, ColorCorrection y audio local
 	"HudEvent",        -- Server -> Client: wins, targetWins, checkpoint actual, totalCheckpoints, cronómetro
 	"StreamerControl", -- Client -> Server: configurar checkpointCount/targetWins, forzar sync web, reiniciar
+}
+
+local REMOTE_FUNCTION_NAMES = {
+	"VerifySubscription", -- Client -> Server -> Client: verificación en tiempo real de suscripción activa (con cooldown)
 }
 
 export type RemotesTable = {
@@ -25,6 +29,7 @@ export type RemotesTable = {
 	VFXEvent: RemoteEvent,
 	HudEvent: RemoteEvent,
 	StreamerControl: RemoteEvent,
+	VerifySubscription: RemoteFunction,
 }
 
 local cachedRemotes: RemotesTable? = nil
@@ -55,6 +60,14 @@ function GameRemotes.get(): RemotesTable
 				re.Parent = folder
 			end
 		end
+
+		for _, fnName in ipairs(REMOTE_FUNCTION_NAMES) do
+			if not folder:FindFirstChild(fnName) then
+				local rf = Instance.new("RemoteFunction")
+				rf.Name = fnName
+				rf.Parent = folder
+			end
+		end
 	else
 		folder = ReplicatedStorage:WaitForChild(FOLDER_NAME, 15) :: Instance
 		assert(folder, "[GameRemotes] No se encontró la carpeta de RemoteEvents en ReplicatedStorage.")
@@ -67,6 +80,7 @@ function GameRemotes.get(): RemotesTable
 		VFXEvent = folder:WaitForChild("VFXEvent") :: RemoteEvent,
 		HudEvent = folder:WaitForChild("HudEvent") :: RemoteEvent,
 		StreamerControl = folder:WaitForChild("StreamerControl") :: RemoteEvent,
+		VerifySubscription = folder:WaitForChild("VerifySubscription") :: RemoteFunction,
 	}
 
 	cachedRemotes = result

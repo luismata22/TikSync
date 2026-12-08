@@ -99,6 +99,8 @@ type PlayerProgress = {
 }
 
 local progressByPlayer: { [Player]: PlayerProgress } = {}
+local lastVerifyByPlayer: { [Player]: number } = {}
+local VERIFY_COOLDOWN_SECONDS = 4.0
 
 local initialCheckpoints = if type((Config :: any).DEFAULT_CHECKPOINTS) == "number"
 	then (Config :: any).DEFAULT_CHECKPOINTS
@@ -337,6 +339,7 @@ end
 Players.PlayerRemoving:Connect(function(player: Player)
 	EffectsManager.cleanupPlayer(player)
 	progressByPlayer[player] = nil
+	lastVerifyByPlayer[player] = nil
 end)
 
 -- Vigilancia de caídas al vacío + actualización del cronómetro en HUD
@@ -437,8 +440,19 @@ local bridge = TikTokBridge.new({
 
 bridge:registerHandlers(ActionHandlers.create(courseController))
 
+bridge:onConfigUpdated(function(player, cfg)
+	local authorized = cfg.hasActiveSubscription == true and cfg.isAuthorized == true
+	player:SetAttribute("TikSyncAuthorized", authorized)
+	if authorized then
+		pushHudUpdate(player)
+	end
+end)
+
 bridge:onAnyEvent(function(event, targetPlayer)
 	if not targetPlayer then
+		return
+	end
+	if not bridge:isPlayerAuthorized(targetPlayer) then
 		return
 	end
 	local prog = progressByPlayer[targetPlayer]
@@ -486,12 +500,98 @@ bridge:onAnyEvent(function(event, targetPlayer)
 	end)
 end)
 
--- 6. Controles en vivo desde el Panel de Streamer
+-- 6. Verificación de Suscripción en tiempo real (Botón "Verificar Suscripción / Refrescar")
+remotes.VerifySubscription.OnServerInvoke = function(player: Player)
+	local now = os.clock()
+	local lastAttempt = lastVerifyByPlayer[player]
+	if lastAttempt and (now - lastAttempt) < VERIFY_COOLDOWN_SECONDS then
+		local remaining = math.max(1, math.ceil(VERIFY_COOLDOWN_SECONDS - (now - lastAttempt)))
+		local currentlyAuth = bridge:isPlayerAuthorized(player)
+		return {
+			ok = false,
+			rateLimited = true,
+			cooldownRemaining = remaining,
+			hasActiveSubscription = currentlyAuth,
+			isAuthorized = currentlyAuth,
+			message = string.format("Espera %ds antes de volver a verificar.", remaining),
+		}
+	end
+
+	lastVerifyByPlayer[player] = now
+
+	local requestOk, hasActiveSub, backendMsg, cfg = bridge:verifyPlayerSubscription(player)
+	if not requestOk then
+		return {
+			ok = false,
+			hasActiveSubscription = false,
+			isAuthorized = false,
+			message = "No se pudo conectar con TikSync. Intenta de nuevo en unos segundos.",
+		}
+	end
+
+	if hasActiveSub then
+		pushHudUpdate(player)
+		return {
+			ok = true,
+			hasActiveSubscription = true,
+			isAuthorized = true,
+			message = "Suscripción activa verificada. ¡Herramientas de streamer habilitadas!",
+			config = cfg,
+		}
+	end
+
+	return {
+		ok = true,
+		hasActiveSubscription = false,
+		isAuthorized = false,
+		message = "Aún no tienes una suscripción activa para este juego",
+		backendMessage = backendMsg,
+	}
+end
+
+-- 7. Controles en vivo desde el Panel de Streamer (estrictamente bloqueados sin suscripción activa)
 remotes.StreamerControl.OnServerEvent:Connect(function(player: Player, payload: any)
 	if type(payload) ~= "table" then
 		return
 	end
 	local action = payload.action
+
+	-- Permitir que el cliente recién cargado pida su estado inicial de suscripción sin consumir cooldown manual
+	if action == "REQUEST_INITIAL_STATUS" then
+		if not bridge:pushCachedConfigToPlayer(player) then
+			task.spawn(function()
+				if player.Parent == Players then
+					bridge:syncConfigNow(player)
+				end
+			end)
+		end
+		return
+	end
+
+	-- Bloquear estrictamente cualquier herramienta/acción de streamer si no posee suscripción activa
+	if not bridge:isPlayerAuthorized(player) then
+		if not bridge:pushCachedConfigToPlayer(player) then
+			pcall(function()
+				remotes.ConfigSyncEvent:FireClient(player, {
+					type = "CONFIG_SYNC",
+					hasActiveSubscription = false,
+					isAuthorized = false,
+					message = "Sin suscripción activa para este juego. Activa un plan en apptiksync.com",
+					config = {
+						hasActiveSubscription = false,
+						isAuthorized = false,
+						sabotageColumnTitle = "SABOTAJES",
+						helpColumnTitle = "AYUDAS",
+						mappings = {},
+						rules = {},
+					},
+					serverTime = "",
+				})
+			end)
+		end
+		return
+	end
+
 	if action == "SET_COURSE_CONFIG" then
 		applyCourseConfigLive(player.Name, payload.checkpointCount, payload.targetWins)
 	elseif action == "SET_CHECKPOINTS" and type(payload.checkpointCount) == "number" then
@@ -500,17 +600,26 @@ remotes.StreamerControl.OnServerEvent:Connect(function(player: Player, payload: 
 		applyCourseConfigLive(player.Name, nil, payload.targetWins)
 	elseif action == "FORCE_SYNC" then
 		local ok = bridge:syncConfigNow(player)
-		pushHudUpdate(player)
-		pcall(function()
-			remotes.AlertEvent:FireClient(player, {
-				type = "SYSTEM_ALERT",
-				title = if ok then "Sincronizado con TikSync Web" else "No se pudo sincronizar",
-				subtitle = if ok
-					then "Tus columnas, imágenes de regalos y títulos fueron actualizados."
-					else "Verifica que el backend esté encendido y tu robloxUsername coincida.",
-				category = if ok then "HELP" else "SABOTAGE",
-			})
-		end)
+		if ok and bridge:isPlayerAuthorized(player) then
+			pushHudUpdate(player)
+			pcall(function()
+				remotes.AlertEvent:FireClient(player, {
+					type = "SYSTEM_ALERT",
+					title = "Sincronizado con TikSync Web",
+					subtitle = "Tus columnas, imágenes de regalos y títulos fueron actualizados.",
+					category = "HELP",
+				})
+			end)
+		elseif not ok then
+			pcall(function()
+				remotes.AlertEvent:FireClient(player, {
+					type = "SYSTEM_ALERT",
+					title = "No se pudo sincronizar",
+					subtitle = "Verifica que el backend esté encendido y tu robloxUsername coincida.",
+					category = "SABOTAGE",
+				})
+			end)
+		end
 	elseif action == "RESTART_RUN" then
 		resetPlayerRun(player, false, payload.resetWins == true)
 	end

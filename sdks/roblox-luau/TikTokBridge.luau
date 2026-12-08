@@ -65,23 +65,31 @@ export type StreamerMappingItem = {
 	eventType: string,
 	tiktokGiftId: number?,
 	tiktokGiftName: string?,
+	giftName: string?,
 	giftCoinValue: number?,
 	giftImageUrl: string?,
+	robloxAssetId: string?,
 	threshold: number?,
 	chatKeyword: string?,
 	actionKey: string,
 	actionDisplayName: string,
+	actionType: string?,
+	actionShortDetail: string?,
 	category: string,
 	params: { [string]: any },
 }
 
 export type StreamerConfig = {
-	userId: string,
+	userId: string?,
 	robloxUsername: string,
 	tiktokUsername: string?,
+	hasActiveSubscription: boolean,
+	isAuthorized: boolean,
+	message: string?,
 	sabotageColumnTitle: string,
 	helpColumnTitle: string,
 	mappings: { StreamerMappingItem },
+	rules: { StreamerMappingItem }?,
 }
 
 export type ActionHandler = (params: { [string]: any }, event: TikTokEvent, targetPlayer: Player?) -> ()
@@ -95,6 +103,7 @@ local MIN_CONFIG_SYNC_INTERVAL = 5.0
 local DEFAULT_CONFIG_SYNC_INTERVAL = 10.0
 local MAX_BACKOFF_SECONDS = 30
 local DEFAULT_BATCH_LIMIT = 30
+local DEFAULT_UNAUTHORIZED_MESSAGE = "Sin suscripción activa para este juego. Activa un plan en apptiksync.com"
 
 local TikTokBridge = {}
 TikTokBridge.__index = TikTokBridge
@@ -116,6 +125,7 @@ export type TikTokBridgeClient = typeof(setmetatable(
 		_configListeners: { ConfigUpdateListener },
 		_configRemoteEvent: RemoteEvent?,
 		_cachedConfigs: { [string]: StreamerConfig },
+		_authorizedPlayers: { [string]: boolean },
 		_messagingConnection: RBXScriptConnection?,
 		_playerAddedConnection: RBXScriptConnection?,
 		_playerRemovingConnection: RBXScriptConnection?,
@@ -125,6 +135,39 @@ export type TikTokBridgeClient = typeof(setmetatable(
 
 local function trimTrailingSlash(url: string): string
 	return (string.gsub(url, "/+$", ""))
+end
+
+local function normalizeUsername(raw: string): string
+	local noSpaces = string.gsub(raw, "%s+", "")
+	return string.lower(noSpaces)
+end
+
+local function buildGameIdQuerySuffix(gameId: string?): string
+	if type(gameId) ~= "string" or #gameId == 0 then
+		return ""
+	end
+	local ok, encoded = pcall(function()
+		return HttpService:UrlEncode(gameId)
+	end)
+	return "&gameId=" .. (if ok and type(encoded) == "string" then encoded else gameId)
+end
+
+local function buildUnauthorizedConfig(robloxUsername: string, message: string?): StreamerConfig
+	local resolvedMsg = if type(message) == "string" and #message > 0
+		then message
+		else DEFAULT_UNAUTHORIZED_MESSAGE
+	return {
+		userId = nil,
+		robloxUsername = robloxUsername,
+		tiktokUsername = nil,
+		hasActiveSubscription = false,
+		isAuthorized = false,
+		message = resolvedMsg,
+		sabotageColumnTitle = "SABOTAJES",
+		helpColumnTitle = "AYUDAS",
+		mappings = {},
+		rules = {},
+	}
 end
 
 local function buildPlayersQueryString(playersList: { Player }): string
@@ -173,6 +216,7 @@ function TikTokBridge.new(config: BridgeConfig): TikTokBridgeClient
 		_configListeners = {} :: { ConfigUpdateListener },
 		_configRemoteEvent = config.CONFIG_REMOTE_EVENT,
 		_cachedConfigs = {} :: { [string]: StreamerConfig },
+		_authorizedPlayers = {} :: { [string]: boolean },
 		_messagingConnection = nil :: RBXScriptConnection?,
 		_playerAddedConnection = nil :: RBXScriptConnection?,
 		_playerRemovingConnection = nil :: RBXScriptConnection?,
@@ -211,20 +255,93 @@ end
 	Devuelve la última configuración sincronizada para un jugador (si existe en caché).
 ]]
 function TikTokBridge.getPlayerConfig(self: TikTokBridgeClient, player: Player): StreamerConfig?
-	return self._cachedConfigs[string.lower(player.Name)]
+	return self._cachedConfigs[normalizeUsername(player.Name)]
 end
 
 --[[
-	Resuelve el objeto `Player` conectado cuyo `Name` coincida (insensible a mayúsculas)
+	Indica si un jugador (o nombre de usuario) tiene confirmada una suscripción activa
+	para este juego. Por defecto devuelve `false` hasta que el backend confirme acceso.
+]]
+function TikTokBridge.isPlayerAuthorized(self: TikTokBridgeClient, playerOrUsername: Player | string): boolean
+	local rawName = if typeof(playerOrUsername) == "Instance"
+		then (playerOrUsername :: Player).Name
+		else tostring(playerOrUsername)
+	if #rawName == 0 then
+		return false
+	end
+	return self._authorizedPlayers[normalizeUsername(rawName)] == true
+end
+
+--[[
+	Devuelve el estado actual de suscripción en caché para un jugador.
+]]
+function TikTokBridge.getPlayerSubscriptionStatus(
+	self: TikTokBridgeClient,
+	player: Player
+): (boolean, string?, StreamerConfig?)
+	local normName = normalizeUsername(player.Name)
+	local cfg = self._cachedConfigs[normName]
+	local authorized = self._authorizedPlayers[normName] == true
+	local msg = if cfg then cfg.message else nil
+	return authorized, msg, cfg
+end
+
+--[[
+	Reenvía al cliente su configuración/estado ya almacenado en caché sin hacer una nueva petición HTTP.
+	Devuelve `true` si había estado en caché y se envió; `false` si aún no se ha sincronizado.
+]]
+function TikTokBridge.pushCachedConfigToPlayer(self: TikTokBridgeClient, player: Player): boolean
+	local cfg = self._cachedConfigs[normalizeUsername(player.Name)]
+	if not cfg or not self._configRemoteEvent or player.Parent ~= Players then
+		return false
+	end
+	local fireOk, fireErr = pcall(function()
+		if self._configRemoteEvent then
+			self._configRemoteEvent:FireClient(player, {
+				type = "CONFIG_SYNC",
+				hasActiveSubscription = cfg.hasActiveSubscription == true and cfg.isAuthorized == true,
+				isAuthorized = cfg.isAuthorized == true and cfg.hasActiveSubscription == true,
+				message = cfg.message,
+				config = cfg,
+				serverTime = "",
+			})
+		end
+	end)
+	if not fireOk then
+		self:_warn("Error reenviando config en caché al cliente " .. player.Name .. ": " .. tostring(fireErr))
+		return false
+	end
+	return true
+end
+
+--[[
+	Consulta al backend de TikSync en tiempo real para verificar la suscripción de un jugador.
+	Devuelve: (requestOk, hasActiveSubscription, message, config).
+]]
+function TikTokBridge.verifyPlayerSubscription(
+	self: TikTokBridgeClient,
+	player: Player
+): (boolean, boolean, string?, StreamerConfig?)
+	local ok = self:syncConfigNow(player)
+	if not ok then
+		local cachedAuth, cachedMsg, cachedCfg = self:getPlayerSubscriptionStatus(player)
+		return false, cachedAuth, cachedMsg, cachedCfg
+	end
+	local authorized, msg, cfg = self:getPlayerSubscriptionStatus(player)
+	return true, authorized, msg, cfg
+end
+
+--[[
+	Resuelve el objeto `Player` conectado cuyo `Name` coincida (insensible a mayúsculas y espacios)
 	con `targetRobloxUsername`.
 ]]
 function TikTokBridge.resolveTargetPlayer(_self: TikTokBridgeClient, targetRobloxUsername: string?): Player?
 	if type(targetRobloxUsername) ~= "string" or #targetRobloxUsername == 0 then
 		return nil
 	end
-	local needle = string.lower(targetRobloxUsername)
+	local needle = normalizeUsername(targetRobloxUsername)
 	for _, player in ipairs(Players:GetPlayers()) do
-		if string.lower(player.Name) == needle then
+		if normalizeUsername(player.Name) == needle then
 			return player
 		end
 	end
@@ -277,8 +394,9 @@ function TikTokBridge.start(self: TikTokBridgeClient): ()
 	self._running = true
 	self._consecutiveFailures = 0
 
-	-- Sincronizar configuración automáticamente al entrar un jugador nuevo
+	-- Sincronizar configuración automáticamente al entrar un jugador nuevo (inicia NO autorizado por defecto)
 	self._playerAddedConnection = Players.PlayerAdded:Connect(function(player: Player)
+		self._authorizedPlayers[normalizeUsername(player.Name)] = false
 		task.defer(function()
 			if self._running and player.Parent == Players then
 				self:syncConfigNow(player)
@@ -287,7 +405,9 @@ function TikTokBridge.start(self: TikTokBridgeClient): ()
 	end)
 
 	self._playerRemovingConnection = Players.PlayerRemoving:Connect(function(player: Player)
-		self._cachedConfigs[string.lower(player.Name)] = nil
+		local normName = normalizeUsername(player.Name)
+		self._cachedConfigs[normName] = nil
+		self._authorizedPlayers[normName] = nil
 	end)
 
 	-- Bucle de sincronización de configuración (cada 10s por defecto)
@@ -363,7 +483,12 @@ function TikTokBridge.syncConfigNow(self: TikTokBridgeClient, specificPlayer: Pl
 	end
 
 	local playersParam = buildPlayersQueryString(targetPlayers)
-	local url = string.format("%s/api/roblox/config?players=%s", self._baseUrl, playersParam)
+	local url = string.format(
+		"%s/api/roblox/config?players=%s%s",
+		self._baseUrl,
+		playersParam,
+		buildGameIdQuerySuffix(self._config.GAME_ID)
+	)
 
 	local requestOk, responseOrErr = pcall(function()
 		return HttpService:RequestAsync({
@@ -411,53 +536,93 @@ function TikTokBridge.syncConfigNow(self: TikTokBridgeClient, specificPlayer: Pl
 	local payload = decoded :: {
 		serverTime: string?,
 		streamers: { [string]: StreamerConfig }?,
+		hasActiveSubscription: boolean?,
+		isAuthorized: boolean?,
+		message: string?,
 	}
 
-	local streamersMap = payload.streamers
-	if type(streamersMap) ~= "table" then
-		return true
-	end
+	local streamersMap = if type(payload.streamers) == "table" then payload.streamers else {}
 
-	-- Indexar respuesta en minúsculas para empatar de forma insensible a mayúsculas
+	-- Indexar respuesta en minúsculas sin espacios para empatar de forma estricta e insensible
 	local byLower: { [string]: StreamerConfig } = {}
 	for keyName, streamerCfg in pairs(streamersMap) do
 		if type(streamerCfg) == "table" then
-			byLower[string.lower(keyName)] = streamerCfg
-			if type(streamerCfg.robloxUsername) == "string" then
-				byLower[string.lower(streamerCfg.robloxUsername)] = streamerCfg
+			byLower[normalizeUsername(keyName)] = streamerCfg
+			if type(streamerCfg.robloxUsername) == "string" and #streamerCfg.robloxUsername > 0 then
+				byLower[normalizeUsername(streamerCfg.robloxUsername)] = streamerCfg
 			end
 		end
 	end
 
 	for _, player in ipairs(targetPlayers) do
 		if player.Parent == Players then
-			local lowerName = string.lower(player.Name)
-			local cfg = byLower[lowerName]
-			if cfg then
-				self._cachedConfigs[lowerName] = cfg
+			local normName = normalizeUsername(player.Name)
+			local rawCfg = byLower[normName]
+			local isAuthorized = rawCfg ~= nil
+				and rawCfg.hasActiveSubscription == true
+				and rawCfg.isAuthorized ~= false
 
-				-- Enviar automáticamente al cliente vía RemoteEvent si fue configurado
-				if self._configRemoteEvent then
-					local fireOk, fireErr = pcall(function()
-						if self._configRemoteEvent then
-							self._configRemoteEvent:FireClient(player, {
-								type = "CONFIG_SYNC",
-								config = cfg,
-								serverTime = payload.serverTime or "",
-							})
-						end
-					end)
-					if not fireOk then
-						self:_warn("Error enviando config al cliente " .. player.Name .. ": " .. tostring(fireErr))
+			local effectiveCfg: StreamerConfig
+			if isAuthorized and rawCfg then
+				local resolvedMappings = if type(rawCfg.mappings) == "table"
+					then rawCfg.mappings
+					elseif type(rawCfg.rules) == "table" then rawCfg.rules
+					else {}
+				effectiveCfg = {
+					userId = rawCfg.userId,
+					robloxUsername = if type(rawCfg.robloxUsername) == "string" and #rawCfg.robloxUsername > 0
+						then rawCfg.robloxUsername
+						else player.Name,
+					tiktokUsername = rawCfg.tiktokUsername,
+					hasActiveSubscription = true,
+					isAuthorized = true,
+					message = rawCfg.message,
+					sabotageColumnTitle = if type(rawCfg.sabotageColumnTitle) == "string"
+							and #rawCfg.sabotageColumnTitle > 0
+						then rawCfg.sabotageColumnTitle
+						else "SABOTAJES",
+					helpColumnTitle = if type(rawCfg.helpColumnTitle) == "string" and #rawCfg.helpColumnTitle > 0
+						then rawCfg.helpColumnTitle
+						else "AYUDAS",
+					mappings = resolvedMappings,
+					rules = resolvedMappings,
+				}
+				self._authorizedPlayers[normName] = true
+			else
+				local denyMsg = if rawCfg and type(rawCfg.message) == "string" and #rawCfg.message > 0
+					then rawCfg.message
+					elseif type(payload.message) == "string" and #payload.message > 0 then payload.message
+					else DEFAULT_UNAUTHORIZED_MESSAGE
+				effectiveCfg = buildUnauthorizedConfig(player.Name, denyMsg)
+				self._authorizedPlayers[normName] = false
+			end
+
+			self._cachedConfigs[normName] = effectiveCfg
+
+			-- Enviar siempre el estado real (autorizado o sin suscripción) al cliente vía RemoteEvent
+			if self._configRemoteEvent then
+				local fireOk, fireErr = pcall(function()
+					if self._configRemoteEvent then
+						self._configRemoteEvent:FireClient(player, {
+							type = "CONFIG_SYNC",
+							hasActiveSubscription = effectiveCfg.hasActiveSubscription,
+							isAuthorized = effectiveCfg.isAuthorized,
+							message = effectiveCfg.message,
+							config = effectiveCfg,
+							serverTime = payload.serverTime or "",
+						})
 					end
+				end)
+				if not fireOk then
+					self:_warn("Error enviando config al cliente " .. player.Name .. ": " .. tostring(fireErr))
 				end
+			end
 
-				-- Notificar listeners de servidor
-				for _, listener in ipairs(self._configListeners) do
-					local ok, err = pcall(listener, player, cfg)
-					if not ok then
-						self:_warn("Error en listener onConfigUpdated: " .. tostring(err))
-					end
+			-- Notificar listeners de servidor
+			for _, listener in ipairs(self._configListeners) do
+				local ok, err = pcall(listener, player, effectiveCfg)
+				if not ok then
+					self:_warn("Error en listener onConfigUpdated: " .. tostring(err))
 				end
 			end
 		end
@@ -504,12 +669,25 @@ function TikTokBridge._pollOnce(self: TikTokBridgeClient): ()
 		return
 	end
 
-	local playersParam = buildPlayersQueryString(currentPlayers)
+	-- Consultar eventos ÚNICAMENTE para jugadores con suscripción activa verificada
+	local authorizedPlayers: { Player } = {}
+	for _, player in ipairs(currentPlayers) do
+		if self:isPlayerAuthorized(player) then
+			table.insert(authorizedPlayers, player)
+		end
+	end
+
+	if #authorizedPlayers == 0 then
+		return
+	end
+
+	local playersParam = buildPlayersQueryString(authorizedPlayers)
 	local url = string.format(
-		"%s/api/roblox/poll?players=%s&limit=%d",
+		"%s/api/roblox/poll?players=%s&limit=%d%s",
 		self._baseUrl,
 		playersParam,
-		self._batchLimit
+		self._batchLimit,
+		buildGameIdQuerySuffix(self._config.GAME_ID)
 	)
 
 	local requestOk, responseOrErr = pcall(function()
@@ -656,6 +834,32 @@ function TikTokBridge._dispatchEvent(self: TikTokBridgeClient, event: TikTokEven
 		self:_warn(missingPlayerMsg)
 		self:_sendAckAsync(event.eventId, "FAILED", missingPlayerMsg)
 		return
+	end
+
+	-- Bloqueo estricto en el servidor de Roblox: impedir cualquier evento si el jugador no tiene suscripción activa
+	if targetPlayer then
+		if not self:isPlayerAuthorized(targetPlayer) then
+			local blockedMsg = "Evento bloqueado: "
+				.. targetPlayer.Name
+				.. " no tiene una suscripción activa para este juego."
+			self:_warn(blockedMsg)
+			self:_sendAckAsync(event.eventId, "FAILED", blockedMsg)
+			return
+		end
+	else
+		local hasAnyAuthorized = false
+		for _, player in ipairs(Players:GetPlayers()) do
+			if self:isPlayerAuthorized(player) then
+				hasAnyAuthorized = true
+				break
+			end
+		end
+		if not hasAnyAuthorized then
+			local blockedMsg = "Evento bloqueado: no hay jugadores con suscripción activa en este servidor."
+			self:_warn(blockedMsg)
+			self:_sendAckAsync(event.eventId, "FAILED", blockedMsg)
+			return
+		end
 	end
 
 	-- Notificar listeners globales indicando el jugador objetivo
