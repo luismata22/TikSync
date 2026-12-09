@@ -1,9 +1,9 @@
 -- Config.luau — Configuración generada por TikSync (Multi-Streamer)
 -- Juego: Obby Caótico TikTok (obby-caotico-tiktok)
 return {
-	BASE_URL = "http://localhost:3001",
-	GAME_ID = "8ad59add-cbc8-4aed-bd6c-93ebc4a2ca3e",
-	API_KEY = "tk_dev_8c2fe55415cd17d588fa57aaf72205eb7b5f3fe9b1bbfee8",
+	BASE_URL = "https://api.apptiksync.com",
+	GAME_ID = "e9bb4aa4-b042-4b61-a996-bbac63b93d87",
+	API_KEY = "tk_dev_c3e111a9ef3fb48031c79f3a3d42105464392ea5558e1d89",
 	DELIVERY_MODE = "POLLING",
 	POLL_INTERVAL_SECONDS = 1.5,
 	CONFIG_SYNC_INTERVAL_SECONDS = 10,

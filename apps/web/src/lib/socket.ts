@@ -1,7 +1,15 @@
 import { io, type Socket } from 'socket.io-client';
 import type { ClientToServerEvents, ServerToClientEvents } from '@tiksync/shared';
+import { API_BASE_URL } from './api';
 
-const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL as string | undefined) || undefined;
+const rawSocketUrl = (import.meta.env.VITE_SOCKET_URL ?? '').trim().replace(/\/+$/, '');
+
+/**
+ * URL base de Socket.IO.
+ * Prioriza `VITE_SOCKET_URL`, luego hereda `API_BASE_URL` (`VITE_API_URL` / `VITE_API_BASE_URL`),
+ * y cae a `undefined` en desarrollo local para aprovechar el proxy `/socket.io` de Vite.
+ */
+export const SOCKET_URL = rawSocketUrl || API_BASE_URL || undefined;
 
 export type TypedClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 

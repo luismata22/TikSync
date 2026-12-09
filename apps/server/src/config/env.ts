@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { normalizeOrigin } from './cors.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,17 +59,60 @@ if (!parsedEnv.success) {
   throw new Error('Configuración de variables de entorno inválida.');
 }
 
-const corsOrigins = parsedEnv.data.CORS_ORIGIN.split(',')
-  .map((origin) => origin.trim())
-  .filter((origin) => origin.length > 0);
+const PRODUCTION_FRONTEND_ORIGINS = [
+  'https://apptiksync.com',
+  'https://www.apptiksync.com',
+] as const;
+
+function splitOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((origin) => normalizeOrigin(origin))
+    .filter((origin) => origin.length > 0);
+}
+
+function expandOriginVariants(origin: string): string[] {
+  const variants = [origin];
+
+  try {
+    const parsed = new URL(origin);
+    const { protocol, hostname, port } = parsed;
+    const isValidHttp = protocol === 'http:' || protocol === 'https:';
+    const isIpv4 = /^\d+(\.\d+){3}$/.test(hostname);
+
+    if (isValidHttp && hostname !== 'localhost' && !isIpv4 && hostname.includes('.')) {
+      const portSuffix = port ? `:${port}` : '';
+      if (hostname.startsWith('www.')) {
+        variants.push(`${protocol}//${hostname.slice(4)}${portSuffix}`);
+      } else if (hostname.split('.').length === 2) {
+        variants.push(`${protocol}//www.${hostname}${portSuffix}`);
+      }
+    }
+  } catch {
+    // No expandir valores que no sean URLs estándar
+  }
+
+  return variants;
+}
+
+const configuredCorsOrigins = splitOrigins(parsedEnv.data.CORS_ORIGIN);
+const configuredFrontendOrigins = splitOrigins(parsedEnv.data.FRONTEND_URL);
+
+const corsOrigins = Array.from(
+  new Set([
+    ...configuredFrontendOrigins.flatMap(expandOriginVariants),
+    ...PRODUCTION_FRONTEND_ORIGINS,
+    ...configuredCorsOrigins.flatMap(expandOriginVariants),
+  ]),
+);
+
+const primaryFrontendUrl =
+  configuredFrontendOrigins[0] || configuredCorsOrigins[0] || 'http://localhost:5173';
 
 export const env = {
   ...parsedEnv.data,
   corsOrigins,
-  frontendUrl: (parsedEnv.data.FRONTEND_URL || corsOrigins[0] || 'http://localhost:5173').replace(
-    /\/+$/,
-    '',
-  ),
+  frontendUrl: primaryFrontendUrl.replace(/\/+$/, ''),
   oauthCallbackBaseUrl: (
     parsedEnv.data.OAUTH_CALLBACK_BASE_URL || `http://localhost:${parsedEnv.data.PORT}`
   ).replace(/\/+$/, ''),
