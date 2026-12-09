@@ -416,7 +416,7 @@ export function AdminPlatformPanel({
   }
 
 const meta = sectionMeta[section];
-  const originUrl =
+  const backendOriginUrl =
     API_BASE_URL ||
     (typeof window !== 'undefined'
       ? window.location.origin
