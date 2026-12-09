@@ -31,7 +31,7 @@ import {
   Timer,
   Webhook,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { API_BASE_URL, api } from '../lib/api';
 import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { AdminEmailTemplatesSection } from './AdminEmailTemplatesSection';
@@ -249,9 +249,9 @@ export function AdminPlatformPanel({
         err instanceof Error
           ? err.message
           : tr(
-              'No se pudo cargar la configuración global de la plataforma.',
-              'Could not load global platform settings.',
-            );
+            'No se pudo cargar la configuración global de la plataforma.',
+            'Could not load global platform settings.',
+          );
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -364,9 +364,9 @@ export function AdminPlatformPanel({
         err instanceof Error
           ? err.message
           : tr(
-              'No se pudo guardar la configuración de plataforma.',
-              'Could not save platform settings.',
-            );
+            'No se pudo guardar la configuración de plataforma.',
+            'Could not save platform settings.',
+          );
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -384,9 +384,9 @@ export function AdminPlatformPanel({
         err instanceof Error
           ? err.message
           : tr(
-              'No se pudo enviar el correo de prueba. Verifica tus credenciales SMTP.',
-              'Could not send the test email. Check your SMTP credentials.',
-            );
+            'No se pudo enviar el correo de prueba. Verifica tus credenciales SMTP.',
+            'Could not send the test email. Check your SMTP credentials.',
+          );
       pushToast('error', msg);
     } finally {
       setIsTestingEmail(false);
@@ -416,10 +416,11 @@ export function AdminPlatformPanel({
   }
 
   const meta = sectionMeta[section];
-  const originUrl =
-    typeof window !== 'undefined'
+  const backendOriginUrl =
+    API_BASE_URL ||
+    (typeof window !== 'undefined'
       ? window.location.origin
-      : tr('https://tu-dominio.com', 'https://your-domain.com');
+      : tr('https://tu-dominio.com', 'https://your-domain.com'));
 
   return (
     <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
@@ -453,11 +454,10 @@ export function AdminPlatformPanel({
                 key={key}
                 type="button"
                 onClick={() => onChangeSection(key)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  active
+                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${active
                     ? 'bg-fuchsia-500/20 text-white ring-1 ring-fuchsia-500/40'
                     : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 {sectionMeta[key].tabLabel}
               </button>
@@ -485,9 +485,9 @@ export function AdminPlatformPanel({
                     <Clock className="h-3.5 w-3.5 text-zinc-500" />
                     {termsUpdatedAt
                       ? tr(
-                          `Última actualización: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
-                          `Last updated: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
-                        )
+                        `Última actualización: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
+                        `Last updated: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
+                      )
                       : tr('Sin fecha registrada', 'No date recorded')}
                   </p>
                 </div>
@@ -497,11 +497,10 @@ export function AdminPlatformPanel({
                 <button
                   type="button"
                   onClick={() => setEditorTab('edit')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
-                    editorTab === 'edit'
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${editorTab === 'edit'
                       ? 'bg-fuchsia-500/20 text-fuchsia-200'
                       : 'text-zinc-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   {tr('Editor (Markdown)', 'Editor (Markdown)')}
@@ -509,11 +508,10 @@ export function AdminPlatformPanel({
                 <button
                   type="button"
                   onClick={() => setEditorTab('preview')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
-                    editorTab === 'preview'
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${editorTab === 'preview'
                       ? 'bg-cyan-500/20 text-cyan-200'
                       : 'text-zinc-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   <Eye className="h-3.5 w-3.5" />
                   {tr('Vista Previa', 'Preview')}
@@ -606,11 +604,10 @@ export function AdminPlatformPanel({
               {socialLinks.map((item, idx) => (
                 <div
                   key={item.key}
-                  className={`grid gap-3 rounded-xl border p-4 transition sm:grid-cols-12 sm:items-center ${
-                    item.isActive
+                  className={`grid gap-3 rounded-xl border p-4 transition sm:grid-cols-12 sm:items-center ${item.isActive
                       ? 'border-zinc-800 bg-zinc-950/80'
                       : 'border-zinc-800/50 bg-zinc-950/35 opacity-65'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 sm:col-span-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-cyan-300">
@@ -713,22 +710,20 @@ export function AdminPlatformPanel({
                     <button
                       type="button"
                       onClick={() => handleUnitChange('minutes')}
-                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                        sessionUnit === 'minutes'
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${sessionUnit === 'minutes'
                           ? 'bg-cyan-500/20 text-cyan-200'
                           : 'text-zinc-400 hover:text-white'
-                      }`}
+                        }`}
                     >
                       {tr('Minutos', 'Minutes')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleUnitChange('hours')}
-                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                        sessionUnit === 'hours'
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${sessionUnit === 'hours'
                           ? 'bg-cyan-500/20 text-cyan-200'
                           : 'text-zinc-400 hover:text-white'
-                      }`}
+                        }`}
                     >
                       {tr('Horas', 'Hours')}
                     </button>
@@ -759,11 +754,10 @@ export function AdminPlatformPanel({
                       key={preset.minutes}
                       type="button"
                       onClick={() => syncSessionDurationInputs(preset.minutes)}
-                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                        sessionExpirationMinutes === preset.minutes
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${sessionExpirationMinutes === preset.minutes
                           ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
                           : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                      }`}
+                        }`}
                     >
                       {preset.label}
                     </button>
@@ -798,11 +792,10 @@ export function AdminPlatformPanel({
             <div className="grid gap-4 lg:grid-cols-2">
               {/* Google OAuth */}
               <div
-                className={`space-y-4 rounded-xl border p-4 transition ${
-                  enableGoogleAuth
+                className={`space-y-4 rounded-xl border p-4 transition ${enableGoogleAuth
                     ? 'border-zinc-800 bg-zinc-950/75'
                     : 'border-zinc-800/60 bg-zinc-950/40 opacity-75'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -821,18 +814,16 @@ export function AdminPlatformPanel({
                     role="switch"
                     aria-checked={enableGoogleAuth}
                     onClick={() => setEnableGoogleAuth((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                      enableGoogleAuth
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${enableGoogleAuth
                         ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
                         : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`h-2.5 w-2.5 rounded-full ${
-                        enableGoogleAuth
+                      className={`h-2.5 w-2.5 rounded-full ${enableGoogleAuth
                           ? 'bg-emerald-500 dark:bg-emerald-400'
                           : 'bg-zinc-500 dark:bg-zinc-600'
-                      }`}
+                        }`}
                     />
                     {enableGoogleAuth ? t('common.enabled') : t('common.disabled')}
                   </button>
@@ -865,9 +856,9 @@ export function AdminPlatformPanel({
                     placeholder={
                       secretFlags.hasGoogleClientSecret
                         ? tr(
-                            '•••••••••••• (vacío para conservar el actual)',
-                            '•••••••••••• (leave blank to keep current)',
-                          )
+                          '•••••••••••• (vacío para conservar el actual)',
+                          '•••••••••••• (leave blank to keep current)',
+                        )
                         : 'GOCSPX-...'
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-violet-400 focus:outline-none"
@@ -876,17 +867,18 @@ export function AdminPlatformPanel({
 
                 <p className="text-[11px] text-zinc-500">
                   Callback URI:{' '}
-                  <code className="text-zinc-400">/api/auth/oauth/google/callback</code>
+                  <code className="break-all text-zinc-400">
+                    {backendOriginUrl}/api/auth/oauth/google/callback
+                  </code>
                 </p>
               </div>
 
               {/* Discord OAuth */}
               <div
-                className={`space-y-4 rounded-xl border p-4 transition ${
-                  enableDiscordAuth
+                className={`space-y-4 rounded-xl border p-4 transition ${enableDiscordAuth
                     ? 'border-zinc-800 bg-zinc-950/75'
                     : 'border-zinc-800/60 bg-zinc-950/40 opacity-75'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -905,18 +897,16 @@ export function AdminPlatformPanel({
                     role="switch"
                     aria-checked={enableDiscordAuth}
                     onClick={() => setEnableDiscordAuth((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                      enableDiscordAuth
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${enableDiscordAuth
                         ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
                         : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`h-2.5 w-2.5 rounded-full ${
-                        enableDiscordAuth
+                      className={`h-2.5 w-2.5 rounded-full ${enableDiscordAuth
                           ? 'bg-emerald-500 dark:bg-emerald-400'
                           : 'bg-zinc-500 dark:bg-zinc-600'
-                      }`}
+                        }`}
                     />
                     {enableDiscordAuth ? t('common.enabled') : t('common.disabled')}
                   </button>
@@ -949,9 +939,9 @@ export function AdminPlatformPanel({
                     placeholder={
                       secretFlags.hasDiscordClientSecret
                         ? tr(
-                            '•••••••••••• (vacío para conservar el actual)',
-                            '•••••••••••• (leave blank to keep current)',
-                          )
+                          '•••••••••••• (vacío para conservar el actual)',
+                          '•••••••••••• (leave blank to keep current)',
+                        )
                         : tr('Secret de aplicación Discord', 'Discord application secret')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-400 focus:outline-none"
@@ -960,7 +950,9 @@ export function AdminPlatformPanel({
 
                 <p className="text-[11px] text-zinc-500">
                   Callback URI:{' '}
-                  <code className="text-zinc-400">/api/auth/oauth/discord/callback</code>
+                  <code className="break-all text-zinc-400">
+                    {backendOriginUrl}/api/auth/oauth/discord/callback
+                  </code>
                 </p>
               </div>
             </div>
@@ -995,11 +987,10 @@ export function AdminPlatformPanel({
             </div>
 
             <span
-              className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
-                smtpHost.trim() && smtpUser.trim() && secretFlags.hasSmtpPass
+              className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${smtpHost.trim() && smtpUser.trim() && secretFlags.hasSmtpPass
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-              }`}
+                }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {smtpHost.trim() && smtpUser.trim() && secretFlags.hasSmtpPass
@@ -1066,9 +1057,9 @@ export function AdminPlatformPanel({
                 placeholder={
                   secretFlags.hasSmtpPass
                     ? tr(
-                        '•••••••••••• (vacío para conservar la actual)',
-                        '•••••••••••• (leave blank to keep current)',
-                      )
+                      '•••••••••••• (vacío para conservar la actual)',
+                      '•••••••••••• (leave blank to keep current)',
+                    )
                     : tr('Ingresa la contraseña o App Password', 'Enter password or App Password')
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
@@ -1230,11 +1221,10 @@ export function AdminPlatformPanel({
             </div>
 
             <span
-              className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
-                secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
+              className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : 'border-zinc-700 bg-zinc-950 text-zinc-400'
-              }`}
+                }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
@@ -1260,13 +1250,13 @@ export function AdminPlatformPanel({
                 placeholder={
                   secretFlags.hasRobloxOpenCloudKey
                     ? tr(
-                        '•••••••••••• (vacío para conservar la actual)',
-                        '•••••••••••• (leave blank to keep current)',
-                      )
+                      '•••••••••••• (vacío para conservar la actual)',
+                      '•••••••••••• (leave blank to keep current)',
+                    )
                     : tr(
-                        'Pega aquí tu API Key de Roblox Open Cloud',
-                        'Paste your Roblox Open Cloud API Key here',
-                      )
+                      'Pega aquí tu API Key de Roblox Open Cloud',
+                      'Paste your Roblox Open Cloud API Key here',
+                    )
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400 focus:outline-none"
               />
@@ -1399,9 +1389,9 @@ export function AdminPlatformPanel({
                     placeholder={
                       secretFlags.hasPaypalClientSecret
                         ? tr(
-                            '•••••••••••• (vacío para conservar el actual)',
-                            '•••••••••••• (leave blank to keep current)',
-                          )
+                          '•••••••••••• (vacío para conservar el actual)',
+                          '•••••••••••• (leave blank to keep current)',
+                        )
                         : tr('Secret de aplicación PayPal', 'PayPal application secret')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-400 focus:outline-none"
@@ -1446,9 +1436,9 @@ export function AdminPlatformPanel({
                     placeholder={
                       secretFlags.hasBinancePaySecretKey
                         ? tr(
-                            '•••••••••••• (vacío para conservar el actual)',
-                            '•••••••••••• (leave blank to keep current)',
-                          )
+                          '•••••••••••• (vacío para conservar el actual)',
+                          '•••••••••••• (leave blank to keep current)',
+                        )
                         : tr('Secret Key de Binance Pay', 'Binance Pay Secret Key')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-400 focus:outline-none"
@@ -1490,7 +1480,7 @@ export function AdminPlatformPanel({
                   path: '/api/webhooks/binance-pay',
                 },
               ].map((wh) => {
-                const fullUrl = `${originUrl}${wh.path}`;
+                const fullUrl = `${backendOriginUrl}${wh.path}`;
                 return (
                   <div
                     key={wh.key}

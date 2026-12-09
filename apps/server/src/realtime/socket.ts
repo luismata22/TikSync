@@ -6,6 +6,7 @@ import type {
   LiveSessionState,
   ServerToClientEvents,
 } from '@tiksync/shared';
+import { createCorsOptions } from '../config/cors.js';
 import { prisma } from '../db/prisma.js';
 import { verifyJwtToken } from '../utils/auth.js';
 
@@ -28,10 +29,7 @@ class RealtimeHub {
     getSessionStateForUser: (userId: string) => LiveSessionState,
   ): TypedSocketServer {
     this.io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-      cors: {
-        origin: corsOrigins.length > 0 ? corsOrigins : '*',
-        methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-      },
+      cors: createCorsOptions(corsOrigins),
     });
 
     // Autenticación JWT en el handshake de Socket.IO

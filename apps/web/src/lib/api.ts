@@ -77,8 +77,21 @@ import type {
   VerifyResetCodeInput,
 } from '@tiksync/shared';
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
+function normalizeBackendUrl(rawUrl?: string): string {
+  return (rawUrl ?? '').trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+}
+
+const configuredApiUrl = normalizeBackendUrl(
+  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL,
+);
+
+/**
+ * URL base del backend (REST + OAuth).
+ * - En producción lee `import.meta.env.VITE_API_URL` (con respaldo a `VITE_API_BASE_URL`).
+ * - En desarrollo, si no se define variable de entorno, cae a `""` para usar el proxy de Vite
+ *   (`/api` -> `http://localhost:3001`).
+ */
+export const API_BASE_URL = configuredApiUrl || '';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'tiksync_auth_token';
 
