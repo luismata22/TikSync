@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ALL_COUNTRIES, getCountryByCode, type CountryOption } from '@tiksync/shared';
 import { Check, ChevronDown, Globe2, Search, X } from 'lucide-react';
+import { getLocalizedCountryName, useTranslation } from '../i18n';
 
 export interface CountrySelectorProps {
   value: string;
@@ -20,19 +21,24 @@ function normalizeSearchText(text: string): string {
     .trim();
 }
 
+interface LocalizedCountryOption extends CountryOption {
+  localizedName: string;
+}
+
 /**
- * Selector reutilizable de países con buscador integrado (nombre en español o código ISO-2),
- * utilizando el catálogo completo mundial `ALL_COUNTRIES`.
+ * Selector reutilizable de países con buscador integrado (nombre localizado ES/EN o código ISO-2),
+ * utilizando el catálogo completo mundial `ALL_COUNTRIES` y `Intl.DisplayNames` para inglés.
  */
 export function CountrySelector({
   value,
   onChange,
   disabled = false,
   compact = false,
-  placeholder = 'Selecciona un país...',
+  placeholder,
   className = '',
   id,
 }: CountrySelectorProps) {
+  const { language, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -41,39 +47,62 @@ export function CountrySelector({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const selectedCountry: CountryOption | undefined = useMemo(
-    () => getCountryByCode(value),
-    [value],
-  );
+  const effectivePlaceholder = placeholder ?? t('country.placeholder');
+
+  const localizedCountries = useMemo<LocalizedCountryOption[]>(() => {
+    const items = ALL_COUNTRIES.map((country) => ({
+      ...country,
+      localizedName: getLocalizedCountryName(country.code, country.name, language),
+    }));
+    if (language === 'en') {
+      items.sort((a, b) => a.localizedName.localeCompare(b.localizedName, 'en'));
+    }
+    return items;
+  }, [language]);
+
+  const selectedCountry: LocalizedCountryOption | undefined = useMemo(() => {
+    const found = getCountryByCode(value);
+    if (!found) return undefined;
+    return {
+      ...found,
+      localizedName: getLocalizedCountryName(found.code, found.name, language),
+    };
+  }, [value, language]);
 
   const filteredCountries = useMemo(() => {
     const cleanQuery = normalizeSearchText(query);
     if (!cleanQuery) {
-      return ALL_COUNTRIES;
+      return localizedCountries;
     }
 
-    const exactCodeMatches: CountryOption[] = [];
-    const prefixMatches: CountryOption[] = [];
-    const containsMatches: CountryOption[] = [];
+    const exactCodeMatches: LocalizedCountryOption[] = [];
+    const prefixMatches: LocalizedCountryOption[] = [];
+    const containsMatches: LocalizedCountryOption[] = [];
 
-    for (const country of ALL_COUNTRIES) {
+    for (const country of localizedCountries) {
       const normalizedCode = country.code.toLowerCase();
-      const normalizedName = normalizeSearchText(country.name);
+      const normalizedLocalized = normalizeSearchText(country.localizedName);
+      const normalizedSpanish = normalizeSearchText(country.name);
 
       if (normalizedCode === cleanQuery) {
         exactCodeMatches.push(country);
       } else if (
-        normalizedName.startsWith(cleanQuery) ||
+        normalizedLocalized.startsWith(cleanQuery) ||
+        normalizedSpanish.startsWith(cleanQuery) ||
         normalizedCode.startsWith(cleanQuery)
       ) {
         prefixMatches.push(country);
-      } else if (normalizedName.includes(cleanQuery) || normalizedCode.includes(cleanQuery)) {
+      } else if (
+        normalizedLocalized.includes(cleanQuery) ||
+        normalizedSpanish.includes(cleanQuery) ||
+        normalizedCode.includes(cleanQuery)
+      ) {
         containsMatches.push(country);
       }
     }
 
     return [...exactCodeMatches, ...prefixMatches, ...containsMatches];
-  }, [query]);
+  }, [query, localizedCountries]);
 
   useEffect(() => {
     setHighlightedIndex(0);
@@ -107,7 +136,7 @@ export function CountrySelector({
     };
   }, [isOpen]);
 
-  const handleSelect = (country: CountryOption): void => {
+  const handleSelect = (country: LocalizedCountryOption): void => {
     onChange(country.code);
     setIsOpen(false);
     setQuery('');
@@ -173,7 +202,7 @@ export function CountrySelector({
               <span className="shrink-0 text-base leading-none" aria-hidden="true">
                 {selectedCountry.flag}
               </span>
-              <span className="truncate font-medium">{selectedCountry.name}</span>
+              <span className="truncate font-medium">{selectedCountry.localizedName}</span>
               <span className="shrink-0 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-400">
                 {selectedCountry.code}
               </span>
@@ -181,7 +210,7 @@ export function CountrySelector({
           ) : (
             <>
               <Globe2 className="h-4 w-4 shrink-0 text-zinc-500" />
-              <span className="truncate text-zinc-500">{placeholder}</span>
+              <span className="truncate text-zinc-500">{effectivePlaceholder}</span>
             </>
           )}
         </span>
@@ -209,7 +238,7 @@ export function CountrySelector({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
-                placeholder="Buscar país o código (ej: Venezuela, VE, MX)..."
+                placeholder={t('country.searchPlaceholder')}
                 className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pr-7 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-fuchsia-500 focus:outline-none"
               />
               {query && (
@@ -219,7 +248,7 @@ export function CountrySelector({
                     setQuery('');
                     searchInputRef.current?.focus();
                   }}
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t('country.clearSearch')}
                   className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200"
                 >
                   <X className="h-3 w-3" />
@@ -232,7 +261,7 @@ export function CountrySelector({
           <div ref={listRef} className="max-h-60 overflow-y-auto py-1">
             {filteredCountries.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-zinc-500">
-                No se encontraron países para &ldquo;{query}&rdquo;.
+                {t('country.notFound', { query })}
               </div>
             ) : (
               filteredCountries.map((country, idx) => {
@@ -259,7 +288,7 @@ export function CountrySelector({
                       <span className="shrink-0 text-base leading-none" aria-hidden="true">
                         {country.flag}
                       </span>
-                      <span className="truncate">{country.name}</span>
+                      <span className="truncate">{country.localizedName}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       <span className="font-mono text-[10px] text-zinc-400">{country.code}</span>

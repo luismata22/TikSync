@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -65,7 +66,19 @@ export function renderPaymentIcon(iconType: string) {
 }
 
 export function AdminPaymentMethodsPage() {
+  const { t, tr } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const providerLabel = (type: PaymentProviderType): string => {
+    switch (type) {
+      case 'MANUAL':
+        return tr('MANUAL (Aprobación Admin)', 'MANUAL (Admin Approval)');
+      case 'BINANCE_PAY':
+        return 'BINANCE PAY (API / Webhook)';
+      case 'PAYPAL':
+        return 'PAYPAL (API / Webhook)';
+    }
+  };
 
   const [methods, setMethods] = useState<PaymentMethodDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -82,7 +95,10 @@ export function AdminPaymentMethodsPage() {
       const list = await api.adminGetPaymentMethods();
       setMethods(list);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron cargar las formas de pago.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar las formas de pago.', 'Could not load payment methods.');
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -125,16 +141,25 @@ export function AdminPaymentMethodsPage() {
 
       if (form.id) {
         await api.adminUpdatePaymentMethod(form.id, payload);
-        pushToast('success', `Forma de pago "${payload.name}" actualizada.`);
+        pushToast(
+          'success',
+          tr(`Forma de pago "${payload.name}" actualizada.`, `Payment method "${payload.name}" updated.`),
+        );
       } else {
         await api.adminCreatePaymentMethod(payload);
-        pushToast('success', `Forma de pago "${payload.name}" creada.`);
+        pushToast(
+          'success',
+          tr(`Forma de pago "${payload.name}" creada.`, `Payment method "${payload.name}" created.`),
+        );
       }
 
       setIsModalOpen(false);
       await loadMethods();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar la forma de pago.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar la forma de pago.', 'Could not save payment method.');
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -147,12 +172,15 @@ export function AdminPaymentMethodsPage() {
       pushToast(
         !m.isActive ? 'success' : 'warning',
         !m.isActive
-          ? `"${m.name}" activada para el checkout.`
-          : `"${m.name}" desactivada del checkout.`,
+          ? tr(`"${m.name}" activada para el checkout.`, `"${m.name}" enabled for checkout.`)
+          : tr(`"${m.name}" desactivada del checkout.`, `"${m.name}" disabled from checkout.`),
       );
       await loadMethods();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el estado.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo actualizar el estado.', 'Could not update status.');
       pushToast('error', msg);
     }
   };
@@ -166,11 +194,20 @@ export function AdminPaymentMethodsPage() {
     setIsDeleting(true);
     try {
       await api.adminDeletePaymentMethod(methodToDelete.id);
-      pushToast('info', `Forma de pago "${methodToDelete.name}" eliminada.`);
+      pushToast(
+        'info',
+        tr(
+          `Forma de pago "${methodToDelete.name}" eliminada.`,
+          `Payment method "${methodToDelete.name}" deleted.`,
+        ),
+      );
       setMethodToDelete(null);
       await loadMethods();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la forma de pago.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo eliminar la forma de pago.', 'Could not delete payment method.');
       pushToast('error', msg);
     } finally {
       setIsDeleting(false);
@@ -181,10 +218,9 @@ export function AdminPaymentMethodsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Formas de Pago</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('admin.payments.title')}</h2>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Administra los medios de pago disponibles para tus streamers (manuales o preparados para
-            webhooks automáticos de Binance Pay y PayPal).
+            {t('admin.payments.subtitle')}
           </p>
         </div>
 
@@ -195,7 +231,7 @@ export function AdminPaymentMethodsPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Actualizar
+            {t('common.refresh')}
           </button>
           <button
             type="button"
@@ -203,7 +239,7 @@ export function AdminPaymentMethodsPage() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500"
           >
             <Plus className="h-4 w-4" />
-            Nueva Forma de Pago
+            {t('admin.payments.newMethod')}
           </button>
         </div>
       </div>
@@ -215,7 +251,9 @@ export function AdminPaymentMethodsPage() {
       ) : methods.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
           <Wallet className="mx-auto h-9 w-9 text-zinc-600" />
-          <p className="mt-3 text-sm text-zinc-400">No hay formas de pago configuradas todavía.</p>
+          <p className="mt-3 text-sm text-zinc-400">
+            {tr('No hay formas de pago configuradas todavía.', 'No payment methods configured yet.')}
+          </p>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -241,7 +279,7 @@ export function AdminPaymentMethodsPage() {
                         <span
                           className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${providerInfo.badgeClass}`}
                         >
-                          {providerInfo.label}
+                          {providerLabel(m.providerType)}
                         </span>
                       </div>
                     </div>
@@ -255,7 +293,7 @@ export function AdminPaymentMethodsPage() {
                           : 'border-zinc-700 bg-zinc-800 text-zinc-400'
                       }`}
                     >
-                      {m.isActive ? 'ACTIVO' : 'INACTIVO'}
+                      {m.isActive ? t('common.active') : t('common.inactive')}
                     </button>
                   </div>
 
@@ -273,13 +311,13 @@ export function AdminPaymentMethodsPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
-                    Editar
+                    {t('common.edit')}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(m)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
-                    title="Eliminar forma de pago"
+                    title={tr('Eliminar forma de pago', 'Delete payment method')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -296,7 +334,7 @@ export function AdminPaymentMethodsPage() {
           <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
-                {form.id ? 'Editar Forma de Pago' : 'Nueva Forma de Pago'}
+                {form.id ? tr('Editar Forma de Pago', 'Edit Payment Method') : t('admin.payments.newMethod')}
               </h3>
               <button
                 type="button"
@@ -310,19 +348,26 @@ export function AdminPaymentMethodsPage() {
             <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
+                  <label className="text-xs font-medium text-zinc-300">
+                    {tr('Nombre visible', 'Display name')}
+                  </label>
                   <input
                     type="text"
                     required
                     value={form.name}
                     onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="Ej: Binance Pay, PayPal, Pago Móvil, Zelle"
+                    placeholder={tr(
+                      'Ej: Binance Pay, PayPal, Pago Móvil, Zelle',
+                      'e.g. Binance Pay, PayPal, Bank Transfer, Zelle',
+                    )}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Tipo de Proveedor</label>
+                  <label className="text-xs font-medium text-zinc-300">
+                    {tr('Tipo de Proveedor', 'Provider Type')}
+                  </label>
                   <select
                     value={form.providerType}
                     onChange={(e) =>
@@ -333,38 +378,50 @@ export function AdminPaymentMethodsPage() {
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
                   >
-                    <option value="MANUAL">MANUAL (Comprobante + Aprobación)</option>
-                    <option value="BINANCE_PAY">BINANCE_PAY (Pasarela / Webhook)</option>
-                    <option value="PAYPAL">PAYPAL (Pasarela / Webhook)</option>
+                    <option value="MANUAL">
+                      {tr('MANUAL (Comprobante + Aprobación)', 'MANUAL (Receipt + Approval)')}
+                    </option>
+                    <option value="BINANCE_PAY">
+                      {tr('BINANCE_PAY (Pasarela / Webhook)', 'BINANCE_PAY (Gateway / Webhook)')}
+                    </option>
+                    <option value="PAYPAL">
+                      {tr('PAYPAL (Pasarela / Webhook)', 'PAYPAL (Gateway / Webhook)')}
+                    </option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Ícono</label>
+                  <label className="text-xs font-medium text-zinc-300">{tr('Ícono', 'Icon')}</label>
                   <select
                     value={form.iconType}
                     onChange={(e) => setForm((p) => ({ ...p, iconType: e.target.value }))}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
                   >
-                    <option value="binance">Binance / Cripto</option>
-                    <option value="paypal">PayPal / Tarjeta</option>
-                    <option value="bank">Banco / Pago Móvil</option>
-                    <option value="wallet">Billetera / Zelle</option>
-                    <option value="card">Tarjeta Internacional</option>
+                    <option value="binance">{tr('Binance / Cripto', 'Binance / Crypto')}</option>
+                    <option value="paypal">{tr('PayPal / Tarjeta', 'PayPal / Card')}</option>
+                    <option value="bank">{tr('Banco / Pago Móvil', 'Bank / Wire Transfer')}</option>
+                    <option value="wallet">{tr('Billetera / Zelle', 'Wallet / Zelle')}</option>
+                    <option value="card">{tr('Tarjeta Internacional', 'International Card')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-zinc-300">
-                  Datos de cuenta e instrucciones para el streamer
+                  {tr(
+                    'Datos de cuenta e instrucciones para el streamer',
+                    'Account details and instructions for the streamer',
+                  )}
                 </label>
                 <textarea
                   rows={4}
                   required
                   value={form.details}
                   onChange={(e) => setForm((p) => ({ ...p, details: e.target.value }))}
-                  placeholder="Correo, Binance ID, teléfono, banco, cédula e indicaciones para enviar el comprobante..."
+                  placeholder={tr(
+                    'Correo, Binance ID, teléfono, banco, cédula e indicaciones para enviar el comprobante...',
+                    'Email, Binance ID, phone, bank account, and instructions for sending receipt...',
+                  )}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                 />
               </div>
@@ -376,7 +433,10 @@ export function AdminPaymentMethodsPage() {
                   onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
                   className="h-4 w-4 rounded accent-fuchsia-500"
                 />
-                Visible y activa en el checkout de suscripciones
+                {tr(
+                  'Visible y activa en el checkout de suscripciones',
+                  'Visible and active in subscription checkout',
+                )}
               </label>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -385,7 +445,7 @@ export function AdminPaymentMethodsPage() {
                   onClick={() => setIsModalOpen(false)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -393,7 +453,7 @@ export function AdminPaymentMethodsPage() {
                   className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
                 >
                   {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Guardar Forma de Pago
+                  {tr('Guardar Forma de Pago', 'Save Payment Method')}
                 </button>
               </div>
             </form>
@@ -404,13 +464,16 @@ export function AdminPaymentMethodsPage() {
       <ConfirmModal
         open={methodToDelete !== null}
         variant="danger"
-        title="Eliminar Forma de Pago"
+        title={tr('Eliminar Forma de Pago', 'Delete Payment Method')}
         description={
           methodToDelete
-            ? `¿Eliminar permanentemente la forma de pago "${methodToDelete.name}"? Ya no aparecerá disponible en el checkout.`
+            ? tr(
+                `¿Eliminar permanentemente la forma de pago "${methodToDelete.name}"? Ya no aparecerá disponible en el checkout.`,
+                `Permanently delete payment method "${methodToDelete.name}"? It will no longer appear at checkout.`,
+              )
             : ''
         }
-        confirmLabel="Eliminar"
+        confirmLabel={t('common.delete')}
         isLoading={isDeleting}
         onConfirm={confirmDelete}
         onCancel={() => setMethodToDelete(null)}

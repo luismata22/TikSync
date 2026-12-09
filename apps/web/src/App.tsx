@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ToastContainer } from './components/ToastContainer';
+import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider, useTranslation } from './i18n';
 import { AdminPage } from './pages/AdminPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -11,10 +13,11 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { useTikSyncStore } from './store/useTikSyncStore';
 
 function FullScreenLoader() {
+  const { t } = useTranslation();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-400">
       <Loader2 className="h-8 w-8 animate-spin text-fuchsia-400" />
-      <p className="text-sm">Verificando sesión de TikSync...</p>
+      <p className="text-sm">{t('app.verifyingSession')}</p>
     </div>
   );
 }
@@ -66,61 +69,65 @@ export function App() {
   }, [bootstrapAuth]);
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <PublicOnly>
-              <LoginPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <PublicOnly>
-              <RegisterPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/verify-email"
-          element={
-            <PublicOnly>
-              <VerifyEmailPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/admin/*"
-          element={
-            <RequireAdmin>
-              <AdminPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/dashboard/*"
-          element={
-            <RequireAuth>
-              <StreamerDashboardPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/novedades"
-          element={
-            <RequireAuth>
-              <AnnouncementsPage />
-            </RequireAuth>
-          }
-        />
-        <Route path="/" element={<RootRedirect />} />
-        <Route path="*" element={<RootRedirect />} />
-      </Routes>
+    <ThemeProvider>
+      <LanguageProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                <PublicOnly>
+                  <LoginPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <PublicOnly>
+                  <RegisterPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/verify-email"
+              element={
+                <PublicOnly>
+                  <VerifyEmailPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <RequireAdmin>
+                  <AdminPage />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/dashboard/*"
+              element={
+                <RequireAuth>
+                  <StreamerDashboardPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/novedades"
+              element={
+                <RequireAuth>
+                  <AnnouncementsPage />
+                </RequireAuth>
+              }
+            />
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="*" element={<RootRedirect />} />
+          </Routes>
 
-      <ToastContainer />
-    </BrowserRouter>
+          <ToastContainer />
+        </BrowserRouter>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

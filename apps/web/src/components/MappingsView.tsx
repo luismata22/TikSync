@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api, type EventMappingWithAction } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
@@ -59,7 +60,25 @@ const EMPTY_FORM: MappingFormState = {
 };
 
 export function MappingsView() {
+  const { t, tr } = useTranslation();
   const games = useTikSyncStore((s) => s.games);
+
+  const eventTypeLabel = (type: EventType): string => {
+    switch (type) {
+      case 'GIFT':
+        return t('mappings.event.GIFT');
+      case 'LIKE_THRESHOLD':
+        return t('mappings.event.LIKE_THRESHOLD');
+      case 'FOLLOW':
+        return t('mappings.event.FOLLOW');
+      case 'SHARE':
+        return t('mappings.event.SHARE');
+      case 'CHAT_COMMAND':
+        return t('mappings.event.CHAT_COMMAND');
+      case 'JOIN':
+        return t('mappings.event.JOIN');
+    }
+  };
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectedGameDetail = useTikSyncStore((s) => s.selectedGameDetail);
   const gifts = useTikSyncStore((s) => s.gifts);
@@ -130,7 +149,9 @@ export function MappingsView() {
       pushToast('success', res.message);
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo sincronizar el catálogo de TikTok.';
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo sincronizar el catálogo de TikTok.', 'Could not sync TikTok gift catalog.');
       pushToast('error', msg);
     } finally {
       setIsSyncingCatalog(false);
@@ -181,9 +202,9 @@ export function MappingsView() {
         helpColumnTitle: helpTitle.trim() || 'AYUDAS',
       });
       await refreshSelectedGame(selectedGameId);
-      pushToast('success', 'Títulos de bandos actualizados en caliente.');
+      pushToast('success', t('mappings.titlesSaved'));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron guardar los títulos.';
+      const msg = err instanceof Error ? err.message : t('mappings.titlesError');
       pushToast('error', msg);
     } finally {
       setIsSavingTitles(false);
@@ -254,12 +275,12 @@ export function MappingsView() {
     if (!selectedGameId) return;
 
     if (form.eventType === 'GIFT' && !form.tiktokGiftId.trim()) {
-      pushToast('warning', 'Selecciona primero un regalo de TikTok del catálogo visual.');
+      pushToast('warning', t('mappings.selectGiftError'));
       return;
     }
 
     if (!form.gameActionId) {
-      pushToast('warning', 'Selecciona la acción del juego que se activará.');
+      pushToast('warning', t('mappings.selectActionError'));
       return;
     }
 
@@ -313,16 +334,16 @@ export function MappingsView() {
           paramsOverrideJson: null,
           isEnabled: payload.isEnabled,
         });
-        pushToast('success', 'Regla actualizada correctamente.');
+        pushToast('success', t('mappings.ruleUpdated'));
       } else {
         await api.createMapping(selectedGameId, payload);
-        pushToast('success', 'Nueva regla creada correctamente.');
+        pushToast('success', t('mappings.ruleCreated'));
       }
 
       setIsModalOpen(false);
       await refreshSelectedGame(selectedGameId);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar la regla.';
+      const msg = err instanceof Error ? err.message : t('mappings.saveRuleError');
       pushToast('error', msg);
     } finally {
       setIsSavingMapping(false);
@@ -335,7 +356,7 @@ export function MappingsView() {
       await api.updateMapping(selectedGameId, mapping.id, { isEnabled: !mapping.isEnabled });
       await refreshSelectedGame(selectedGameId);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo cambiar el estado de la regla.';
+      const msg = err instanceof Error ? err.message : t('mappings.toggleRuleError');
       pushToast('error', msg);
     }
   };
@@ -352,9 +373,9 @@ export function MappingsView() {
       await api.deleteMapping(selectedGameId, mappingToDelete.id);
       await refreshSelectedGame(selectedGameId);
       setMappingToDelete(null);
-      pushToast('info', 'Regla eliminada.');
+      pushToast('info', t('mappings.ruleDeleted'));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la regla.';
+      const msg = err instanceof Error ? err.message : t('mappings.deleteRuleError');
       pushToast('error', msg);
     } finally {
       setIsDeletingMapping(false);
@@ -378,9 +399,18 @@ export function MappingsView() {
       setCustomGiftName('');
       setCustomGiftDiamonds('1');
       setCustomGiftUrl('');
-      pushToast('success', 'Regalo personalizado agregado a tu catálogo regional.');
+      pushToast(
+        'success',
+        tr(
+          'Regalo personalizado agregado a tu catálogo regional.',
+          'Custom gift added to your regional catalog.',
+        ),
+      );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo agregar el regalo.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo agregar el regalo.', 'Could not add custom gift.');
       pushToast('error', msg);
     }
   };
@@ -391,11 +421,13 @@ export function MappingsView() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">
-            Configurador de Regalos y Eventos
+            {tr('Configurador de Regalos y Eventos', 'Gifts & Events Configurator')}
           </h2>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Personaliza tus títulos de bandos, sincroniza regalos de tu país ({giftsCountryCode}) y
-            asigna acciones exclusivas para tu canal.
+            {tr(
+              `Personaliza tus títulos de bandos, sincroniza regalos de tu país (${giftsCountryCode}) y asigna acciones exclusivas para tu canal.`,
+              `Customize your team column titles, sync gifts for your country (${giftsCountryCode}), and map actions for your channel.`,
+            )}
           </p>
         </div>
 
@@ -407,11 +439,13 @@ export function MappingsView() {
             className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
           >
             {games.filter((g) => g.hasAccess).length === 0 ? (
-              <option value="">Sin juegos desbloqueados (revisa Suscripción)</option>
+              <option value="">
+                {tr('Sin juegos desbloqueados (revisa Suscripción)', 'No unlocked games (check Subscription)')}
+              </option>
             ) : (
               games.map((g) => (
                 <option key={g.id} value={g.id} disabled={!g.hasAccess}>
-                  {g.hasAccess ? g.name : `${g.name} (Requiere suscripción)`}
+                  {g.hasAccess ? g.name : `${g.name} (${t('games.locked')})`}
                 </option>
               ))
             )}
@@ -428,7 +462,10 @@ export function MappingsView() {
           <div className="space-y-1 sm:col-span-5">
             <label className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
               <Flame className="h-3.5 w-3.5" />
-              Título de Columna Sabotajes (ej. SABOTAJES, VILLANOS)
+              {tr(
+                'Título de Columna Sabotajes (ej. SABOTAJES, VILLANOS)',
+                'Sabotages Column Title (e.g. SABOTAGES, VILLAINS)',
+              )}
             </label>
             <input
               type="text"
@@ -443,7 +480,10 @@ export function MappingsView() {
           <div className="space-y-1 sm:col-span-5">
             <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
               <Shield className="h-3.5 w-3.5" />
-              Título de Columna Ayudas (ej. AYUDAS, HÉROES)
+              {tr(
+                'Título de Columna Ayudas (ej. AYUDAS, HÉROES)',
+                'Boosts Column Title (e.g. BOOSTS, HEROES)',
+              )}
             </label>
             <input
               type="text"
@@ -466,7 +506,7 @@ export function MappingsView() {
               ) : (
                 <Save className="h-4 w-4" />
               )}
-              Guardar Títulos
+              {t('mappings.saveTitles')}
             </button>
           </div>
         </form>
@@ -515,7 +555,7 @@ export function MappingsView() {
                   <span>{column.title}</span>
                 </div>
                 <span className="rounded-full bg-zinc-950/70 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
-                  {column.items.length} reglas
+                  {column.items.length} {tr('reglas', 'rules')}
                 </span>
               </div>
 
@@ -527,13 +567,16 @@ export function MappingsView() {
                 className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${column.btnClass}`}
               >
                 <Plus className="h-4 w-4" />
-                + Nueva Regla para {column.title}
+                {tr(`+ Nueva Regla para ${column.title}`, `+ New Rule for ${column.title}`)}
               </button>
 
               {column.items.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
-                  Aún no tienes reglas en <strong>{column.title}</strong>. Usa el botón superior o
-                  elige un regalo del catálogo.
+                  {tr('Aún no tienes reglas en', 'No rules yet in')} <strong>{column.title}</strong>.{' '}
+                  {tr(
+                    'Usa el botón superior o elige un regalo del catálogo.',
+                    'Use the button above or pick a gift from the catalog.',
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -548,7 +591,7 @@ export function MappingsView() {
                     >
                       {mapping.eventType === 'GIFT' ? (
                         <GiftAvatar
-                          name={mapping.tiktokGiftName ?? 'Regalo'}
+                          name={mapping.tiktokGiftName ?? tr('Regalo', 'Gift')}
                           imageUrl={mapping.giftImageUrl}
                           diamondCount={mapping.giftCoinValue}
                           size="md"
@@ -563,12 +606,12 @@ export function MappingsView() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-sm font-bold text-white">
                             {mapping.eventType === 'GIFT'
-                              ? mapping.tiktokGiftName ?? `Regalo #${mapping.tiktokGiftId}`
+                              ? mapping.tiktokGiftName ?? `${tr('Regalo', 'Gift')} #${mapping.tiktokGiftId}`
                               : mapping.eventType === 'LIKE_THRESHOLD'
-                                ? `Cada ${mapping.threshold} Likes`
+                                ? tr(`Cada ${mapping.threshold} Likes`, `Every ${mapping.threshold} Likes`)
                                 : mapping.eventType === 'CHAT_COMMAND'
                                   ? `Chat: ${mapping.chatKeyword}`
-                                  : EVENT_TYPE_LABELS[mapping.eventType]}
+                                  : eventTypeLabel(mapping.eventType)}
                           </span>
                           {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
                             <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
@@ -595,7 +638,11 @@ export function MappingsView() {
                           className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
                             mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
                           }`}
-                          title={mapping.isEnabled ? 'Desactivar regla' : 'Activar regla'}
+                          title={
+                            mapping.isEnabled
+                              ? tr('Desactivar regla', 'Disable rule')
+                              : tr('Activar regla', 'Enable rule')
+                          }
                         >
                           <span
                             className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
@@ -608,7 +655,7 @@ export function MappingsView() {
                           type="button"
                           onClick={() => openEditModal(mapping)}
                           className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-                          title="Editar regla"
+                          title={t('mappings.editRuleTitle')}
                         >
                           <Edit3 className="h-4 w-4" />
                         </button>
@@ -617,7 +664,7 @@ export function MappingsView() {
                           type="button"
                           onClick={() => void handleDeleteMapping(mapping)}
                           className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
-                          title="Eliminar regla"
+                          title={tr('Eliminar regla', 'Delete rule')}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -637,24 +684,30 @@ export function MappingsView() {
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Catálogo de Acciones de {selectedGameDetail?.name ?? 'este juego'} (
-                {actions.length} disponibles)
+                {tr(
+                  `Catálogo de Acciones de ${selectedGameDetail?.name ?? 'este juego'} (${actions.length} disponibles)`,
+                  `Actions Catalog for ${selectedGameDetail?.name ?? 'this game'} (${actions.length} available)`,
+                )}
               </h3>
               <p className="text-xs text-zinc-400">
-                Haz clic en cualquier acción de{' '}
+                {tr('Haz clic en cualquier acción de', 'Click any action under')}{' '}
                 <span className="font-semibold text-rose-300">{sabotageTitle || 'SABOTAJES'}</span>{' '}
-                o <span className="font-semibold text-emerald-300">{helpTitle || 'AYUDAS'}</span>{' '}
-                para asignarla directamente a un regalo o evento de TikTok.
+                {tr('o', 'or')}{' '}
+                <span className="font-semibold text-emerald-300">{helpTitle || 'AYUDAS'}</span>{' '}
+                {tr(
+                  'para asignarla directamente a un regalo o evento de TikTok.',
+                  'to assign it directly to a TikTok gift or event.',
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 text-[11px] font-semibold">
               <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
                 <Flame className="h-3 w-3" />
-                {sabotageActions.length} Sabotajes
+                {sabotageActions.length} {t('mappings.sabotagesCol')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
                 <Shield className="h-3 w-3" />
-                {helpActions.length} Ayudas
+                {helpActions.length} {t('mappings.helpsCol')}
               </span>
             </div>
           </div>
@@ -717,7 +770,8 @@ export function MappingsView() {
                                 <span
                                   className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${group.badgeClass}`}
                                 >
-                                  {assignedCount} {assignedCount === 1 ? 'regla' : 'reglas'}
+                                  {assignedCount}{' '}
+                                  {assignedCount === 1 ? tr('regla', 'rule') : tr('reglas', 'rules')}
                                 </span>
                               )}
                             </div>
@@ -730,7 +784,7 @@ export function MappingsView() {
                           <div className="mt-2 flex items-center justify-end pt-1">
                             <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-fuchsia-300 opacity-80 group-hover:opacity-100">
                               <Plus className="h-3 w-3" />
-                              Asignar regalo
+                              {tr('Asignar regalo', 'Assign gift')}
                             </span>
                           </div>
                         </button>
@@ -749,10 +803,16 @@ export function MappingsView() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-semibold text-white">
-              Catálogo Visual de Regalos TikTok ({giftsCountryCode}) — {gifts.length} disponibles
+              {tr(
+                `Catálogo Visual de Regalos TikTok (${giftsCountryCode}) — ${gifts.length} disponibles`,
+                `Visual TikTok Gift Catalog (${giftsCountryCode}) — ${gifts.length} available`,
+              )}
             </h3>
             <p className="text-xs text-zinc-400">
-              Haz clic en cualquier regalo para crear rápidamente una regla asignada a una acción.
+              {tr(
+                'Haz clic en cualquier regalo para crear rápidamente una regla asignada a una acción.',
+                'Click any gift to quickly create a rule mapped to a game action.',
+              )}
             </p>
           </div>
 
@@ -766,7 +826,10 @@ export function MappingsView() {
                   setGiftSearch(e.target.value);
                   setVisibleCatalogLimit(60);
                 }}
-                placeholder="Buscar por nombre, monedas o ID..."
+                placeholder={tr(
+                  'Buscar por nombre, monedas o ID...',
+                  'Search by name, coins, or ID...',
+                )}
                 className="w-56 rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
               />
             </div>
@@ -782,7 +845,7 @@ export function MappingsView() {
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              Sincronizar TikTok
+              {tr('Sincronizar TikTok', 'Sync TikTok')}
             </button>
 
             <button
@@ -791,14 +854,14 @@ export function MappingsView() {
               className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-fuchsia-500/50"
             >
               <Plus className="h-3.5 w-3.5" />
-              Regalo Personalizado
+              {tr('Regalo Personalizado', 'Custom Gift')}
             </button>
           </div>
         </div>
 
         {visibleCatalogGifts.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 py-10 text-center text-xs text-zinc-500">
-            No se encontraron regalos que coincidan con "{giftSearch}".
+            {t('giftPicker.empty', { query: giftSearch })}
           </div>
         ) : (
           <>
@@ -808,7 +871,7 @@ export function MappingsView() {
                   key={gift.id}
                   type="button"
                   onClick={() => openCreateModal(gift)}
-                  title={`${gift.name} — ${gift.diamondCount.toLocaleString()} monedas (ID ${gift.giftId})`}
+                  title={`${gift.name} — ${t('giftPicker.coins', { count: gift.diamondCount.toLocaleString() })} (ID ${gift.giftId})`}
                   className="group flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 p-3 text-center transition hover:border-fuchsia-500/60 hover:bg-zinc-900"
                 >
                   <GiftAvatar
@@ -833,7 +896,10 @@ export function MappingsView() {
             {filteredGifts.length > visibleCatalogLimit && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
                 <span className="text-xs text-zinc-400">
-                  Mostrando {visibleCatalogGifts.length} de {filteredGifts.length} regalos
+                  {tr(
+                    `Mostrando ${visibleCatalogGifts.length} de ${filteredGifts.length} regalos`,
+                    `Showing ${visibleCatalogGifts.length} of ${filteredGifts.length} gifts`,
+                  )}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -841,14 +907,14 @@ export function MappingsView() {
                     onClick={() => setVisibleCatalogLimit((prev) => prev + 60)}
                     className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-fuchsia-500/60 hover:text-white"
                   >
-                    Cargar más (+60)
+                    {tr('Cargar más (+60)', 'Load more (+60)')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setVisibleCatalogLimit(filteredGifts.length)}
                     className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
                   >
-                    Ver todos ({filteredGifts.length})
+                    {tr(`Ver todos (${filteredGifts.length})`, `View all (${filteredGifts.length})`)}
                   </button>
                 </div>
               </div>
@@ -864,11 +930,13 @@ export function MappingsView() {
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-white">
-                  {form.id ? 'Editar Regla' : 'Nueva Regla Interactiva'}
+                  {form.id ? t('mappings.editRuleTitle') : tr('Nueva Regla Interactiva', 'New Interactive Rule')}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Elige el regalo o evento de TikTok y selecciona qué ocurrirá en tu partida de
-                  Roblox.
+                  {tr(
+                    'Elige el regalo o evento de TikTok y selecciona qué ocurrirá en tu partida de Roblox.',
+                    'Choose the TikTok gift or event and pick what happens in your Roblox session.',
+                  )}
                 </p>
               </div>
               <button
@@ -885,7 +953,10 @@ export function MappingsView() {
               <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <label className="text-xs font-bold tracking-wide text-cyan-300 uppercase">
-                    1. ¿Qué dispara esta regla en TikTok Live?
+                    {tr(
+                      '1. ¿Qué dispara esta regla en TikTok Live?',
+                      '1. What triggers this rule on TikTok Live?',
+                    )}
                   </label>
                   <select
                     value={form.eventType}
@@ -894,9 +965,9 @@ export function MappingsView() {
                     }
                     className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
                   >
-                    {Object.entries(EVENT_TYPE_LABELS).map(([k, label]) => (
+                    {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((k) => (
                       <option key={k} value={k}>
-                        {label}
+                        {eventTypeLabel(k)}
                       </option>
                     ))}
                   </select>
@@ -917,7 +988,10 @@ export function MappingsView() {
                 {form.eventType === 'LIKE_THRESHOLD' && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-zinc-300">
-                      ¿Cada cuántos likes acumulados se activa?
+                      {tr(
+                        '¿Cada cuántos likes acumulados se activa?',
+                        'Trigger every how many accumulated likes?',
+                      )}
                     </label>
                     <input
                       type="number"
@@ -933,7 +1007,10 @@ export function MappingsView() {
                 {form.eventType === 'CHAT_COMMAND' && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-zinc-300">
-                      Palabra o comando en el chat (ej: !saltar)
+                      {tr(
+                        'Palabra o comando en el chat (ej: !saltar)',
+                        'Chat word or command (e.g. !jump)',
+                      )}
                     </label>
                     <input
                       type="text"
@@ -952,11 +1029,11 @@ export function MappingsView() {
               <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-bold tracking-wide text-fuchsia-300 uppercase">
-                    2. ¿Qué acción ocurrirá en el juego?
+                    {tr('2. ¿Qué acción ocurrirá en el juego?', '2. What action will happen in-game?')}
                   </label>
                   <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
                     <Sparkles className="h-3 w-3 text-cyan-400" />
-                    Parámetros equilibrados automáticamente
+                    {tr('Parámetros equilibrados automáticamente', 'Parameters balanced automatically')}
                   </span>
                 </div>
 
@@ -996,7 +1073,11 @@ export function MappingsView() {
                                   )}
                                 </div>
                                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
-                                  {action.description || 'Otorga una ventaja al jugador en Roblox.'}
+                                  {action.description ||
+                                    tr(
+                                      'Otorga una ventaja al jugador en Roblox.',
+                                      'Grants an advantage to the player in Roblox.',
+                                    )}
                                 </p>
                               </div>
                             </button>
@@ -1042,7 +1123,10 @@ export function MappingsView() {
                                 </div>
                                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
                                   {action.description ||
-                                    'Lanza un obstáculo o trampa contra el jugador en Roblox.'}
+                                    tr(
+                                      'Lanza un obstáculo o trampa contra el jugador en Roblox.',
+                                      'Launches an obstacle or trap against the player in Roblox.',
+                                    )}
                                 </p>
                               </div>
                             </button>
@@ -1077,11 +1161,19 @@ export function MappingsView() {
               {/* Paso 3: Interruptor simple Activa / Inactiva */}
               <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-950/70 px-4 py-3.5">
                 <div>
-                  <p className="text-xs font-bold text-white">Estado de la regla</p>
+                  <p className="text-xs font-bold text-white">
+                    {tr('Estado de la regla', 'Rule status')}
+                  </p>
                   <p className="text-[11px] text-zinc-400">
                     {form.isEnabled
-                      ? 'Activa: se ejecutará inmediatamente cuando llegue el evento en tu live.'
-                      : 'Inactiva: guardada pero pausada temporalmente.'}
+                      ? tr(
+                          'Activa: se ejecutará inmediatamente cuando llegue el evento en tu live.',
+                          'Active: will trigger immediately when the event arrives in your live.',
+                        )
+                      : tr(
+                          'Inactiva: guardada pero pausada temporalmente.',
+                          'Inactive: saved but temporarily paused.',
+                        )}
                   </p>
                 </div>
                 <button
@@ -1100,7 +1192,7 @@ export function MappingsView() {
                       form.isEnabled ? 'bg-emerald-400' : 'bg-zinc-600'
                     }`}
                   />
-                  {form.isEnabled ? 'Activa' : 'Inactiva'}
+                  {form.isEnabled ? t('common.active') : t('common.inactive')}
                 </button>
               </div>
 
@@ -1110,7 +1202,7 @@ export function MappingsView() {
                   onClick={() => setIsModalOpen(false)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1118,7 +1210,7 @@ export function MappingsView() {
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-600/20 hover:brightness-110 disabled:opacity-50"
                 >
                   {isSavingMapping && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {form.id ? 'Guardar Cambios' : 'Crear Regla'}
+                  {form.id ? t('common.saveChanges') : t('mappings.createRule')}
                 </button>
               </div>
             </form>
@@ -1131,7 +1223,9 @@ export function MappingsView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Agregar Regalo Personalizado</h3>
+              <h3 className="text-base font-bold text-white">
+                {tr('Agregar Regalo Personalizado', 'Add Custom Gift')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowCustomGiftModal(false)}
@@ -1143,7 +1237,7 @@ export function MappingsView() {
             <form onSubmit={(e) => void handleAddCustomGift(e)} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">ID TikTok</label>
+                  <label className="text-xs text-zinc-300">{tr('ID TikTok', 'TikTok ID')}</label>
                   <input
                     type="number"
                     required
@@ -1154,7 +1248,7 @@ export function MappingsView() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Diamantes</label>
+                  <label className="text-xs text-zinc-300">{tr('Diamantes', 'Diamonds')}</label>
                   <input
                     type="number"
                     required
@@ -1166,7 +1260,7 @@ export function MappingsView() {
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-300">Nombre del Regalo</label>
+                <label className="text-xs text-zinc-300">{tr('Nombre del Regalo', 'Gift Name')}</label>
                 <input
                   type="text"
                   required
@@ -1176,7 +1270,9 @@ export function MappingsView() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-300">URL de Imagen (opcional)</label>
+                <label className="text-xs text-zinc-300">
+                  {tr('URL de Imagen (opcional)', 'Image URL (optional)')}
+                </label>
                 <input
                   type="url"
                   value={customGiftUrl}
@@ -1191,13 +1287,13 @@ export function MappingsView() {
                   onClick={() => setShowCustomGiftModal(false)}
                   className="rounded-xl border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   className="rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500"
                 >
-                  Guardar Regalo
+                  {tr('Guardar Regalo', 'Save Gift')}
                 </button>
               </div>
             </form>
@@ -1209,13 +1305,16 @@ export function MappingsView() {
       <ConfirmModal
         open={mappingToDelete !== null}
         variant="danger"
-        title="Eliminar Regla"
+        title={t('mappings.ruleDeleteTitle')}
         description={
           mappingToDelete
-            ? `¿Eliminar la regla asociada a "${mappingToDelete.gameAction.displayName}"${mappingToDelete.tiktokGiftName ? ` (${mappingToDelete.tiktokGiftName})` : ''}? Esta acción no se puede deshacer.`
+            ? tr(
+                `¿Eliminar la regla asociada a "${mappingToDelete.gameAction.displayName}"${mappingToDelete.tiktokGiftName ? ` (${mappingToDelete.tiktokGiftName})` : ''}? Esta acción no se puede deshacer.`,
+                `Delete the rule linked to "${mappingToDelete.gameAction.displayName}"${mappingToDelete.tiktokGiftName ? ` (${mappingToDelete.tiktokGiftName})` : ''}? This action cannot be undone.`,
+              )
             : ''
         }
-        confirmLabel="Eliminar Regla"
+        confirmLabel={tr('Eliminar Regla', 'Delete Rule')}
         isLoading={isDeletingMapping}
         onConfirm={confirmDeleteMapping}
         onCancel={() => setMappingToDelete(null)}

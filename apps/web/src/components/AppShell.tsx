@@ -14,8 +14,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { Logo } from './Logo';
+import { PreferencesControls } from './PreferencesControls';
 import { SocialLinksBar } from './SocialLinksBar';
 
 export interface ShellNavItem {
@@ -54,15 +56,15 @@ function getUserInitials(name: string, username: string): string {
 
 const SUBSCRIPTION_STYLES = {
   FREE: {
-    label: 'Plan Free',
+    labelKey: 'nav.planFree' as const,
     className: 'border-zinc-700 bg-zinc-800/80 text-zinc-300',
   },
   PRO: {
-    label: 'Plan PRO',
+    labelKey: 'nav.planPro' as const,
     className: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
   },
   VIP: {
-    label: 'Plan VIP',
+    labelKey: 'nav.planVip' as const,
     className: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
   },
 } as const;
@@ -83,6 +85,7 @@ export function AppShell({
 }: AppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
   const logout = useTikSyncStore((s) => s.logout);
   const socketConnected = useTikSyncStore((s) => s.socketConnected);
@@ -179,7 +182,7 @@ export function AppShell({
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-white lg:hidden"
-          aria-label="Cerrar menú"
+          aria-label={t('common.closeMenu')}
         >
           <X className="h-5 w-5" />
         </button>
@@ -346,7 +349,7 @@ export function AppShell({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-300 hover:bg-zinc-800 hover:text-white lg:hidden"
-              aria-label="Abrir menú lateral"
+              aria-label={t('common.openMenu')}
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -366,7 +369,7 @@ export function AppShell({
                     }`}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Admin
+                  {t('nav.admin')}
                 </button>
                 <button
                   type="button"
@@ -377,30 +380,33 @@ export function AppShell({
                     }`}
                 >
                   <Radio className="h-3.5 w-3.5" />
-                  Streamer
+                  {t('nav.streamer')}
                 </button>
               </div>
             )}
           </div>
 
-          {/* Derecha de la Topbar: Card interactiva del usuario con Popup/Dropdown */}
+          {/* Derecha de la Topbar: Tema, Idioma, Novedades y Card interactiva del usuario */}
           {user && (
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              {/* Selectores globales de Tema (Claro/Oscuro/Auto) e Idioma (ES/EN) */}
+              <PreferencesControls compact />
+
               {/* Mobile admin/streamer quick toggle */}
               {user.role === 'ADMIN' && (
                 <button
                   type="button"
                   onClick={() => navigate(isInAdminRoute ? '/dashboard' : '/admin')}
                   className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] font-semibold text-zinc-200 sm:hidden"
-                  title="Cambiar vista Admin / Streamer"
+                  title={t('nav.switchViewTitle')}
                 >
                   {isInAdminRoute ? (
                     <>
-                      <Radio className="h-3.5 w-3.5 text-fuchsia-400" /> Streamer
+                      <Radio className="h-3.5 w-3.5 text-fuchsia-400" /> {t('nav.streamer')}
                     </>
                   ) : (
                     <>
-                      <ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> Admin
+                      <ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> {t('nav.admin')}
                     </>
                   )}
                 </button>
@@ -416,8 +422,8 @@ export function AppShell({
                 }
                 title={
                   hasRecentAnnouncements
-                    ? `Novedades (${recentAnnouncementsCount} publicadas en los últimos 7 días)`
-                    : 'Ver Novedades y Actualizaciones de TikSync'
+                    ? t('nav.announcementsRecentTitle', { count: recentAnnouncementsCount })
+                    : t('nav.announcementsTitle')
                 }
                 className={`relative inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${isInAnnouncementsRoute
                   ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200 shadow-md shadow-cyan-950/30'
@@ -435,7 +441,7 @@ export function AppShell({
                     </span>
                   )}
                 </span>
-                <span className="hidden sm:inline">Novedades</span>
+                <span className="hidden md:inline">{t('nav.announcements')}</span>
               </button>
 
               <div ref={userMenuRef} className="relative">
@@ -451,11 +457,11 @@ export function AppShell({
                 >
                   {/* Avatar con iniciales + punto de estado en vivo */}
                   <div className="relative shrink-0">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-xs font-extrabold text-zinc-950 shadow-sm">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-xs font-extrabold text-white shadow-sm tiksync-on-solid">
                       {getUserInitials(user.name, user.username)}
                     </div>
                     <span
-                      title={socketConnected ? 'Tiempo real conectado' : 'Tiempo real desconectado'}
+                      title={socketConnected ? t('nav.realtimeConnected') : t('nav.realtimeDisconnected')}
                       className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-900 ${socketConnected ? 'bg-emerald-400' : 'bg-zinc-500'
                         }`}
                     />
@@ -485,7 +491,7 @@ export function AppShell({
                     {/* Cabecera con datos del usuario */}
                     <div className="border-b border-zinc-800/90 bg-gradient-to-br from-fuchsia-500/10 via-zinc-900/80 to-cyan-500/10 p-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-sm font-extrabold text-zinc-950 shadow-md">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-violet-500 to-fuchsia-500 text-sm font-extrabold text-white shadow-md tiksync-on-solid">
                           {getUserInitials(user.name, user.username)}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -514,7 +520,7 @@ export function AppShell({
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${subBadge.className}`}
                         >
                           {user.subscriptionStatus !== 'FREE' && <Crown className="h-2.5 w-2.5" />}
-                          {subBadge.label}
+                          {t(subBadge.labelKey)}
                         </span>
                       </div>
                     </div>
@@ -522,28 +528,28 @@ export function AppShell({
                     {/* Estado en vivo (Tiempo real y TikTok Live) */}
                     <div className="border-b border-zinc-800/90 p-3.5">
                       <p className="mb-2 text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
-                        Estado en Vivo
+                        {t('nav.liveStatus')}
                       </p>
                       <div className="space-y-2 rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-3 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-zinc-400">Tiempo real</span>
+                          <span className="text-zinc-400">{t('nav.realtime')}</span>
                           <span
                             className={`inline-flex items-center gap-1.5 font-semibold ${socketConnected ? 'text-emerald-400' : 'text-rose-400'
                               }`}
                           >
                             {socketConnected ? (
                               <>
-                                <Wifi className="h-3.5 w-3.5" /> Conectado
+                                <Wifi className="h-3.5 w-3.5" /> {t('nav.connected')}
                               </>
                             ) : (
                               <>
-                                <WifiOff className="h-3.5 w-3.5" /> Sin conexión
+                                <WifiOff className="h-3.5 w-3.5" /> {t('nav.disconnected')}
                               </>
                             )}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-zinc-400">TikTok Live</span>
+                          <span className="text-zinc-400">{t('nav.tiktokLive')}</span>
                           <span
                             className={`truncate font-mono text-[11px] font-semibold ${sessionState.connectionStatus === 'CONNECTED'
                               ? 'text-cyan-300'
@@ -567,7 +573,7 @@ export function AppShell({
                         className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-200 transition hover:border-rose-500/50 hover:bg-rose-500/20 hover:text-white"
                       >
                         <LogOut className="h-4 w-4" />
-                        Cerrar Sesión
+                        {t('nav.logout')}
                       </button>
                     </div>
                   </div>

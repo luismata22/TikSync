@@ -1,4 +1,5 @@
 import type { SocialLinkItem, SocialPlatformKey } from '@tiksync/shared';
+import { useTranslation } from '../i18n';
 
 function SocialIcon({ platform }: { platform: SocialPlatformKey }) {
   switch (platform) {
@@ -51,6 +52,7 @@ interface SocialLinksBarProps {
  * Sección de Redes Sociales Oficiales de TikSync en la parte inferior del Sidebar.
  */
 export function SocialLinksBar({ links }: SocialLinksBarProps) {
+  const { t } = useTranslation();
   const visibleLinks = links.filter(
     (item) => item.isActive && (item.url.trim().length > 0 || item.showComingSoon),
   );
@@ -62,7 +64,7 @@ export function SocialLinksBar({ links }: SocialLinksBarProps) {
   return (
     <div className="space-y-2 border-t border-zinc-800/90 px-4 py-3.5">
       <p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
-        Redes Oficiales de TikSync
+        {t('social.title')}
       </p>
       <div className="flex flex-wrap gap-1.5">
         {visibleLinks.map((item) => {
@@ -74,7 +76,7 @@ export function SocialLinksBar({ links }: SocialLinksBarProps) {
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={`Visitar ${item.label} oficial de TikSync`}
+                title={t('social.visitTitle', { label: item.label })}
                 className={`inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition ${HOVER_COLORS[item.key]}`}
               >
                 <SocialIcon platform={item.key} />
@@ -86,13 +88,13 @@ export function SocialLinksBar({ links }: SocialLinksBarProps) {
           return (
             <span
               key={item.key}
-              title={`${item.label} — Próximamente`}
+              title={t('social.comingSoonTitle', { label: item.label })}
               className="inline-flex cursor-default items-center gap-1.5 rounded-lg border border-zinc-800/60 bg-zinc-900/40 px-2 py-1.5 text-[11px] text-zinc-500"
             >
               <SocialIcon platform={item.key} />
               <span>{item.label}</span>
               <span className="rounded bg-zinc-800/90 px-1 py-0.5 text-[9px] font-semibold text-zinc-400">
-                Pronto
+                {t('common.soon')}
               </span>
             </span>
           );

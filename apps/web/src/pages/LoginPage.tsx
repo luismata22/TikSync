@@ -5,6 +5,7 @@ import { AuthBackground } from '../components/AuthBackground';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { Logo } from '../components/Logo';
 import { OAuthButtons } from '../components/OAuthButtons';
+import { useTranslation } from '../i18n';
 import { ApiError } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -21,6 +22,7 @@ function readRememberedEmail(): string {
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t } = useTranslation();
   const login = useTikSyncStore((s) => s.login);
   const completeOAuthLogin = useTikSyncStore((s) => s.completeOAuthLogin);
   const pushToast = useTikSyncStore((s) => s.pushToast);
@@ -57,11 +59,11 @@ export function LoginPage() {
       setIsSubmitting(true);
       void completeOAuthLogin(oauthToken)
         .then((user) => {
-          pushToast('success', `Bienvenido a TikSync, @${user.username}.`);
+          pushToast('success', t('auth.welcomeOAuth', { username: user.username }));
           navigate(user.role === 'ADMIN' ? '/admin' : '/dashboard', { replace: true });
         })
         .catch((err: unknown) => {
-          const msg = err instanceof Error ? err.message : 'No se pudo completar el acceso OAuth.';
+          const msg = err instanceof Error ? err.message : t('auth.oauthFailed');
           setError(msg);
           setSearchParams({}, { replace: true });
         })
@@ -93,13 +95,13 @@ export function LoginPage() {
         // Ignorar si localStorage no está disponible
       }
 
-      pushToast('success', `Bienvenido de nuevo, @${user.username}.`);
+      pushToast('success', t('auth.welcomeBack', { username: user.username }));
       navigate(user.role === 'ADMIN' ? '/admin' : '/dashboard', { replace: true });
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
         setUnverifiedEmail(email.trim().toLowerCase());
       }
-      const msg = err instanceof Error ? err.message : 'No se pudo iniciar sesión.';
+      const msg = err instanceof Error ? err.message : t('auth.loginFailed');
       setError(msg);
     } finally {
       setIsSubmitting(false);
@@ -113,17 +115,18 @@ export function LoginPage() {
         <div className="flex flex-col items-center text-center">
           <Logo size="xl" stacked />
           <p className="mt-3 max-w-sm text-sm font-medium text-zinc-300">
-            Sincroniza <span className="text-cyan-300">TikTok Live</span> con tus juegos de{' '}
-            <span className="text-fuchsia-300">Roblox</span> en tiempo real
+            {t('auth.taglinePrefix')}{' '}
+            <span className="text-cyan-300">TikTok Live</span> {t('auth.taglineMiddle')}{' '}
+            <span className="text-fuchsia-300">Roblox</span> {t('auth.taglineSuffix')}
           </p>
         </div>
 
         {/* Tarjeta de Login */}
         <div className="space-y-5 rounded-3xl border border-zinc-800/90 bg-zinc-900/75 p-7 shadow-2xl shadow-fuchsia-950/25 backdrop-blur-xl">
           <div>
-            <h1 className="text-xl font-bold text-white">Iniciar Sesión</h1>
+            <h1 className="text-xl font-bold text-white">{t('auth.loginTitle')}</h1>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Accede con tu cuenta de Streamer o Administrador
+              {t('auth.loginSubtitle')}
             </p>
           </div>
 
@@ -153,7 +156,7 @@ export function LoginPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/30"
                 >
                   <MailCheck className="h-3.5 w-3.5" />
-                  Ingresar código de verificación ahora
+                  {t('auth.enterVerificationCodeNow')}
                 </button>
               )}
             </div>
@@ -166,7 +169,7 @@ export function LoginPage() {
             <div className="relative flex items-center py-0.5">
               <div className="flex-grow border-t border-zinc-800" />
               <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
-                o con tu correo
+                {t('auth.orWithEmail')}
               </span>
               <div className="flex-grow border-t border-zinc-800" />
             </div>
@@ -175,7 +178,7 @@ export function LoginPage() {
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="login-email" className="text-xs font-medium text-zinc-300">
-                Correo electrónico
+                {t('auth.email')}
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -186,7 +189,7 @@ export function LoginPage() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
+                  placeholder={t('auth.emailPlaceholder')}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
                 />
               </div>
@@ -194,7 +197,7 @@ export function LoginPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="login-password" className="text-xs font-medium text-zinc-300">
-                Contraseña
+                {t('auth.password')}
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -218,7 +221,7 @@ export function LoginPage() {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-4 w-4 rounded accent-cyan-400"
                   />
-                  <span>Recordar mi sesión</span>
+                  <span>{t('auth.rememberMe')}</span>
                 </label>
 
                 <button
@@ -229,7 +232,7 @@ export function LoginPage() {
                   }}
                   className="text-xs font-medium text-cyan-300 transition hover:text-cyan-200 hover:underline"
                 >
-                  ¿Olvidaste tu contraseña?
+                  {t('auth.forgotPassword')}
                 </button>
               </div>
             </div>
@@ -244,17 +247,17 @@ export function LoginPage() {
               ) : (
                 <LogIn className="h-4 w-4" />
               )}
-              Entrar al Panel
+              {t('auth.enterPanel')}
             </button>
           </form>
 
           <p className="pt-1 text-center text-xs text-zinc-400">
-            ¿Aún no tienes cuenta?{' '}
+            {t('auth.noAccount')}{' '}
             <Link
               to="/register"
               className="font-semibold text-cyan-300 transition hover:text-cyan-200"
             >
-              Crea tu cuenta gratis aquí
+              {t('auth.createFreeAccount')}
             </Link>
           </p>
         </div>

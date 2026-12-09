@@ -10,6 +10,7 @@ import type {
   RegisterResponse,
   VerifyEmailInput,
 } from '@tiksync/shared';
+import { getCurrentLanguage, pickLang, translate } from '../i18n';
 import {
   api,
   getStoredToken,
@@ -165,10 +166,15 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       const hadSession = Boolean(get().token || get().user);
       get().logout(true);
       if (hadSession) {
+        const lang = getCurrentLanguage();
         const notice =
           reason === 'disabled'
-            ? 'Tu cuenta ha sido inhabilitada por un administrador.'
-            : 'Tu sesión ha expirado, inicia sesión nuevamente.';
+            ? pickLang(
+                lang,
+                'Tu cuenta ha sido inhabilitada por un administrador.',
+                'Your account has been disabled by an administrator.',
+              )
+            : translate('auth.sessionExpired', undefined, lang);
         set({ sessionExpiredMessage: notice });
         get().pushToast('warning', notice);
       }
@@ -197,7 +203,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         token: null,
         user: null,
         isCheckingAuth: false,
-        sessionExpiredMessage: 'Tu sesión ha expirado, inicia sesión nuevamente.',
+        sessionExpiredMessage: translate('auth.sessionExpired'),
       });
     }
   },
@@ -283,7 +289,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       hasLoadedAnnouncementsMeta: false,
     });
     if (!silent) {
-      get().pushToast('info', 'Sesión cerrada correctamente.');
+      get().pushToast('info', translate('store.sessionClosed'));
     }
   },
 
@@ -336,7 +342,13 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
       }
     } catch (error: unknown) {
       const message =
-        error instanceof Error ? error.message : 'No se pudo cargar la configuración del streamer.';
+        error instanceof Error
+          ? error.message
+          : pickLang(
+              getCurrentLanguage(),
+              'No se pudo cargar la configuración del streamer.',
+              'Could not load streamer configuration.',
+            );
       get().pushToast('error', message);
     } finally {
       set({ isLoadingStreamerData: false });
@@ -452,7 +464,7 @@ export const useTikSyncStore = create<TikSyncStoreState>((set, get) => ({
         set({ sessionState });
       } catch (error: unknown) {
         const message =
-          error instanceof Error ? error.message : 'No se pudo cambiar el juego activo.';
+          error instanceof Error ? error.message : translate('store.selectGameError');
         get().pushToast('error', message);
       }
     }

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { ArrowLeft, CheckCircle2, KeyRound, Loader2, Mail, RefreshCw } from 'lucide-react';
 import { AuthBackground } from '../components/AuthBackground';
 import { Logo } from '../components/Logo';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -10,6 +11,7 @@ export function VerifyEmailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const { t } = useTranslation();
   const verifyEmail = useTikSyncStore((s) => s.verifyEmail);
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
@@ -38,7 +40,7 @@ export function VerifyEmailPage() {
     setError(null);
     const cleanCode = code.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
-      setError('Ingresa el código completo de 6 dígitos numéricos.');
+      setError(t('verifyEmail.errorCodeLength'));
       return;
     }
 
@@ -48,10 +50,10 @@ export function VerifyEmailPage() {
         email: email.trim().toLowerCase(),
         code: cleanCode,
       });
-      pushToast('success', `¡Correo confirmado! Bienvenido a TikSync, @${user.username}.`);
+      pushToast('success', t('verifyEmail.successToast', { username: user.username }));
       navigate(user.role === 'ADMIN' ? '/admin' : '/dashboard', { replace: true });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo verificar el código.';
+      const msg = err instanceof Error ? err.message : t('verifyEmail.errorVerify');
       setError(msg);
     } finally {
       setIsVerifying(false);
@@ -68,7 +70,7 @@ export function VerifyEmailPage() {
       pushToast('info', res.message);
       setResendCooldown(30);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo reenviar el código.';
+      const msg = err instanceof Error ? err.message : t('verifyEmail.errorResend');
       setError(msg);
     } finally {
       setIsResending(false);
@@ -80,9 +82,9 @@ export function VerifyEmailPage() {
       <div className="mx-auto w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <Logo size="lg" stacked />
-          <h1 className="mt-3 text-xl font-bold text-white">Confirma tu Correo Electrónico</h1>
+          <h1 className="mt-3 text-xl font-bold text-white">{t('verifyEmail.title')}</h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Ingresa el código de 6 dígitos que enviamos para activar tu acceso completo a TikSync
+            {t('verifyEmail.subtitle')}
           </p>
         </div>
 
@@ -101,7 +103,7 @@ export function VerifyEmailPage() {
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">Correo registrado</label>
+              <label className="text-xs font-medium text-zinc-300">{t('verifyEmail.registeredEmail')}</label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -109,7 +111,7 @@ export function VerifyEmailPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
+                  placeholder={t('auth.emailPlaceholder')}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
                 />
               </div>
@@ -117,7 +119,7 @@ export function VerifyEmailPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-300">
-                Código de verificación (6 dígitos)
+                {t('verifyEmail.codeLabel')}
               </label>
               <div className="relative">
                 <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -145,7 +147,7 @@ export function VerifyEmailPage() {
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              Confirmar Correo y Entrar
+              {t('verifyEmail.submit')}
             </button>
           </form>
 
@@ -155,7 +157,7 @@ export function VerifyEmailPage() {
               className="inline-flex items-center gap-1 text-zinc-400 transition hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Volver al Login
+              {t('verifyEmail.backToLogin')}
             </Link>
 
             <button
@@ -169,7 +171,9 @@ export function VerifyEmailPage() {
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              {resendCooldown > 0 ? `Reenviar en ${resendCooldown}s` : 'Reenviar código'}
+              {resendCooldown > 0
+                ? t('verifyEmail.resendIn', { seconds: resendCooldown })
+                : t('verifyEmail.resend')}
             </button>
           </div>
         </div>

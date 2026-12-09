@@ -9,9 +9,10 @@ import {
   X,
 } from 'lucide-react';
 import {
-  STREAMER_TUTORIALS,
+  getStreamerTutorial,
   type StreamerTutorialSection,
 } from '../data/streamerTutorials';
+import { useTranslation } from '../i18n';
 
 interface TutorialButtonProps {
   section: StreamerTutorialSection;
@@ -22,11 +23,13 @@ interface TutorialButtonProps {
  * Botón discreto `? Ver Tutorial` + Panel lateral interactivo paso a paso
  * específico para cada sección del Panel de Streamer.
  */
-export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButtonProps) {
+export function TutorialButton({ section, label }: TutorialButtonProps) {
+  const { t, tr, language } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
 
-  const guide = STREAMER_TUTORIALS[section];
+  const guide = getStreamerTutorial(section, language);
+  const buttonLabel = label ?? t('tutorials.button');
   const currentStep = guide.steps[stepIndex] ?? guide.steps[0]!;
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === guide.steps.length - 1;
@@ -53,10 +56,10 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
         type="button"
         onClick={handleOpen}
         className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/20 hover:text-white"
-        title={`Abrir guía interactiva: ${guide.title}`}
+        title={`${tr('Abrir guía interactiva:', 'Open interactive guide:')} ${guide.title}`}
       >
         <HelpCircle className="h-3.5 w-3.5 text-cyan-300" />
-        <span>{label}</span>
+        <span>{buttonLabel}</span>
       </button>
 
       {isOpen && (
@@ -88,7 +91,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  aria-label="Cerrar tutorial"
+                  aria-label={tr('Cerrar tutorial', 'Close tutorial')}
                   className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 >
                   <X className="h-4 w-4" />
@@ -112,17 +115,18 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
                             ? 'bg-emerald-500/70'
                             : 'bg-zinc-800 hover:bg-zinc-700'
                       }`}
-                      title={`Paso ${idx + 1}: ${step.title}`}
+                      title={`${tr('Paso', 'Step')} ${idx + 1}: ${step.title}`}
                     />
                   );
                 })}
               </div>
               <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
                 <span>
-                  Paso <strong className="text-white">{stepIndex + 1}</strong> de{' '}
-                  {guide.steps.length}
+                  {t('tutorials.stepProgress', { current: stepIndex + 1, total: guide.steps.length })}
                 </span>
-                <span>Haz clic en las barras o navega abajo</span>
+                <span>
+                  {tr('Haz clic en las barras o navega abajo', 'Click the bars or navigate below')}
+                </span>
               </div>
             </div>
 
@@ -155,7 +159,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
               {/* Índice rápido de todos los pasos */}
               <div className="space-y-2">
                 <p className="text-[11px] font-bold tracking-wider text-zinc-500 uppercase">
-                  Todos los pasos de esta guía
+                  {tr('Todos los pasos de esta guía', 'All steps in this guide')}
                 </p>
                 <div className="space-y-1.5">
                   {guide.steps.map((step, idx) => {
@@ -191,7 +195,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
               <div className="space-y-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
                   <Lightbulb className="h-4 w-4" />
-                  Consejos Rápidos
+                  {tr('Consejos Rápidos', 'Quick Tips')}
                 </div>
                 <ul className="space-y-2 text-xs leading-relaxed text-zinc-300">
                   {guide.quickTips.map((tip, idx) => (
@@ -213,7 +217,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
                 className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Anterior
+                {t('common.previous')}
               </button>
 
               {isLast ? (
@@ -223,7 +227,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
                   className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/20 transition hover:brightness-110"
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  ¡Entendido!
+                  {t('tutorials.finish')}
                 </button>
               ) : (
                 <button
@@ -231,7 +235,7 @@ export function TutorialButton({ section, label = 'Ver Tutorial' }: TutorialButt
                   onClick={() => setStepIndex((prev) => Math.min(guide.steps.length - 1, prev + 1))}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-fuchsia-500"
                 >
-                  Siguiente
+                  {t('common.next')}
                   <ChevronRight className="h-4 w-4" />
                 </button>
               )}

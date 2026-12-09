@@ -20,6 +20,7 @@ import {
   UserCheck,
   Zap,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
@@ -61,6 +62,7 @@ interface LiveDashboardProps {
 }
 
 export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
+  const { t, tr, locale } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
   const games = useTikSyncStore((s) => s.games);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
@@ -99,24 +101,39 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
   const sabotageTitle = selectedGameDetail?.config.sabotageColumnTitle ?? 'SABOTAJES';
   const helpTitle = selectedGameDetail?.config.helpColumnTitle ?? 'AYUDAS';
 
+  const connectionBadgeLabel = (status: TikTokConnectionStatus): string => {
+    switch (status) {
+      case 'DISCONNECTED':
+        return tr('Desconectado', 'Disconnected');
+      case 'CONNECTING':
+        return tr('Conectando...', 'Connecting...');
+      case 'CONNECTED':
+        return tr('En Vivo Conectado', 'Live Connected');
+      case 'RECONNECTING':
+        return tr('Reconectando...', 'Reconnecting...');
+      case 'ERROR':
+        return tr('Error de conexión', 'Connection Error');
+    }
+  };
+
   const handleConnect = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     const cleanUser = tiktokInput.trim().replace(/^@+/, '');
     if (!cleanUser) {
-      pushToast('warning', 'Ingresa tu @usuario de TikTok antes de conectar.');
+      pushToast('warning', tr('Ingresa tu @usuario de TikTok antes de conectar.', 'Enter your TikTok @username before connecting.'));
       return;
     }
     if (!selectedGameId) {
-      pushToast('warning', 'Selecciona primero un juego disponible.');
+      pushToast('warning', tr('Selecciona primero un juego disponible.', 'Select an available game first.'));
       return;
     }
 
     setBusyAction('connect');
     try {
       await api.connectTikTok(cleanUser, selectedGameId);
-      pushToast('success', `Conectado al live de @${cleanUser}.`);
+      pushToast('success', t('store.tiktokConnected', { username: cleanUser }));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo conectar a TikTok Live.';
+      const msg = err instanceof Error ? err.message : t('store.tiktokConnectError');
       pushToast('error', msg);
     } finally {
       setBusyAction(null);
@@ -127,9 +144,9 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
     setBusyAction('disconnect');
     try {
       await api.disconnectTikTok();
-      pushToast('info', 'Desconectado de TikTok Live.');
+      pushToast('info', t('store.tiktokDisconnected'));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo desconectar.';
+      const msg = err instanceof Error ? err.message : t('store.tiktokDisconnectError');
       pushToast('error', msg);
     } finally {
       setBusyAction(null);
@@ -142,13 +159,13 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
       await api.setInteractionState(next);
       const label =
         next === 'RUNNING'
-          ? 'Interacciones iniciadas (enviando a Roblox).'
+          ? tr('Interacciones iniciadas (enviando a Roblox).', 'Interactions started (sending to Roblox).')
           : next === 'PAUSED'
-            ? 'Interacciones en pausa (solo feed visual).'
-            : 'Interacciones detenidas.';
+            ? tr('Interacciones en pausa (solo feed visual).', 'Interactions paused (visual feed only).')
+            : tr('Interacciones detenidas.', 'Interactions stopped.');
       pushToast('info', label);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error cambiando estado de interacción.';
+      const msg = err instanceof Error ? err.message : t('store.sessionStatusError');
       pushToast('error', msg);
     } finally {
       setBusyAction(null);
@@ -161,10 +178,13 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
       const res = await api.clearQueue(selectedGameId ?? undefined);
       pushToast(
         'warning',
-        `Cola limpiada: ${res.clearedCount} evento(s) pendiente(s) cancelado(s).`,
+        tr(
+          `Cola limpiada: ${res.clearedCount} evento(s) pendiente(s) cancelado(s).`,
+          `Queue cleared: ${res.clearedCount} pending event(s) cancelled.`,
+        ),
       );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo limpiar la cola.';
+      const msg = err instanceof Error ? err.message : t('store.queueClearError');
       pushToast('error', msg);
     } finally {
       setBusyAction(null);
@@ -180,7 +200,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
     directActionKey?: string;
   }): Promise<void> => {
     if (!selectedGameId) {
-      pushToast('warning', 'Selecciona un juego primero.');
+      pushToast('warning', t('live.selectGameWarning'));
       return;
     }
 
@@ -202,13 +222,23 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
         const target = res.dispatched[0]?.targetRobloxUsername;
         pushToast(
           'success',
-          `Prueba enviada: ${params.label}${target ? ` → ${target}` : ''}.`,
+          tr(
+            `Prueba enviada: ${params.label}${target ? ` → ${target}` : ''}.`,
+            `Test sent: ${params.label}${target ? ` → ${target}` : ''}.`,
+          ),
         );
       } else {
-        pushToast('warning', res.ignoredReason ?? 'Ninguna regla habilitada coincidió con la prueba.');
+        pushToast(
+          'warning',
+          res.ignoredReason ??
+            tr(
+              'Ninguna regla habilitada coincidió con la prueba.',
+              'No enabled rule matched this test.',
+            ),
+        );
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo enviar el evento de prueba.';
+      const msg = err instanceof Error ? err.message : t('store.simulateError');
       pushToast('error', msg);
     } finally {
       setBusyAction(null);
@@ -222,10 +252,9 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
       {/* Encabezado y selector de juego */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Control en Vivo</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('nav.streamer.dashboard')}</h2>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Conecta tu transmisión de TikTok Live, prueba tus acciones y monitorea tu cola en tiempo
-            real.
+            {t('live.subtitle')}
           </p>
         </div>
 
@@ -238,11 +267,13 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
             className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-100 focus:border-fuchsia-500 focus:outline-none"
           >
             {games.filter((g) => g.hasAccess).length === 0 ? (
-              <option value="">Sin juegos desbloqueados (revisa Suscripción)</option>
+              <option value="">
+                {tr('Sin juegos desbloqueados (revisa Suscripción)', 'No unlocked games (check Subscription)')}
+              </option>
             ) : (
               games.map((g) => (
                 <option key={g.id} value={g.id} disabled={!g.hasAccess}>
-                  {g.hasAccess ? g.name : `${g.name} (Requiere suscripción)`}
+                  {g.hasAccess ? g.name : `${g.name} (${t('games.locked')})`}
                 </option>
               ))
             )}
@@ -256,21 +287,29 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
             <div className="text-sm">
-              <p className="font-semibold text-amber-200">Completa tu perfil de conexión</p>
+              <p className="font-semibold text-amber-200">
+                {tr('Completa tu perfil de conexión', 'Complete your connection profile')}
+              </p>
               <p className="text-xs text-amber-200/80">
                 {!user?.robloxUsername
-                  ? 'Aún no has vinculado tu usuario de Roblox (`robloxUsername`). Configúralo para que las acciones se dirijan a tu jugador.'
-                  : 'Configura tu @usuario de TikTok en tu perfil para sincronizar regalos y conectar más rápido.'}
+                  ? tr(
+                      'Aún no has vinculado tu usuario de Roblox (`robloxUsername`). Configúralo para que las acciones se dirijan a tu jugador.',
+                      'You have not linked your Roblox username yet (`robloxUsername`). Set it up so actions target your player.',
+                    )
+                  : tr(
+                      'Configura tu @usuario de TikTok en tu perfil para sincronizar regalos y conectar más rápido.',
+                      'Set your TikTok @username in your profile to sync gifts and connect faster.',
+                    )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onOpenProfile}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-400"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-600 tiksync-on-solid"
           >
             <UserCheck className="h-4 w-4" />
-            Ir a Mi Perfil
+            {tr('Ir a Mi Perfil', 'Go to My Profile')}
           </button>
         </div>
       )}
@@ -279,21 +318,21 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Estado TikTok</span>
+            <span>{tr('Estado TikTok', 'TikTok Status')}</span>
             <Activity className="h-4 w-4 text-fuchsia-400" />
           </div>
           <div className="mt-2">
             <span
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${connBadge.className}`}
             >
-              {connBadge.label}
+              {connectionBadgeLabel(sessionState.connectionStatus)}
             </span>
           </div>
         </div>
 
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Espectadores</span>
+            <span>{t('live.viewers')}</span>
             <Eye className="h-4 w-4 text-cyan-400" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-white">
@@ -303,7 +342,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
 
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Likes acumulados</span>
+            <span>{tr('Likes acumulados', 'Total Likes')}</span>
             <Heart className="h-4 w-4 text-rose-400" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-white">
@@ -313,7 +352,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
 
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>Mi cola pendiente</span>
+            <span>{tr('Mi cola pendiente', 'Pending Queue')}</span>
             <Layers className="h-4 w-4 text-amber-400" />
           </div>
           <p className="mt-1.5 text-2xl font-bold text-white">{sessionState.queueSize}</p>
@@ -327,10 +366,12 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-white">Conexión a TikTok Live</h3>
+            <h3 className="text-sm font-semibold text-white">
+              {tr('Conexión a TikTok Live', 'TikTok Live Connection')}
+            </h3>
             {user?.robloxUsername && (
               <span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] text-cyan-300">
-                Destino Roblox: {user.robloxUsername}
+                {t('live.robloxTarget')}: {user.robloxUsername}
               </span>
             )}
           </div>
@@ -344,7 +385,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                 type="text"
                 value={tiktokInput}
                 onChange={(e) => setTiktokInput(e.target.value)}
-                placeholder="usuario_tiktok"
+                placeholder={tr('usuario_tiktok', 'tiktok_username')}
                 disabled={isConnectedOrConnecting}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-8 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none disabled:opacity-60"
               />
@@ -362,7 +403,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                 ) : (
                   <PlugZap className="h-4 w-4" />
                 )}
-                Desconectar
+                {t('live.disconnect')}
               </button>
             ) : (
               <button
@@ -375,7 +416,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                 ) : (
                   <Plug className="h-4 w-4" />
                 )}
-                Conectar Live
+                {t('live.connect')}
               </button>
             )}
           </div>
@@ -390,9 +431,12 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
         {/* Control Maestro + Botón de Pánico */}
         <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-white">Control Maestro de Interacciones</h3>
+            <h3 className="text-sm font-semibold text-white">
+              {tr('Control Maestro de Interacciones', 'Master Interaction Control')}
+            </h3>
             <span className="font-mono text-xs text-zinc-400">
-              Estado: <strong className="text-white">{sessionState.interactionState}</strong>
+              {t('common.status')}:{' '}
+              <strong className="text-white">{sessionState.interactionState}</strong>
             </span>
           </div>
 
@@ -408,7 +452,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
               }`}
             >
               <Play className="h-4 w-4" />
-              Iniciar
+              {tr('Iniciar', 'Start')}
             </button>
 
             <button
@@ -422,7 +466,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
               }`}
             >
               <Pause className="h-4 w-4" />
-              Pausar
+              {t('live.pause')}
             </button>
 
             <button
@@ -436,7 +480,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
               }`}
             >
               <Square className="h-4 w-4" />
-              Detener
+              {t('live.stop')}
             </button>
           </div>
 
@@ -451,7 +495,10 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
             ) : (
               <Trash2 className="h-4 w-4" />
             )}
-            Botón de Pánico — Limpiar Mi Cola ({sessionState.queueSize})
+            {tr(
+              `Botón de Pánico — Limpiar Mi Cola (${sessionState.queueSize})`,
+              `Panic Button — Clear My Queue (${sessionState.queueSize})`,
+            )}
           </button>
         </div>
       </div>
@@ -463,22 +510,24 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-fuchsia-400" />
-              <h3 className="text-sm font-semibold text-white">Simulador y Pruebas Rápidas</h3>
+              <h3 className="text-sm font-semibold text-white">
+                {tr('Simulador y Pruebas Rápidas', 'Simulator & Quick Tests')}
+              </h3>
             </div>
             <input
               type="text"
               value={simUser}
               onChange={(e) => setSimUser(e.target.value)}
-              placeholder="espectador"
+              placeholder={tr('espectador', 'viewer')}
               className="w-32 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-200 focus:border-fuchsia-500 focus:outline-none"
-              title="Usuario simulado de TikTok"
+              title={t('live.simulatorUser')}
             />
           </div>
 
           {quickGiftMappings.length > 0 && (
             <div className="space-y-2">
               <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
-                Tus regalos configurados
+                {tr('Tus regalos configurados', 'Your configured gifts')}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {quickGiftMappings.map((m) => (
@@ -488,7 +537,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                     disabled={busyAction !== null}
                     onClick={() =>
                       void handleSimulate({
-                        label: `${m.tiktokGiftName ?? 'Regalo'} → ${m.gameAction.displayName}`,
+                        label: `${m.tiktokGiftName ?? tr('Regalo', 'Gift')} → ${m.gameAction.displayName}`,
                         eventType: 'GIFT',
                         tiktokGiftId: m.tiktokGiftId ?? undefined,
                         tiktokGiftName: m.tiktokGiftName ?? undefined,
@@ -497,14 +546,14 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                     className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 p-2 text-left transition hover:border-fuchsia-500/50 hover:bg-zinc-900"
                   >
                     <GiftAvatar
-                      name={m.tiktokGiftName ?? 'Regalo'}
+                      name={m.tiktokGiftName ?? tr('Regalo', 'Gift')}
                       imageUrl={m.giftImageUrl}
                       diamondCount={m.giftCoinValue}
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold text-zinc-100">
-                        {m.tiktokGiftName ?? `Regalo #${m.tiktokGiftId}`}
+                        {m.tiktokGiftName ?? `${tr('Regalo', 'Gift')} #${m.tiktokGiftId}`}
                       </p>
                       <p className="truncate text-[10px] text-zinc-400">
                         {m.gameAction.displayName}
@@ -519,7 +568,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           {/* Disparo directo por acciones del juego (separado en Sabotajes y Ayudas) */}
           <div className="space-y-2.5">
             <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
-              Disparo directo ({sabotageTitle} / {helpTitle})
+              {tr('Disparo directo', 'Direct trigger')} ({sabotageTitle} / {helpTitle})
             </p>
             <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
               {(
@@ -604,20 +653,20 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
               }
               className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-rose-500/40"
             >
-              Simular 100 Likes
+              {tr('Simular 100 Likes', 'Simulate 100 Likes')}
             </button>
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={() =>
                 void handleSimulate({
-                  label: 'Nuevo Seguidor',
+                  label: tr('Nuevo Seguidor', 'New Follower'),
                   eventType: 'FOLLOW',
                 })
               }
               className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-sky-500/40"
             >
-              Simular Follow
+              {tr('Simular Follow', 'Simulate Follow')}
             </button>
           </div>
         </div>
@@ -627,7 +676,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-white">Feed en Tiempo Real</h3>
+              <h3 className="text-sm font-semibold text-white">{t('live.feedTitle')}</h3>
               <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
                 {feed.length}
               </span>
@@ -638,7 +687,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                 onClick={clearFeed}
                 className="text-xs text-zinc-400 transition hover:text-zinc-200"
               >
-                Limpiar pantalla
+                {tr('Limpiar pantalla', 'Clear feed')}
               </button>
             )}
           </div>
@@ -646,10 +695,11 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           {feed.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-zinc-950/50 py-14 text-center">
               <Activity className="h-8 w-8 text-zinc-700" />
-              <p className="mt-2 text-sm font-medium text-zinc-400">Esperando eventos...</p>
+              <p className="mt-2 text-sm font-medium text-zinc-400">
+                {tr('Esperando eventos...', 'Waiting for events...')}
+              </p>
               <p className="mt-1 max-w-sm text-xs text-zinc-500">
-                Conecta tu TikTok Live o usa un botón del Simulador para ver cómo se encolan tus
-                acciones hacia Roblox.
+                {t('live.feedEmpty')}
               </p>
             </div>
           ) : (
@@ -674,7 +724,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-zinc-100">{item.summary}</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
-                      <span>{new Date(item.createdAt).toLocaleTimeString()}</span>
+                      <span>{new Date(item.createdAt).toLocaleTimeString(locale)}</span>
                       {item.targetRobloxUsername && (
                         <span className="font-mono text-cyan-400">
                           Roblox: {item.targetRobloxUsername}

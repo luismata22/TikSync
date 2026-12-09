@@ -26,6 +26,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { renderPaymentIcon } from '../pages/AdminPaymentMethodsPage';
 import { useTikSyncStore } from '../store/useTikSyncStore';
@@ -51,6 +52,7 @@ interface BinanceCheckoutModalState {
  * - Pagos manuales (Pago Móvil, Zelle, Transferencia) con referencia y revisión administrativa.
  */
 export function SubscriptionsView() {
+  const { t, tr, locale } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
   const setUser = useTikSyncStore((s) => s.setUser);
   const refreshGames = useTikSyncStore((s) => s.refreshGames);
@@ -107,7 +109,12 @@ export function SubscriptionsView() {
       }
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo cargar la información de suscripción.';
+        err instanceof Error
+          ? err.message
+          : tr(
+              'No se pudo cargar la información de suscripción.',
+              'Could not load subscription information.',
+            );
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -142,7 +149,12 @@ export function SubscriptionsView() {
 
     const processReturnAndLoad = async (): Promise<void> => {
       if (paymentEvent === 'paypal' && token) {
-        setGatewayProcessingMessage('Confirmando y capturando tu pago con PayPal...');
+        setGatewayProcessingMessage(
+          tr(
+            'Confirmando y capturando tu pago con PayPal...',
+            'Confirming and capturing your PayPal payment...',
+          ),
+        );
         try {
           const result = await api.capturePayPalOrder({
             orderId: token,
@@ -150,11 +162,16 @@ export function SubscriptionsView() {
           });
           pushToast(
             'success',
-            `¡Pago confirmado con PayPal! Tu plan "${result.subscription.plan.name}" ya está activo y enviamos tu factura por correo.`,
+            tr(
+              `¡Pago confirmado con PayPal! Tu plan "${result.subscription.plan.name}" ya está activo y enviamos tu factura por correo.`,
+              `PayPal payment confirmed! Your "${result.subscription.plan.name}" plan is now active and we sent your invoice by email.`,
+            ),
           );
         } catch (err: unknown) {
           const msg =
-            err instanceof Error ? err.message : 'No se pudo confirmar el pago con PayPal.';
+            err instanceof Error
+              ? err.message
+              : tr('No se pudo confirmar el pago con PayPal.', 'Could not confirm PayPal payment.');
           pushToast('error', msg);
         } finally {
           cleanPaymentQueryParams();
@@ -165,23 +182,39 @@ export function SubscriptionsView() {
       }
 
       if (paymentEvent === 'binance' && subscriptionId) {
-        setGatewayProcessingMessage('Verificando confirmación de pago con Binance Pay...');
+        setGatewayProcessingMessage(
+          tr(
+            'Verificando confirmación de pago con Binance Pay...',
+            'Verifying Binance Pay payment confirmation...',
+          ),
+        );
         try {
           const result = await api.verifyBinanceOrder(subscriptionId);
           if (result.paid) {
             pushToast(
               'success',
-              `¡Pago confirmado con Binance Pay! Tu plan "${result.subscription.plan.name}" ya está activo y enviamos tu factura por correo.`,
+              tr(
+                `¡Pago confirmado con Binance Pay! Tu plan "${result.subscription.plan.name}" ya está activo y enviamos tu factura por correo.`,
+                `Binance Pay payment confirmed! Your "${result.subscription.plan.name}" plan is now active and we sent your invoice by email.`,
+              ),
             );
           } else {
             pushToast(
               'info',
-              `Tu orden de Binance Pay aún está en estado ${result.gatewayStatus}. Se activará automáticamente en cuanto se acredite.`,
+              tr(
+                `Tu orden de Binance Pay aún está en estado ${result.gatewayStatus}. Se activará automáticamente en cuanto se acredite.`,
+                `Your Binance Pay order is still ${result.gatewayStatus}. It will activate automatically once credited.`,
+              ),
             );
           }
         } catch (err: unknown) {
           const msg =
-            err instanceof Error ? err.message : 'No se pudo verificar el pago de Binance Pay.';
+            err instanceof Error
+              ? err.message
+              : tr(
+                  'No se pudo verificar el pago de Binance Pay.',
+                  'Could not verify Binance Pay payment.',
+                );
           pushToast('error', msg);
         } finally {
           cleanPaymentQueryParams();
@@ -196,7 +229,13 @@ export function SubscriptionsView() {
           await api.cancelPendingGatewayCheckout(subscriptionId).catch(() => undefined);
         }
         cleanPaymentQueryParams();
-        pushToast('info', 'Proceso de pago cancelado. Puedes intentarlo nuevamente cuando quieras.');
+        pushToast(
+          'info',
+          tr(
+            'Proceso de pago cancelado. Puedes intentarlo nuevamente cuando quieras.',
+            'Payment process cancelled. You can try again anytime.',
+          ),
+        );
         await loadAll();
         return;
       }
@@ -212,14 +251,17 @@ export function SubscriptionsView() {
     if (summary?.hasPendingRequest) {
       pushToast(
         'warning',
-        'Tienes un pago pendiente o en revisión. Completa o espera su resolución antes de enviar otro.',
+        tr(
+          'Tienes un pago pendiente o en revisión. Completa o espera su resolución antes de enviar otro.',
+          'You have a pending payment under review. Complete or wait for it before starting another.',
+        ),
       );
       return;
     }
     if (plan.upgradeAction === 'CURRENT' || plan.upgradeAction === 'LOWER_OR_EQUAL_BLOCKED') {
       pushToast(
         'warning',
-        plan.blockedReason ?? 'Ya cuentas con un plan activo vigente.',
+        plan.blockedReason ?? tr('Ya cuentas con un plan activo vigente.', 'You already have an active plan.'),
       );
       return;
     }
@@ -240,13 +282,18 @@ export function SubscriptionsView() {
       const sub = await api.startFreeTrial(trialPlanTarget.id);
       pushToast(
         'success',
-        `¡Prueba gratuita de ${trialPlanTarget.eligibleTrialDays} días activada para "${sub.plan.name}"! Tus juegos ya están desbloqueados.`,
+        tr(
+          `¡Prueba gratuita de ${trialPlanTarget.eligibleTrialDays} días activada para "${sub.plan.name}"! Tus juegos ya están desbloqueados.`,
+          `${trialPlanTarget.eligibleTrialDays}-day free trial activated for "${sub.plan.name}"! Your games are now unlocked.`,
+        ),
       );
       setTrialPlanTarget(null);
       await refreshGlobalState();
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo iniciar la prueba gratuita.';
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo iniciar la prueba gratuita.', 'Could not start free trial.');
       pushToast('error', msg);
     } finally {
       setIsStartingTrial(false);
@@ -260,10 +307,10 @@ export function SubscriptionsView() {
     try {
       await navigator.clipboard.writeText(selectedMethod.details);
       setCopiedDetails(true);
-      pushToast('success', 'Datos de pago copiados al portapapeles.');
+      pushToast('success', tr('Datos de pago copiados al portapapeles.', 'Payment details copied to clipboard.'));
       window.setTimeout(() => setCopiedDetails(false), 2000);
     } catch {
-      pushToast('error', 'No se pudo copiar al portapapeles.');
+      pushToast('error', tr('No se pudo copiar al portapapeles.', 'Could not copy to clipboard.'));
     }
   };
 
@@ -274,11 +321,17 @@ export function SubscriptionsView() {
     const effectivePrice = checkoutPlan.effectivePriceToPay;
     const isFree = effectivePrice <= 0;
     if (!isFree && !selectedMethod) {
-      pushToast('warning', 'Selecciona una forma de pago para continuar.');
+      pushToast('warning', tr('Selecciona una forma de pago para continuar.', 'Select a payment method to continue.'));
       return;
     }
     if (!isFree && selectedMethod?.providerType === 'MANUAL' && !paymentReference.trim()) {
-      pushToast('warning', 'Ingresa el número de referencia o comprobante del pago.');
+      pushToast(
+        'warning',
+        tr(
+          'Ingresa el número de referencia o comprobante del pago.',
+          'Enter your payment reference or receipt number.',
+        ),
+      );
       return;
     }
 
@@ -294,7 +347,10 @@ export function SubscriptionsView() {
       if (res.checkout.autoActivate) {
         pushToast(
           'success',
-          `¡Plan "${checkoutPlan.name}" activado inmediatamente! Tus juegos ya están desbloqueados.`,
+          tr(
+            `¡Plan "${checkoutPlan.name}" activado inmediatamente! Tus juegos ya están desbloqueados.`,
+            `Plan "${checkoutPlan.name}" activated immediately! Your games are now unlocked.`,
+          ),
         );
         setCheckoutPlan(null);
         setPaymentReference('');
@@ -304,7 +360,7 @@ export function SubscriptionsView() {
 
       // Flujo directo PayPal -> Redirigir a approveUrl oficial de PayPal
       if (res.checkout.providerType === 'PAYPAL' && res.checkout.checkoutUrl) {
-        pushToast('info', 'Redirigiendo a PayPal para completar tu pago...');
+        pushToast('info', tr('Redirigiendo a PayPal para completar tu pago...', 'Redirecting to PayPal to complete payment...'));
         window.location.href = res.checkout.checkoutUrl;
         return;
       }
@@ -328,14 +384,19 @@ export function SubscriptionsView() {
       // Flujo MANUAL -> Comprobante enviado para revisión del administrador
       pushToast(
         'success',
-        'Comprobante enviado correctamente. Un administrador lo verificará pronto y recibirás tu factura al aprobarse.',
+        tr(
+          'Comprobante enviado correctamente. Un administrador lo verificará pronto y recibirás tu factura al aprobarse.',
+          'Receipt submitted successfully. An administrator will review it soon and send your invoice upon approval.',
+        ),
       );
       setCheckoutPlan(null);
       setPaymentReference('');
       await refreshGlobalState();
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo procesar tu solicitud de suscripción.';
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo procesar tu solicitud de suscripción.', 'Could not process your subscription request.');
       pushToast('error', msg);
     } finally {
       setIsSubmitting(false);
@@ -350,14 +411,20 @@ export function SubscriptionsView() {
         if (res.paid) {
           pushToast(
             'success',
-            `¡Pago verificado en Binance Pay! Tu plan "${res.subscription.plan.name}" ya está activo.`,
+            tr(
+              `¡Pago verificado en Binance Pay! Tu plan "${res.subscription.plan.name}" ya está activo.`,
+              `Binance Pay payment verified! Your "${res.subscription.plan.name}" plan is now active.`,
+            ),
           );
           setBinanceModal(null);
           await refreshGlobalState();
         } else {
           pushToast(
             'info',
-            `Aún no se detecta el pago en Binance Pay (estado: ${res.gatewayStatus}). Si acabas de pagar, intenta de nuevo en unos segundos.`,
+            tr(
+              `Aún no se detecta el pago en Binance Pay (estado: ${res.gatewayStatus}). Si acabas de pagar, intenta de nuevo en unos segundos.`,
+              `Payment not detected on Binance Pay yet (status: ${res.gatewayStatus}). If you just paid, retry in a few seconds.`,
+            ),
           );
         }
       } else if (providerType === 'PAYPAL' && pendingSub?.externalTransactionId) {
@@ -367,12 +434,18 @@ export function SubscriptionsView() {
         });
         pushToast(
           'success',
-          `¡Pago confirmado con PayPal! Tu plan "${res.subscription.plan.name}" ya está activo.`,
+          tr(
+            `¡Pago confirmado con PayPal! Tu plan "${res.subscription.plan.name}" ya está activo.`,
+            `PayPal payment confirmed! Your "${res.subscription.plan.name}" plan is now active.`,
+          ),
         );
         await refreshGlobalState();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo verificar el estado del pago.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo verificar el estado del pago.', 'Could not verify payment status.');
       pushToast('error', msg);
     } finally {
       setIsVerifyingGateway(false);
@@ -384,10 +457,19 @@ export function SubscriptionsView() {
     try {
       await api.cancelPendingGatewayCheckout(subscriptionId);
       setBinanceModal(null);
-      pushToast('info', 'Checkout pendiente cancelado. Ahora puedes elegir otro plan o método.');
+      pushToast(
+        'info',
+        tr(
+          'Checkout pendiente cancelado. Ahora puedes elegir otro plan o método.',
+          'Pending checkout cancelled. You can now choose another plan or payment method.',
+        ),
+      );
       await loadAll();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo cancelar el intento pendiente.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo cancelar el intento pendiente.', 'Could not cancel pending attempt.');
       pushToast('error', msg);
     } finally {
       setIsCancellingPending(false);
@@ -416,10 +498,9 @@ export function SubscriptionsView() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Suscripción y Planes</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('subs.title')}</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Administra tu suscripción activa, inicia pruebas gratuitas, mejora tu plan con prorrateo
-            automático o paga directo con PayPal y Binance Pay.
+            {t('subs.subtitle')}
           </p>
         </div>
 
@@ -431,7 +512,7 @@ export function SubscriptionsView() {
             className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Actualizar
+            {t('common.refresh')}
           </button>
         </div>
       </div>
@@ -460,32 +541,41 @@ export function SubscriptionsView() {
                 <div>
                   <h3 className="text-sm font-bold text-amber-200">
                     {isPendingDirectGateway
-                      ? `Pago pendiente en ${pendingSub.paymentMethod?.name}`
-                      : 'Tienes un pago en revisión'}
+                      ? tr(
+                          `Pago pendiente en ${pendingSub.paymentMethod?.name}`,
+                          `Pending payment via ${pendingSub.paymentMethod?.name}`,
+                        )
+                      : tr('Tienes un pago en revisión', 'You have a payment under review')}
                   </h3>
                   <p className="mt-0.5 text-xs text-amber-100/80">
                     {isPendingDirectGateway ? (
                       <>
-                        Generaste una orden para{' '}
+                        {tr('Generaste una orden para', 'You created an order for')}{' '}
                         <span className="font-bold">{pendingSub.plan.name}</span> ($
-                        {pendingSub.amountPaid.toFixed(2)} USD vía {pendingSub.paymentMethod?.name}
-                        ). Si ya completaste el pago, haz clic en verificar; si no lo completaste,
-                        puedes cancelar este intento.
+                        {pendingSub.amountPaid.toFixed(2)} USD {tr('vía', 'via')}{' '}
+                        {pendingSub.paymentMethod?.name}
+                        ).{' '}
+                        {tr(
+                          'Si ya completaste el pago, haz clic en verificar; si no lo completaste, puedes cancelar este intento.',
+                          'If you already paid, click verify; otherwise you can cancel this attempt.',
+                        )}
                       </>
                     ) : (
                       <>
-                        Tu comprobante para{' '}
+                        {tr('Tu comprobante para', 'Your receipt for')}{' '}
                         <span className="font-bold">{pendingSub.plan.name}</span> ($
-                        {pendingSub.amountPaid.toFixed(2)} USD vía{' '}
-                        {pendingSub.paymentMethod?.name ?? 'Pago Manual'}) está siendo verificado
-                        por un administrador. No podrás enviar nuevas solicitudes hasta que sea
-                        procesada.
+                        {pendingSub.amountPaid.toFixed(2)} USD {tr('vía', 'via')}{' '}
+                        {pendingSub.paymentMethod?.name ?? tr('Pago Manual', 'Manual Payment')}){' '}
+                        {tr(
+                          'está siendo verificado por un administrador. No podrás enviar nuevas solicitudes hasta que sea procesada.',
+                          'is being verified by an administrator. You cannot submit new requests until it is processed.',
+                        )}
                       </>
                     )}
                   </p>
                   {pendingSub.paymentReference && (
                     <p className="mt-1 font-mono text-[11px] text-amber-200/90">
-                      Referencia enviada: {pendingSub.paymentReference}
+                      {tr('Referencia enviada', 'Submitted reference')}: {pendingSub.paymentReference}
                     </p>
                   )}
                 </div>
@@ -494,8 +584,11 @@ export function SubscriptionsView() {
               <div className="flex flex-wrap items-center gap-2">
                 {pendingSub.bonusDaysGranted > 0 && (
                   <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-full border border-fuchsia-400/40 bg-fuchsia-500/20 px-3 py-1 text-[11px] font-bold text-fuchsia-200">
-                    <Gift className="h-3.5 w-3.5" />+{pendingSub.bonusDaysGranted} días gratis
-                    reservados
+                    <Gift className="h-3.5 w-3.5" />+
+                    {tr(
+                      `${pendingSub.bonusDaysGranted} días gratis reservados`,
+                      `${pendingSub.bonusDaysGranted} bonus days reserved`,
+                    )}
                   </span>
                 )}
                 {isPendingDirectGateway && pendingSub.paymentMethod && (
@@ -512,7 +605,7 @@ export function SubscriptionsView() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:opacity-50"
                     >
                       {isVerifyingGateway && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Verificar Pago
+                      {tr('Verificar Pago', 'Verify Payment')}
                     </button>
                     <button
                       type="button"
@@ -521,7 +614,7 @@ export function SubscriptionsView() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
                     >
                       {isCancellingPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Cancelar Intento
+                      {tr('Cancelar Intento', 'Cancel Attempt')}
                     </button>
                   </>
                 )}
@@ -537,10 +630,10 @@ export function SubscriptionsView() {
                   <Crown className="h-5 w-5 text-amber-400" />
                   <h3 className="text-base font-bold text-white">
                     {activeSub
-                      ? `Plan Activo: ${activeSub.plan.name}`
+                      ? tr(`Plan Activo: ${activeSub.plan.name}`, `Active Plan: ${activeSub.plan.name}`)
                       : user?.role === 'ADMIN'
-                        ? 'Acceso Administrativo Total'
-                        : 'Sin suscripción activa'}
+                        ? tr('Acceso Administrativo Total', 'Full Administrative Access')
+                        : tr('Sin suscripción activa', 'No active subscription')}
                   </h3>
                   {activeSub && (
                     <span
@@ -550,7 +643,7 @@ export function SubscriptionsView() {
                           : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                       }`}
                     >
-                      {activeSub.isTrial ? 'PRUEBA GRATUITA' : 'ACTIVA'}
+                      {activeSub.isTrial ? t('subs.trialBadge') : t('subs.status.ACTIVE')}
                     </span>
                   )}
                 </div>
@@ -561,9 +654,11 @@ export function SubscriptionsView() {
                       {activeSub.expiresAt && (
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarClock className="h-3.5 w-3.5 text-cyan-400" />
-                          {activeSub.isTrial ? 'La prueba finaliza el ' : 'Vence el '}
+                          {activeSub.isTrial
+                            ? tr('La prueba finaliza el ', 'Trial ends on ')
+                            : tr('Vence el ', 'Expires on ')}
                           <strong className="text-white">
-                            {new Date(activeSub.expiresAt).toLocaleDateString('es-ES', {
+                            {new Date(activeSub.expiresAt).toLocaleDateString(locale, {
                               day: '2-digit',
                               month: 'long',
                               year: 'numeric',
@@ -574,27 +669,35 @@ export function SubscriptionsView() {
                       {activeSub.bonusDaysGranted > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-fuchsia-200">
                           <Gift className="h-3 w-3" />
-                          Recibiste +{activeSub.bonusDaysGranted} días gratis extra
+                          {tr(
+                            `Recibiste +${activeSub.bonusDaysGranted} días gratis extra`,
+                            `You received +${activeSub.bonusDaysGranted} extra free days`,
+                          )}
                         </span>
                       )}
                     </div>
                     {activeSub.isTrial && (
                       <p className="text-[11px] text-cyan-200/80">
-                        Al vencer tu período de prueba, los juegos se bloquearán automáticamente
-                        hasta que adquieras un plan. Puedes activar un plan pago en cualquier
-                        momento.
+                        {tr(
+                          'Al vencer tu período de prueba, los juegos se bloquearán automáticamente hasta que adquieras un plan. Puedes activar un plan pago en cualquier momento.',
+                          'When your trial expires, games will automatically lock until you subscribe. You can upgrade to a paid plan anytime.',
+                        )}
                       </p>
                     )}
                   </div>
                 ) : user?.role === 'ADMIN' ? (
                   <p className="text-xs text-zinc-400">
-                    Como administrador tienes acceso ilimitado a todos los juegos sin requerir
-                    suscripción.
+                    {tr(
+                      'Como administrador tienes acceso ilimitado a todos los juegos sin requerir suscripción.',
+                      'As an administrator, you have unlimited access to all games without requiring a subscription.',
+                    )}
                   </p>
                 ) : (
                   <p className="text-xs text-zinc-400">
-                    Elige uno de los planes activos abajo (o inicia una prueba gratuita si aplica)
-                    para desbloquear los juegos interactivos en tu panel.
+                    {tr(
+                      'Elige uno de los planes activos abajo (o inicia una prueba gratuita si aplica) para desbloquear los juegos interactivos en tu panel.',
+                      'Choose one of the active plans below (or start a free trial if eligible) to unlock interactive games.',
+                    )}
                   </p>
                 )}
               </div>
@@ -603,7 +706,7 @@ export function SubscriptionsView() {
               {unlockedGames.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
-                    Juegos desbloqueados ({unlockedGames.length})
+                    {tr('Juegos desbloqueados', 'Unlocked games')} ({unlockedGames.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {unlockedGames.map((g) => (
@@ -615,7 +718,7 @@ export function SubscriptionsView() {
                         {g.name}
                         {g.isBeta && (
                           <span className="rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-300">
-                            BETA
+                            {t('common.beta')}
                           </span>
                         )}
                       </span>
@@ -631,13 +734,13 @@ export function SubscriptionsView() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-fuchsia-400" />
               <h3 className="text-sm font-bold tracking-wide text-zinc-200 uppercase">
-                Planes Disponibles
+                {t('subs.availablePlans')}
               </h3>
             </div>
 
             {plans.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-400">
-                No hay planes de suscripción activos en este momento. Consulta con el administrador.
+                {t('subs.noPlans')}
               </div>
             ) : (
               <div className="grid gap-4 lg:grid-cols-3">
@@ -671,12 +774,12 @@ export function SubscriptionsView() {
                           </div>
                           {isCurrentPaid && (
                             <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 uppercase">
-                              Plan Actual
+                              {tr('Plan Actual', 'Current Plan')}
                             </span>
                           )}
                           {isCurrentTrialCard && (
                             <span className="rounded-full bg-cyan-500/20 px-2.5 py-0.5 text-[10px] font-bold text-cyan-300 uppercase">
-                              En Prueba
+                              {tr('En Prueba', 'On Trial')}
                             </span>
                           )}
                           {isUpgrade && (
@@ -698,11 +801,13 @@ export function SubscriptionsView() {
                         {isUpgrade && plan.proration && plan.proration.creditAmount > 0 && (
                           <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-100">
                             <p className="font-bold text-emerald-300">
-                              Saldo a favor aplicado: -${plan.proration.creditAmount.toFixed(2)} USD
+                              {t('subs.prorationCredit', { credit: plan.proration.creditAmount.toFixed(2) })}
                             </p>
                             <p className="mt-0.5 text-[11px] text-emerald-200/80">
-                              Por tus {plan.proration.remainingDays} días restantes de{' '}
-                              {plan.proration.currentPlanName}.
+                              {tr(
+                                `Por tus ${plan.proration.remainingDays} días restantes de ${plan.proration.currentPlanName}.`,
+                                `From your ${plan.proration.remainingDays} remaining days of ${plan.proration.currentPlanName}.`,
+                              )}
                             </p>
                           </div>
                         )}
@@ -714,7 +819,7 @@ export function SubscriptionsView() {
                               ${(isUpgrade ? plan.effectivePriceToPay : plan.effectivePrice).toFixed(2)}
                             </span>
                             <span className="text-xs text-zinc-400">
-                              USD / {plan.durationDays} días
+                              USD / {t('subs.durationDays', { days: plan.durationDays })}
                             </span>
                           </div>
                           {isUpgrade && plan.proration && plan.proration.creditAmount > 0 ? (
@@ -723,7 +828,7 @@ export function SubscriptionsView() {
                                 ${plan.effectivePrice.toFixed(2)} USD
                               </span>
                               <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                                CON PRORRATEO
+                                {tr('CON PRORRATEO', 'PRORATED')}
                               </span>
                               {plan.isDiscountEligible && plan.effectiveDiscountPercent > 0 && (
                                 <span className="rounded-full bg-fuchsia-500/20 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">
@@ -741,7 +846,7 @@ export function SubscriptionsView() {
                                     ${plan.price.toFixed(2)} USD
                                   </span>
                                   <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                                    AHORRA {plan.effectiveDiscountPercent}%
+                                    {tr(`AHORRA ${plan.effectiveDiscountPercent}%`, `SAVE ${plan.effectiveDiscountPercent}%`)}
                                   </span>
                                   {plan.discountLabel && (
                                     <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
@@ -751,8 +856,8 @@ export function SubscriptionsView() {
                                 </div>
                                 {plan.discountCondition === 'DATE_RANGE' && plan.discountEndDate && (
                                   <p className="text-[11px] text-amber-200/80">
-                                    Válido hasta el{' '}
-                                    {new Date(plan.discountEndDate).toLocaleDateString('es-ES', {
+                                    {tr('Válido hasta el ', 'Valid until ')}
+                                    {new Date(plan.discountEndDate).toLocaleDateString(locale, {
                                       day: '2-digit',
                                       month: 'short',
                                       year: 'numeric',
@@ -773,10 +878,10 @@ export function SubscriptionsView() {
                         {/* Juegos incluidos */}
                         <div className="space-y-2 border-t border-zinc-800/80 pt-3">
                           <p className="text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
-                            Juegos incluidos ({plan.planGames.length})
+                            {t('subs.includedGames')} ({plan.planGames.length})
                           </p>
                           {plan.planGames.length === 0 ? (
-                            <p className="text-xs text-zinc-500">Sin juegos asignados.</p>
+                            <p className="text-xs text-zinc-500">{t('subs.noGamesInPlan')}</p>
                           ) : (
                             <ul className="space-y-1.5 text-xs text-zinc-200">
                               {plan.planGames.map((g) => (
@@ -786,7 +891,7 @@ export function SubscriptionsView() {
                                   {g.isBeta && (
                                     <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
                                       <FlaskConical className="h-2.5 w-2.5" />
-                                      BETA
+                                      {t('common.beta')}
                                     </span>
                                   )}
                                 </li>
@@ -813,8 +918,7 @@ export function SubscriptionsView() {
                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Clock className="h-3.5 w-3.5" />
-                            Iniciar Prueba Gratuita de {plan.eligibleTrialDays} día
-                            {plan.eligibleTrialDays === 1 ? '' : 's'}
+                            {t('subs.startFreeTrial', { days: plan.eligibleTrialDays })}
                           </button>
                         )}
 
@@ -830,25 +934,28 @@ export function SubscriptionsView() {
                                 : isBlockedLower
                                   ? 'cursor-not-allowed border border-zinc-800 bg-zinc-900 text-zinc-500'
                                   : isUpgrade
-                                    ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-zinc-950 hover:brightness-110'
-                                    : 'bg-gradient-to-r from-fuchsia-600 to-cyan-500 text-white hover:brightness-110'
+                                    ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-white hover:brightness-110 tiksync-on-solid'
+                                    : 'bg-gradient-to-r from-fuchsia-600 to-cyan-500 text-white hover:brightness-110 tiksync-on-solid'
                           }`}
                         >
                           {hasPending ? (
-                            'Pago pendiente / en revisión'
+                            tr('Pago pendiente / en revisión', 'Payment pending / under review')
                           ) : isCurrentPaid ? (
-                            'Plan Activo Vigente'
+                            t('subs.currentActivePlanBtn')
                           ) : isBlockedLower ? (
-                            'Ya cuentas con un plan activo'
+                            tr('Ya cuentas con un plan activo', 'You already have an active plan')
                           ) : isUpgrade ? (
                             <>
                               <ArrowUpRight className="h-4 w-4" />
-                              Mejorar Plan (${plan.effectivePriceToPay.toFixed(2)} USD)
+                              {tr(
+                                `Mejorar Plan ($${plan.effectivePriceToPay.toFixed(2)} USD)`,
+                                `Upgrade Plan ($${plan.effectivePriceToPay.toFixed(2)} USD)`,
+                              )}
                             </>
                           ) : isTrialConvert ? (
-                            'Activar Plan Completo'
+                            tr('Activar Plan Completo', 'Activate Full Plan')
                           ) : (
-                            'Elegir Plan'
+                            t('subs.choosePlan')
                           )}
                         </button>
                       </div>
@@ -865,16 +972,22 @@ export function SubscriptionsView() {
       <ConfirmModal
         open={trialPlanTarget !== null}
         variant="info"
-        title="Iniciar Prueba Gratuita"
+        title={tr('Iniciar Prueba Gratuita', 'Start Free Trial')}
         description={
           trialPlanTarget
-            ? `Activarás "${trialPlanTarget.name}" en modo Prueba Gratuita por ${trialPlanTarget.eligibleTrialDays} día${trialPlanTarget.eligibleTrialDays === 1 ? '' : 's'} a costo $0.00 USD sin ingresar método de pago. Al finalizar el período de prueba, los juegos volverán a bloquearse automáticamente hasta que elijas un plan.`
+            ? tr(
+                `Activarás "${trialPlanTarget.name}" en modo Prueba Gratuita por ${trialPlanTarget.eligibleTrialDays} día${trialPlanTarget.eligibleTrialDays === 1 ? '' : 's'} a costo $0.00 USD sin ingresar método de pago. Al finalizar el período de prueba, los juegos volverán a bloquearse automáticamente hasta que elijas un plan.`,
+                `You will activate "${trialPlanTarget.name}" as a ${trialPlanTarget.eligibleTrialDays}-day Free Trial at $0.00 USD with no payment method required. When the trial ends, games will lock automatically until you choose a plan.`,
+              )
             : ''
         }
         confirmLabel={
           trialPlanTarget
-            ? `Activar ${trialPlanTarget.eligibleTrialDays} días gratis`
-            : 'Activar Prueba'
+            ? tr(
+                `Activar ${trialPlanTarget.eligibleTrialDays} días gratis`,
+                `Activate ${trialPlanTarget.eligibleTrialDays} free days`,
+              )
+            : tr('Activar Prueba', 'Activate Trial')
         }
         isLoading={isStartingTrial}
         onConfirm={confirmStartTrial}
@@ -890,13 +1003,19 @@ export function SubscriptionsView() {
                 <h3 className="flex items-center gap-2 text-lg font-bold text-white">
                   <Crown className="h-5 w-5 text-amber-400" />
                   {checkoutPlan.upgradeAction === 'UPGRADE'
-                    ? `Mejorar a ${checkoutPlan.name}`
-                    : `Activar ${checkoutPlan.name}`}
+                    ? tr(`Mejorar a ${checkoutPlan.name}`, `Upgrade to ${checkoutPlan.name}`)
+                    : tr(`Activar ${checkoutPlan.name}`, `Activate ${checkoutPlan.name}`)}
                 </h3>
                 <p className="text-xs text-zinc-400">
                   {checkoutPlan.upgradeAction === 'UPGRADE'
-                    ? 'Tu plan actual será reemplazado con el saldo a favor aplicado y renovación reiniciada.'
-                    : 'Revisa los días incluidos y elige cómo deseas completar tu pago.'}
+                    ? tr(
+                        'Tu plan actual será reemplazado con el saldo a favor aplicado y renovación reiniciada.',
+                        'Your current plan will be replaced with your prorated credit applied and a fresh billing period.',
+                      )
+                    : tr(
+                        'Revisa los días incluidos y elige cómo deseas completar tu pago.',
+                        'Review the included days and choose how to complete your payment.',
+                      )}
                 </p>
               </div>
               <button
@@ -912,28 +1031,32 @@ export function SubscriptionsView() {
               {/* Resumen de días y desglose de precio / prorrateo */}
               <div className="space-y-2 rounded-2xl border border-cyan-500/30 bg-cyan-950/20 p-4 text-xs">
                 <div className="flex items-center justify-between text-zinc-300">
-                  <span>Duración base del nuevo plan:</span>
-                  <span className="font-semibold text-white">{checkoutPlan.durationDays} días</span>
+                  <span>{tr('Duración base del nuevo plan:', 'Base plan duration:')}</span>
+                  <span className="font-semibold text-white">
+                    {t('subs.durationDays', { days: checkoutPlan.durationDays })}
+                  </span>
                 </div>
                 {checkoutPlan.eligibleBonusDays > 0 && (
                   <div className="flex items-center justify-between text-fuchsia-300">
                     <span className="inline-flex items-center gap-1 font-medium">
                       <Gift className="h-3.5 w-3.5" />
-                      Días gratuitos promocionales:
+                      {tr('Días gratuitos promocionales:', 'Promotional bonus days:')}
                     </span>
-                    <span className="font-bold">+{checkoutPlan.eligibleBonusDays} días gratis</span>
+                    <span className="font-bold">
+                      {t('subs.bonusDays', { days: checkoutPlan.eligibleBonusDays })}
+                    </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between border-b border-zinc-800 pb-2 text-sm font-bold text-cyan-200">
-                  <span>Total de días que recibirás:</span>
-                  <span>{checkoutPlan.totalDaysWithBonus} días</span>
+                  <span>{tr('Total de días que recibirás:', 'Total days you will receive:')}</span>
+                  <span>{t('subs.durationDays', { days: checkoutPlan.totalDaysWithBonus })}</span>
                 </div>
 
                 {/* Desglose financiero transparente */}
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-zinc-300">
                     <span className="flex flex-wrap items-center gap-1.5">
-                      Costo del nuevo plan:
+                      {tr('Costo del nuevo plan:', 'New plan price:')}
                       {checkoutPlan.isDiscountEligible && checkoutPlan.discountLabel && (
                         <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                           {checkoutPlan.discountLabel}
@@ -956,23 +1079,22 @@ export function SubscriptionsView() {
                   {checkoutPlan.proration && checkoutPlan.proration.creditAmount > 0 && (
                     <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-200">
                       <div className="flex items-center justify-between font-bold">
-                        <span>Saldo a favor por días restantes:</span>
+                        <span>{tr('Saldo a favor por días restantes:', 'Credit for remaining days:')}</span>
                         <span className="text-emerald-300">
                           -${checkoutPlan.proration.creditAmount.toFixed(2)} USD
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-emerald-200/80">
-                        {checkoutPlan.proration.remainingDays} días restantes de{' '}
-                        {checkoutPlan.proration.currentPlanName} ($
-                        {checkoutPlan.proration.dailyRate.toFixed(2)}/día). Al completarse el pago,
-                        tu plan anterior pasará a EXPIRADO y el nuevo iniciará por{' '}
-                        {checkoutPlan.totalDaysWithBonus} días completos.
+                        {tr(
+                          `${checkoutPlan.proration.remainingDays} días restantes de ${checkoutPlan.proration.currentPlanName} ($${checkoutPlan.proration.dailyRate.toFixed(2)}/día). Al completarse el pago, tu plan anterior pasará a EXPIRADO y el nuevo iniciará por ${checkoutPlan.totalDaysWithBonus} días completos.`,
+                          `${checkoutPlan.proration.remainingDays} days remaining on ${checkoutPlan.proration.currentPlanName} ($${checkoutPlan.proration.dailyRate.toFixed(2)}/day). Upon payment, your previous plan expires and the new one starts for a full ${checkoutPlan.totalDaysWithBonus} days.`,
+                        )}
                       </p>
                     </div>
                   )}
 
                   <div className="flex items-center justify-between border-t border-zinc-800 pt-2 text-sm font-extrabold text-white">
-                    <span>Total a pagar ahora:</span>
+                    <span>{tr('Total a pagar ahora:', 'Total due now:')}</span>
                     <span className="text-base text-emerald-300">
                       ${checkoutPlan.effectivePriceToPay.toFixed(2)} USD
                     </span>
@@ -985,12 +1107,15 @@ export function SubscriptionsView() {
                 <>
                   <div className="space-y-2">
                     <label className="text-xs font-semibold text-zinc-300">
-                      Selecciona una forma de pago
+                      {tr('Selecciona una forma de pago', 'Select a payment method')}
                     </label>
                     {paymentMethods.length === 0 ? (
                       <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
                         <AlertTriangle className="h-4 w-4 shrink-0" />
-                        No hay formas de pago activas configuradas por el administrador.
+                        {tr(
+                          'No hay formas de pago activas configuradas por el administrador.',
+                          'No active payment methods are configured by the administrator.',
+                        )}
                       </div>
                     ) : (
                       <div className="grid gap-2 sm:grid-cols-3">
@@ -1017,7 +1142,7 @@ export function SubscriptionsView() {
                               <span className="text-xs font-bold">{method.name}</span>
                               {isDirect && (
                                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold text-emerald-300 uppercase">
-                                  Instantáneo
+                                  {tr('Instantáneo', 'Instant')}
                                 </span>
                               )}
                             </button>
@@ -1032,31 +1157,44 @@ export function SubscriptionsView() {
                     <div className="space-y-2 rounded-xl border border-blue-500/35 bg-blue-950/20 p-4 text-xs text-blue-100">
                       <div className="flex items-center gap-2 font-bold text-white">
                         <ShieldCheck className="h-4 w-4 text-blue-400" />
-                        Pago Directo Oficial con PayPal
+                        {tr('Pago Directo Oficial con PayPal', 'Official Direct PayPal Checkout')}
                       </div>
                       <p className="leading-relaxed text-blue-100/80">
-                        Serás redirigido de forma segura al checkout oficial de PayPal para aprobar
-                        el pago de{' '}
+                        {tr(
+                          'Serás redirigido de forma segura al checkout oficial de PayPal para aprobar el pago de',
+                          'You will be securely redirected to official PayPal checkout to approve the payment of',
+                        )}{' '}
                         <strong className="text-white">
                           ${checkoutPlan.effectivePriceToPay.toFixed(2)} USD
                         </strong>
-                        . Al confirmar, tu plan se activará al instante y enviaremos tu factura al
-                        correo sin esperas manuales.
+                        .{' '}
+                        {tr(
+                          'Al confirmar, tu plan se activará al instante y enviaremos tu factura al correo sin esperas manuales.',
+                          'Upon confirmation, your plan activates instantly and your invoice will be emailed automatically.',
+                        )}
                       </p>
                     </div>
                   ) : selectedMethod?.providerType === 'BINANCE_PAY' ? (
                     <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-xs text-amber-100">
                       <div className="flex items-center gap-2 font-bold text-white">
                         <QrCode className="h-4 w-4 text-amber-400" />
-                        Pago Directo Oficial con Binance Pay (USDT)
+                        {tr(
+                          'Pago Directo Oficial con Binance Pay (USDT)',
+                          'Official Direct Binance Pay Checkout (USDT)',
+                        )}
                       </div>
                       <p className="leading-relaxed text-amber-100/80">
-                        Generaremos una orden oficial de Binance Pay por{' '}
+                        {tr(
+                          'Generaremos una orden oficial de Binance Pay por',
+                          'We will generate an official Binance Pay order for',
+                        )}{' '}
                         <strong className="text-white">
                           ${checkoutPlan.effectivePriceToPay.toFixed(2)} USDT
                         </strong>{' '}
-                        con código QR y enlace directo. Tu suscripción se activará automáticamente
-                        al completarse el pago y recibirás tu factura por correo.
+                        {tr(
+                          'con código QR y enlace directo. Tu suscripción se activará automáticamente al completarse el pago y recibirás tu factura por correo.',
+                          'with a QR code and direct link. Your subscription activates automatically upon payment and you will receive your invoice by email.',
+                        )}
                       </p>
                     </div>
                   ) : selectedMethod ? (
@@ -1065,7 +1203,10 @@ export function SubscriptionsView() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
                             <Wallet className="h-3.5 w-3.5 text-cyan-400" />
-                            Datos para pagar con {selectedMethod.name}
+                            {tr(
+                              `Datos para pagar con ${selectedMethod.name}`,
+                              `Payment instructions for ${selectedMethod.name}`,
+                            )}
                           </span>
                           <button
                             type="button"
@@ -1077,7 +1218,7 @@ export function SubscriptionsView() {
                             ) : (
                               <Copy className="h-3 w-3" />
                             )}
-                            Copiar
+                            {copiedDetails ? t('common.copied') : t('common.copy')}
                           </button>
                         </div>
                         <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-300">
@@ -1087,14 +1228,14 @@ export function SubscriptionsView() {
 
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-zinc-300">
-                          Número de referencia / comprobante <span className="text-rose-400">*</span>
+                          {t('subs.manualRefLabel')} <span className="text-rose-400">*</span>
                         </label>
                         <input
                           type="text"
                           required
                           value={paymentReference}
                           onChange={(e) => setPaymentReference(e.target.value)}
-                          placeholder="Ej: últimos 8 dígitos, referencia Zelle o Order ID"
+                          placeholder={t('subs.manualRefPlaceholder')}
                           className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                         />
                       </div>
@@ -1103,9 +1244,18 @@ export function SubscriptionsView() {
                 </>
               ) : (
                 <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
-                  El total a pagar es <strong>$0.00 USD</strong>
-                  {checkoutPlan.proration ? ' gracias a tu saldo a favor por prorrateo' : ''}. Tu
-                  nuevo plan se activará de forma inmediata al confirmar.
+                  {tr('El total a pagar es', 'Total due is')} <strong>$0.00 USD</strong>
+                  {checkoutPlan.proration
+                    ? tr(
+                        ' gracias a tu saldo a favor por prorrateo',
+                        ' thanks to your prorated balance credit',
+                      )
+                    : ''}
+                  .{' '}
+                  {tr(
+                    'Tu nuevo plan se activará de forma inmediata al confirmar.',
+                    'Your new plan will activate immediately upon confirmation.',
+                  )}
                 </div>
               )}
 
@@ -1115,7 +1265,7 @@ export function SubscriptionsView() {
                   onClick={() => setCheckoutPlan(null)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1127,12 +1277,12 @@ export function SubscriptionsView() {
                 >
                   {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {checkoutPlan.effectivePriceToPay <= 0
-                    ? 'Activar Gratis Ahora'
+                    ? tr('Activar Gratis Ahora', 'Activate Free Now')
                     : selectedMethod?.providerType === 'PAYPAL'
-                      ? `Pagar con PayPal ($${checkoutPlan.effectivePriceToPay.toFixed(2)} USD)`
+                      ? `${t('subs.payWithPaypal')} ($${checkoutPlan.effectivePriceToPay.toFixed(2)} USD)`
                       : selectedMethod?.providerType === 'BINANCE_PAY'
-                        ? `Pagar con Binance Pay ($${checkoutPlan.effectivePriceToPay.toFixed(2)} USDT)`
-                        : 'Enviar Comprobante'}
+                        ? `${t('subs.payWithBinance')} ($${checkoutPlan.effectivePriceToPay.toFixed(2)} USDT)`
+                        : t('subs.submitManual')}
                 </button>
               </div>
             </form>
@@ -1148,7 +1298,7 @@ export function SubscriptionsView() {
               <div>
                 <h3 className="flex items-center gap-2 text-base font-bold text-white">
                   <QrCode className="h-5 w-5 text-amber-400" />
-                  Completar pago en Binance Pay
+                  {tr('Completar pago en Binance Pay', 'Complete payment in Binance Pay')}
                 </h3>
                 <p className="text-xs text-zinc-400">
                   {binanceModal.planName} ·{' '}
@@ -1171,21 +1321,22 @@ export function SubscriptionsView() {
                 <div className="mx-auto w-fit rounded-2xl border border-zinc-800 bg-white p-3">
                   <img
                     src={binanceModal.qrCodeUrl}
-                    alt="Código QR de Binance Pay"
+                    alt={tr('Código QR de Binance Pay', 'Binance Pay QR Code')}
                     className="h-52 w-52 object-contain"
                   />
                 </div>
               )}
 
               <p className="text-xs leading-relaxed text-zinc-300">
-                Escanea el código QR desde tu app de Binance o abre el enlace oficial de checkout.
-                En cuanto Binance confirme el pago, tu suscripción se activará automáticamente y
-                recibirás tu factura por correo.
+                {tr(
+                  'Escanea el código QR desde tu app de Binance o abre el enlace oficial de checkout. En cuanto Binance confirme el pago, tu suscripción se activará automáticamente y recibirás tu factura por correo.',
+                  'Scan the QR code from your Binance app or open the official checkout link. Once Binance confirms payment, your subscription activates automatically and your invoice is emailed.',
+                )}
               </p>
 
               {binanceModal.merchantTradeNo && (
                 <p className="font-mono text-[11px] text-zinc-500">
-                  Orden: {binanceModal.merchantTradeNo}
+                  {tr('Orden', 'Order')}: {binanceModal.merchantTradeNo}
                 </p>
               )}
 
@@ -1194,10 +1345,10 @@ export function SubscriptionsView() {
                   href={binanceModal.checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-amber-400"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-600 tiksync-on-solid"
                 >
                   <ExternalLink className="h-4 w-4" />
-                  Abrir Checkout de Binance Pay
+                  {tr('Abrir Checkout de Binance Pay', 'Open Binance Pay Checkout')}
                 </a>
 
                 <button
@@ -1209,7 +1360,7 @@ export function SubscriptionsView() {
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
                 >
                   {isVerifyingGateway && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Ya completé el pago — Verificar ahora
+                  {tr('Ya completé el pago — Verificar ahora', 'I already paid — Verify now')}
                 </button>
 
                 <button
@@ -1219,7 +1370,7 @@ export function SubscriptionsView() {
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-50"
                 >
                   {isCancellingPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Cancelar esta orden
+                  {tr('Cancelar esta orden', 'Cancel this order')}
                 </button>
               </div>
             </div>

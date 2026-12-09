@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Code2, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { parseActionParamsJson, type ActionParams, type JsonValue } from '@tiksync/shared';
+import { useTranslation } from '../i18n';
 
 type ParamValueType = 'number' | 'string' | 'boolean';
 
@@ -13,16 +14,17 @@ interface ParamRow {
 
 const PRESET_PARAMS: ReadonlyArray<{
   key: string;
-  label: string;
+  labelEs: string;
+  labelEn: string;
   type: ParamValueType;
   defaultValue: string;
 }> = [
-  { key: 'duration', label: '+ Duración (s)', type: 'number', defaultValue: '10' },
-  { key: 'intensity', label: '+ Intensidad', type: 'number', defaultValue: '2' },
-  { key: 'speed', label: '+ Velocidad', type: 'number', defaultValue: '32' },
-  { key: 'amount', label: '+ Cantidad', type: 'number', defaultValue: '3' },
-  { key: 'power', label: '+ Fuerza', type: 'number', defaultValue: '50' },
-  { key: 'radius', label: '+ Radio', type: 'number', defaultValue: '15' },
+  { key: 'duration', labelEs: '+ Duración (s)', labelEn: '+ Duration (s)', type: 'number', defaultValue: '10' },
+  { key: 'intensity', labelEs: '+ Intensidad', labelEn: '+ Intensity', type: 'number', defaultValue: '2' },
+  { key: 'speed', labelEs: '+ Velocidad', labelEn: '+ Speed', type: 'number', defaultValue: '32' },
+  { key: 'amount', labelEs: '+ Cantidad', labelEn: '+ Amount', type: 'number', defaultValue: '3' },
+  { key: 'power', labelEs: '+ Fuerza', labelEn: '+ Power', type: 'number', defaultValue: '50' },
+  { key: 'radius', labelEs: '+ Radio', labelEn: '+ Radius', type: 'number', defaultValue: '15' },
 ];
 
 interface ParamEditorProps {
@@ -81,6 +83,7 @@ export function ParamEditor({
   helperText,
   showPresets = false,
 }: ParamEditorProps) {
+  const { tr } = useTranslation();
   const [mode, setMode] = useState<'visual' | 'json'>('visual');
   const [rows, setRows] = useState<ParamRow[]>(() => toRows(parseActionParamsJson(valueJson)));
   const [rawText, setRawText] = useState(valueJson || '{}');
@@ -149,13 +152,13 @@ export function ParamEditor({
     try {
       const parsed: unknown = JSON.parse(text);
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        setJsonError('Debe ser un objeto JSON (ej: {"amount": 5})');
+        setJsonError(tr('Debe ser un objeto JSON (ej: {"amount": 5})', 'Must be a JSON object (e.g. {"amount": 5})'));
         return;
       }
       setJsonError(null);
       onChangeJson(JSON.stringify(parsed));
     } catch {
-      setJsonError('JSON inválido');
+      setJsonError(tr('JSON inválido', 'Invalid JSON'));
     }
   };
 
@@ -192,7 +195,9 @@ export function ParamEditor({
       {mode === 'visual' ? (
         <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
           {rows.length === 0 ? (
-            <p className="text-xs text-zinc-500">Sin parámetros definidos (usará objeto vacío {'{}'}).</p>
+            <p className="text-xs text-zinc-500">
+              {tr('Sin parámetros definidos (usará objeto vacío {}).', 'No parameters defined (empty object {} will be used).')}
+            </p>
           ) : (
             <div className="space-y-2">
               {rows.map((row) => (
@@ -201,7 +206,7 @@ export function ParamEditor({
                     type="text"
                     value={row.key}
                     onChange={(e) => handleRowChange(row.id, { key: e.target.value })}
-                    placeholder="clave (ej: amount)"
+                    placeholder={tr('clave (ej: amount)', 'key (e.g. amount)')}
                     className="col-span-4 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                   />
                   <select
@@ -211,9 +216,9 @@ export function ParamEditor({
                     }
                     className="col-span-3 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-200 focus:border-fuchsia-500 focus:outline-none"
                   >
-                    <option value="number">Número</option>
-                    <option value="string">Texto</option>
-                    <option value="boolean">Booleano</option>
+                    <option value="number">{tr('Número', 'Number')}</option>
+                    <option value="string">{tr('Texto', 'String')}</option>
+                    <option value="boolean">{tr('Booleano', 'Boolean')}</option>
                   </select>
                   {row.type === 'boolean' ? (
                     <select
@@ -230,7 +235,7 @@ export function ParamEditor({
                       step="any"
                       value={row.value}
                       onChange={(e) => handleRowChange(row.id, { value: e.target.value })}
-                      placeholder="valor"
+                      placeholder={tr('valor', 'value')}
                       className="col-span-4 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                     />
                   )}
@@ -238,7 +243,7 @@ export function ParamEditor({
                     type="button"
                     onClick={() => handleRemoveRow(row.id)}
                     className="col-span-1 flex justify-center rounded-lg p-1.5 text-zinc-500 transition hover:bg-rose-500/15 hover:text-rose-400"
-                    title="Eliminar parámetro"
+                    title={tr('Eliminar parámetro', 'Delete parameter')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -254,7 +259,7 @@ export function ParamEditor({
               className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-fuchsia-500/60 hover:text-fuchsia-300"
             >
               <Plus className="h-3.5 w-3.5" />
-              Agregar parámetro
+              {tr('Agregar parámetro', 'Add parameter')}
             </button>
 
             {showPresets &&
@@ -267,7 +272,7 @@ export function ParamEditor({
                   onClick={() => handleAddPreset(preset)}
                   className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-cyan-300 transition hover:border-cyan-500/50 hover:bg-cyan-500/10"
                 >
-                  {preset.label}
+                  {tr(preset.labelEs, preset.labelEn)}
                 </button>
               ))}
           </div>

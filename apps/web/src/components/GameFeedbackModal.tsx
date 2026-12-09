@@ -19,6 +19,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { useTranslation, type TranslationKey } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -37,33 +38,33 @@ interface GameFeedbackModalProps {
 
 const STATUS_META: Record<
   GameFeedbackStatus,
-  { label: string; badgeClass: string; Icon: typeof Clock }
+  { labelKey: TranslationKey; badgeClass: string; Icon: typeof Clock }
 > = {
   OPEN: {
-    label: 'Abierto',
+    labelKey: 'feedback.status.OPEN',
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
     Icon: Clock,
   },
   IN_REVIEW: {
-    label: 'En revisión',
+    labelKey: 'feedback.status.IN_REVIEW',
     badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
     Icon: RefreshCw,
   },
   RESOLVED: {
-    label: 'Resuelto',
+    labelKey: 'feedback.status.RESOLVED',
     badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
     Icon: CheckCircle2,
   },
   DISMISSED: {
-    label: 'Descartado',
+    labelKey: 'feedback.status.DISMISSED',
     badgeClass: 'border-zinc-700 bg-zinc-800/80 text-zinc-400',
     Icon: XCircle,
   },
 };
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat('es', {
+    return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -76,6 +77,7 @@ function formatDate(iso: string): string {
 }
 
 export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProps) {
+  const { t, tr, locale } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
   const [activeTab, setActiveTab] = useState<'create' | 'history'>('create');
@@ -95,13 +97,13 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
         const list = await api.getMyGameFeedback(scope === 'game' ? currentGameId : undefined);
         setMyReports(list);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'No se pudo cargar tu historial de reportes.';
+        const msg = err instanceof Error ? err.message : t('feedback.loadError');
         pushToast('error', msg);
       } finally {
         setIsLoadingHistory(false);
       }
     },
-    [pushToast],
+    [pushToast, t],
   );
 
   useEffect(() => {
@@ -147,15 +149,21 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
       pushToast(
         'success',
         type === 'BUG'
-          ? 'Error reportado correctamente. El equipo administrativo lo revisará pronto.'
-          : 'Sugerencia de mejora enviada. ¡Gracias por ayudarnos a mejorar TikSync!',
+          ? tr(
+              'Error reportado correctamente. El equipo administrativo lo revisará pronto.',
+              'Bug reported successfully. Our team will review it soon.',
+            )
+          : tr(
+              'Sugerencia de mejora enviada. ¡Gracias por ayudarnos a mejorar TikSync!',
+              'Improvement suggestion sent. Thank you for helping us improve TikSync!',
+            ),
       );
       setTitle('');
       setDescription('');
       await loadMyReports(historyScope, game.id);
       setActiveTab('history');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo enviar el reporte.';
+      const msg = err instanceof Error ? err.message : t('feedback.sendError');
       pushToast('error', msg);
     } finally {
       setIsSubmitting(false);
@@ -196,7 +204,10 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
               )}
             </div>
             <p className="mt-1 text-xs text-zinc-400">
-              Reporta un problema técnico o sugiere mejoras para este juego interactivo.
+              {tr(
+                'Reporta un problema técnico o sugiere mejoras para este juego interactivo.',
+                'Report a technical issue or suggest improvements for this interactive game.',
+              )}
             </p>
           </div>
 
@@ -205,7 +216,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
             disabled={isSubmitting}
             onClick={onClose}
             className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
-            aria-label="Cerrar modal"
+            aria-label={t('common.closeModal')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -223,7 +234,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
             }`}
           >
             <Send className="h-3.5 w-3.5" />
-            Nuevo Reporte / Sugerencia
+            {tr('Nuevo Reporte / Sugerencia', 'New Report / Suggestion')}
           </button>
           <button
             type="button"
@@ -238,7 +249,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
             }`}
           >
             <ClipboardList className="h-3.5 w-3.5" />
-            Mis reportes enviados
+            {tr('Mis reportes enviados', 'My submitted reports')}
             <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-bold text-zinc-200">
               {myReports.length}
             </span>
@@ -252,7 +263,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
               {/* Selector de tipo */}
               <div>
                 <label className="mb-2 block text-xs font-semibold text-zinc-300">
-                  ¿Qué deseas enviar?
+                  {tr('¿Qué deseas enviar?', 'What would you like to submit?')}
                 </label>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
@@ -274,9 +285,12 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                       <Bug className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-white">Reportar un Error</p>
+                      <p className="text-xs font-bold text-white">{t('feedback.typeBug')}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                        Fallos en acciones, eventos que no se disparan o bugs en Roblox.
+                        {tr(
+                          'Fallos en acciones, eventos que no se disparan o bugs en Roblox.',
+                          'Action glitches, events not firing, or bugs inside Roblox.',
+                        )}
                       </p>
                     </div>
                   </button>
@@ -300,9 +314,12 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                       <Lightbulb className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-white">Sugerir una Mejora</p>
+                      <p className="text-xs font-bold text-white">{t('feedback.typeImprovement')}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                        Nuevas acciones, efectos visuales o ideas para hacer el live más divertido.
+                        {tr(
+                          'Nuevas acciones, efectos visuales o ideas para hacer el live más divertido.',
+                          'New actions, visual effects, or ideas to make streams more fun.',
+                        )}
                       </p>
                     </div>
                   </button>
@@ -315,7 +332,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   htmlFor="feedback-title"
                   className="mb-1.5 block text-xs font-semibold text-zinc-300"
                 >
-                  Título breve
+                  {t('feedback.titleLabel')}
                 </label>
                 <input
                   id="feedback-title"
@@ -327,8 +344,14 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
                     type === 'BUG'
-                      ? 'Ej. El sabotaje de gravedad no se reinicia al morir'
-                      : 'Ej. Añadir efecto de cámara lenta por 10 segundos'
+                      ? tr(
+                          'Ej. El sabotaje de gravedad no se reinicia al morir',
+                          'e.g. Gravity sabotage does not reset on respawn',
+                        )
+                      : tr(
+                          'Ej. Añadir efecto de cámara lenta por 10 segundos',
+                          'e.g. Add a 10-second slow-motion effect',
+                        )
                   }
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30"
                 />
@@ -340,7 +363,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   htmlFor="feedback-description"
                   className="mb-1.5 block text-xs font-semibold text-zinc-300"
                 >
-                  Descripción detallada
+                  {t('feedback.descLabel')}
                 </label>
                 <textarea
                   id="feedback-description"
@@ -352,13 +375,19 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={
                     type === 'BUG'
-                      ? 'Explica qué ocurrió, qué regalo o evento lo disparó y cómo podemos reproducirlo...'
-                      : 'Cuéntanos los detalles de tu idea y cómo beneficiaría tus transmisiones en vivo...'
+                      ? tr(
+                          'Explica qué ocurrió, qué regalo o evento lo disparó y cómo podemos reproducirlo...',
+                          'Explain what happened, which gift or event triggered it, and how to reproduce it...',
+                        )
+                      : tr(
+                          'Cuéntanos los detalles de tu idea y cómo beneficiaría tus transmisiones en vivo...',
+                          'Share the details of your idea and how it would improve your live streams...',
+                        )
                   }
                   className="w-full resize-y rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/30"
                 />
                 <p className="mt-1 text-right text-[11px] text-zinc-500">
-                  {description.length} / 4000 caracteres
+                  {description.length} / 4000 {tr('caracteres', 'characters')}
                 </p>
               </div>
 
@@ -370,7 +399,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   onClick={onClose}
                   className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -382,7 +411,9 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   ) : (
                     <Send className="h-3.5 w-3.5" />
                   )}
-                  Enviar {type === 'BUG' ? 'Reporte' : 'Sugerencia'}
+                  {type === 'BUG'
+                    ? tr('Enviar Reporte', 'Submit Bug Report')
+                    : tr('Enviar Sugerencia', 'Submit Suggestion')}
                 </button>
               </div>
             </form>
@@ -400,7 +431,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Solo {game.name}
+                    {tr('Solo', 'Only')} {game.name}
                   </button>
                   <button
                     type="button"
@@ -411,7 +442,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Todos mis juegos
+                    {tr('Todos mis juegos', 'All my games')}
                   </button>
                 </div>
 
@@ -421,24 +452,30 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
                 >
                   <RefreshCw className={`h-3 w-3 ${isLoadingHistory ? 'animate-spin' : ''}`} />
-                  Actualizar
+                  {t('common.refresh')}
                 </button>
               </div>
 
               {isLoadingHistory ? (
                 <div className="flex flex-col items-center justify-center gap-2 py-12 text-zinc-400">
                   <Loader2 className="h-6 w-6 animate-spin text-fuchsia-400" />
-                  <p className="text-xs">Cargando tus reportes enviados...</p>
+                  <p className="text-xs">
+                    {tr('Cargando tus reportes enviados...', 'Loading your submitted reports...')}
+                  </p>
                 </div>
               ) : myReports.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/50 p-8 text-center">
                   <ClipboardList className="mx-auto h-8 w-8 text-zinc-600" />
                   <p className="mt-2.5 text-sm font-semibold text-zinc-300">
-                    Aún no has enviado reportes
-                    {historyScope === 'game' ? ` para ${game.name}` : ''}
+                    {historyScope === 'game'
+                      ? tr(`Aún no has enviado reportes para ${game.name}`, `You haven't submitted reports for ${game.name} yet`)
+                      : tr('Aún no has enviado reportes', 'You haven’t submitted any reports yet')}
                   </p>
                   <p className="mt-1 text-xs text-zinc-500">
-                    Cuando reportes un error o envíes una sugerencia podrás seguir su estado aquí.
+                    {tr(
+                      'Cuando reportes un error o envíes una sugerencia podrás seguir su estado aquí.',
+                      'When you report a bug or submit a suggestion, you can track its status here.',
+                    )}
                   </p>
                   <button
                     type="button"
@@ -446,7 +483,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-zinc-700"
                   >
                     <Send className="h-3.5 w-3.5 text-cyan-400" />
-                    Enviar primer reporte
+                    {tr('Enviar primer reporte', 'Submit first report')}
                   </button>
                 </div>
               ) : (
@@ -465,12 +502,12 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                             {report.type === 'BUG' ? (
                               <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300 uppercase">
                                 <Bug className="h-2.5 w-2.5" />
-                                Error
+                                {tr('Error', 'Bug')}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold text-cyan-300 uppercase">
                                 <Lightbulb className="h-2.5 w-2.5" />
-                                Mejora
+                                {tr('Mejora', 'Improvement')}
                               </span>
                             )}
 
@@ -478,7 +515,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${statusMeta.badgeClass}`}
                             >
                               <StatusIcon className="h-2.5 w-2.5" />
-                              {statusMeta.label}
+                              {t(statusMeta.labelKey)}
                             </span>
 
                             {historyScope === 'all' && report.game && (
@@ -489,7 +526,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                           </div>
 
                           <span className="text-[11px] text-zinc-500">
-                            {formatDate(report.createdAt)}
+                            {formatDate(report.createdAt, locale)}
                           </span>
                         </div>
 
@@ -502,7 +539,7 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                           <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-violet-300">
                               <MessageSquareReply className="h-3.5 w-3.5" />
-                              Respuesta del Administrador
+                              {t('feedback.adminReply')}
                             </div>
                             <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-zinc-200">
                               {report.adminNotes}

@@ -28,6 +28,7 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -45,9 +46,9 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-function formatDateShort(iso: string): string {
+function formatDateShort(iso: string, locale: string): string {
   try {
-    return new Date(iso).toLocaleDateString('es-ES', {
+    return new Date(iso).toLocaleDateString(locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -57,16 +58,16 @@ function formatDateShort(iso: string): string {
   }
 }
 
-function formatTimeAgo(iso: string): string {
+function formatTimeAgo(iso: string, isEn: boolean): string {
   try {
     const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-    if (diffSec < 60) return `hace ${diffSec}s`;
+    if (diffSec < 60) return isEn ? `${diffSec}s ago` : `hace ${diffSec}s`;
     const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `hace ${diffMin}m`;
+    if (diffMin < 60) return isEn ? `${diffMin}m ago` : `hace ${diffMin}m`;
     const diffHrs = Math.floor(diffMin / 60);
-    if (diffHrs < 24) return `hace ${diffHrs}h`;
+    if (diffHrs < 24) return isEn ? `${diffHrs}h ago` : `hace ${diffHrs}h`;
     const diffDays = Math.floor(diffHrs / 24);
-    return `hace ${diffDays}d`;
+    return isEn ? `${diffDays}d ago` : `hace ${diffDays}d`;
   } catch {
     return '';
   }
@@ -76,6 +77,8 @@ export function AdminDashboardPanel({
   onNavigateTab,
   onSyncBadges,
 }: AdminDashboardPanelProps) {
+  const { t, tr, locale, language } = useTranslation();
+  const isEn = language === 'en';
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
@@ -98,10 +101,7 @@ export function AdminDashboardPanel({
         });
       } catch (err: unknown) {
         if (!silent) {
-          const msg =
-            err instanceof Error
-              ? err.message
-              : 'No se pudieron cargar las métricas del dashboard.';
+          const msg = err instanceof Error ? err.message : t('adminDash.loadError');
           pushToast('error', msg);
         }
       } finally {
@@ -109,7 +109,7 @@ export function AdminDashboardPanel({
         setIsRefreshing(false);
       }
     },
-    [onSyncBadges, pushToast],
+    [onSyncBadges, pushToast, t],
   );
 
   useEffect(() => {
@@ -124,7 +124,9 @@ export function AdminDashboardPanel({
     return (
       <div className="flex h-80 flex-col items-center justify-center gap-3 text-zinc-400">
         <Loader2 className="h-8 w-8 animate-spin text-fuchsia-400" />
-        <p className="text-sm">Consolidando métricas ejecutivas de TikSync...</p>
+        <p className="text-sm">
+          {tr('Consolidando métricas ejecutivas de TikSync...', 'Consolidating TikSync executive metrics...')}
+        </p>
       </div>
     );
   }
@@ -132,14 +134,14 @@ export function AdminDashboardPanel({
   if (!stats) {
     return (
       <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center">
-        <p className="text-sm text-zinc-400">No se pudieron cargar las estadísticas.</p>
+        <p className="text-sm text-zinc-400">{t('adminDash.loadError')}</p>
         <button
           type="button"
           onClick={() => void loadStats(false)}
           className="mt-3 inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Reintentar
+          {t('common.retry')}
         </button>
       </div>
     );
@@ -154,21 +156,20 @@ export function AdminDashboardPanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold tracking-tight text-white">Dashboard Ejecutivo</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-white">{t('adminDash.title')}</h2>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-              En Tiempo Real
+              {tr('En Tiempo Real', 'Real-Time')}
             </span>
           </div>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Pulso en vivo, crecimiento de usuarios, suscripciones, finanzas y salud operativa de la
-            plataforma.
+            {t('adminDash.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-zinc-500">
-            Actualizado {new Date(stats.generatedAt).toLocaleTimeString('es-ES')}
+            {tr('Actualizado', 'Updated')} {new Date(stats.generatedAt).toLocaleTimeString(locale)}
           </span>
           <button
             type="button"
@@ -177,20 +178,17 @@ export function AdminDashboardPanel({
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-cyan-500/40 hover:bg-zinc-800 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-cyan-300' : ''}`} />
-            Actualizar
+            {t('common.refresh')}
           </button>
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* KPI CARDS SUPERIORES (Pulso, Usuarios, Finanzas, Eventos)           */}
-      {/* =================================================================== */}
+      {/* KPI CARDS SUPERIORES */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Streamers en Vivo + Usuarios Conectados */}
         <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-zinc-900/90 to-zinc-950 p-5 shadow-lg shadow-cyan-950/10">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold tracking-wide text-cyan-300 uppercase">
-              Pulso en Vivo
+              {t('adminDash.livePulse')}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/15 text-cyan-300">
               <Radio className="h-4 w-4" />
@@ -200,25 +198,26 @@ export function AdminDashboardPanel({
             <span className="text-3xl font-extrabold text-white">
               {stats.realtime.liveStreamersCount}
             </span>
-            <span className="text-xs font-medium text-zinc-400">streamers en TikTok Live</span>
+            <span className="text-xs font-medium text-zinc-400">
+              {tr('streamers en TikTok Live', 'streamers on TikTok Live')}
+            </span>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs">
             <span className="inline-flex items-center gap-1.5 text-zinc-400">
               <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-              Conectados web
+              {tr('Conectados web', 'Web connected')}
             </span>
             <span className="font-bold text-emerald-300">
-              {stats.realtime.uniqueConnectedUsersCount} usuarios ({stats.realtime.connectedSocketsCount}{' '}
-              sockets)
+              {stats.realtime.uniqueConnectedUsersCount} {tr('usuarios', 'users')} (
+              {stats.realtime.connectedSocketsCount} sockets)
             </span>
           </div>
         </div>
 
-        {/* KPI 2: Usuarios Registrados */}
         <div className="rounded-2xl border border-fuchsia-500/30 bg-gradient-to-br from-fuchsia-500/10 via-zinc-900/90 to-zinc-950 p-5 shadow-lg shadow-fuchsia-950/10">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold tracking-wide text-fuchsia-300 uppercase">
-              Usuarios Registrados
+              {t('adminDash.usersTotal')}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/15 text-fuchsia-300">
               <Users className="h-4 w-4" />
@@ -227,22 +226,23 @@ export function AdminDashboardPanel({
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-white">{stats.users.total}</span>
             <span className="text-xs font-medium text-zinc-400">
-              ({stats.users.activeCount} activos)
+              ({stats.users.activeCount} {tr('activos', 'active')})
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs">
             <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
-              <UserPlus className="h-3.5 w-3.5" />+{stats.users.newToday} hoy
+              <UserPlus className="h-3.5 w-3.5" />+{stats.users.newToday} {tr('hoy', 'today')}
             </span>
-            <span className="text-zinc-400">+{stats.users.newLast7Days} últimos 7 días</span>
+            <span className="text-zinc-400">
+              +{stats.users.newLast7Days} {tr('últimos 7 días', 'last 7 days')}
+            </span>
           </div>
         </div>
 
-        {/* KPI 3: Ingresos del Mes y Total */}
         <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-zinc-900/90 to-zinc-950 p-5 shadow-lg shadow-emerald-950/10">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
-              Ingresos del Mes
+              {t('adminDash.monthlyRevenue')}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
               <DollarSign className="h-4 w-4" />
@@ -253,22 +253,21 @@ export function AdminDashboardPanel({
               {formatCurrency(stats.finance.revenueThisMonth)}
             </span>
             <span className="text-xs text-zinc-400">
-              ({stats.finance.approvedPaymentsThisMonth} pagos)
+              ({stats.finance.approvedPaymentsThisMonth} {tr('pagos', 'payments')})
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs">
-            <span className="text-zinc-400">Histórico total</span>
+            <span className="text-zinc-400">{tr('Histórico total', 'All-time total')}</span>
             <span className="font-bold text-emerald-300">
               {formatCurrency(stats.finance.revenueTotal)}
             </span>
           </div>
         </div>
 
-        {/* KPI 4: Eventos Procesados en Roblox */}
         <div className="rounded-2xl border border-violet-500/30 bg-gradient-to-br from-violet-500/10 via-zinc-900/90 to-zinc-950 p-5 shadow-lg shadow-violet-950/10">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold tracking-wide text-violet-300 uppercase">
-              Eventos Procesados
+              {tr('Eventos Procesados', 'Processed Events')}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/15 text-violet-300">
               <Zap className="h-4 w-4" />
@@ -278,20 +277,18 @@ export function AdminDashboardPanel({
             <span className="text-3xl font-extrabold text-white">
               {stats.activity.eventsLast24h.toLocaleString()}
             </span>
-            <span className="text-xs font-medium text-zinc-400">últimas 24h</span>
+            <span className="text-xs font-medium text-zinc-400">{tr('últimas 24h', 'last 24h')}</span>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs">
-            <span className="text-zinc-400">Total histórico</span>
+            <span className="text-zinc-400">{tr('Total histórico', 'All-time total')}</span>
             <span className="font-bold text-violet-300">
-              {stats.activity.eventsTotal.toLocaleString()} acciones
+              {stats.activity.eventsTotal.toLocaleString()} {tr('acciones', 'actions')}
             </span>
           </div>
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* ACCESO RÁPIDO A PAGOS PENDIENTES (Destacado si hay comprobantes)    */}
-      {/* =================================================================== */}
+      {/* ACCESO RÁPIDO A PAGOS PENDIENTES */}
       <div
         className={`rounded-2xl border p-5 transition ${
           stats.finance.pendingPaymentsCount > 0
@@ -312,7 +309,9 @@ export function AdminDashboardPanel({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white">Pagos Pendientes de Aprobación</h3>
+                <h3 className="text-sm font-bold text-white">
+                  {tr('Pagos Pendientes de Aprobación', 'Payments Pending Approval')}
+                </h3>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                     stats.finance.pendingPaymentsCount > 0
@@ -325,8 +324,14 @@ export function AdminDashboardPanel({
               </div>
               <p className="mt-0.5 text-xs text-zinc-400">
                 {stats.finance.pendingPaymentsCount > 0
-                  ? 'Comprobantes manuales (Binance Pay, Zelle, Pago Móvil) esperando validación del Administrador.'
-                  : 'Todo al día. No hay pagos manuales pendientes de revisión.'}
+                  ? tr(
+                      'Comprobantes manuales (Binance Pay, Zelle, Pago Móvil) esperando validación del Administrador.',
+                      'Manual receipts waiting for Administrator approval.',
+                    )
+                  : tr(
+                      'Todo al día. No hay pagos manuales pendientes de revisión.',
+                      'All caught up. No manual payments pending review.',
+                    )}
               </p>
             </div>
           </div>
@@ -336,11 +341,11 @@ export function AdminDashboardPanel({
             onClick={() => onNavigateTab('subscriptions')}
             className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
               stats.finance.pendingPaymentsCount > 0
-                ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                ? 'bg-amber-500 text-white hover:bg-amber-600 tiksync-on-solid'
                 : 'border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
             }`}
           >
-            Revisar Comprobantes
+            {tr('Revisar Comprobantes', 'Review Receipts')}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -350,12 +355,12 @@ export function AdminDashboardPanel({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-zinc-800 text-[11px] text-zinc-500 uppercase">
-                  <th className="px-3.5 py-2.5 font-semibold">Usuario</th>
+                  <th className="px-3.5 py-2.5 font-semibold">{tr('Usuario', 'User')}</th>
                   <th className="px-3.5 py-2.5 font-semibold">Plan</th>
-                  <th className="px-3.5 py-2.5 font-semibold">Método</th>
-                  <th className="px-3.5 py-2.5 font-semibold">Referencia</th>
-                  <th className="px-3.5 py-2.5 font-semibold text-right">Monto</th>
-                  <th className="px-3.5 py-2.5 font-semibold text-right">Fecha</th>
+                  <th className="px-3.5 py-2.5 font-semibold">{tr('Método', 'Method')}</th>
+                  <th className="px-3.5 py-2.5 font-semibold">{tr('Referencia', 'Reference')}</th>
+                  <th className="px-3.5 py-2.5 font-semibold text-right">{tr('Monto', 'Amount')}</th>
+                  <th className="px-3.5 py-2.5 font-semibold text-right">{t('common.date')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
@@ -370,13 +375,13 @@ export function AdminDashboardPanel({
                       {p.paymentMethodName ?? p.providerType ?? 'Manual'}
                     </td>
                     <td className="px-3.5 py-2.5 font-mono text-[11px] text-cyan-300">
-                      {p.paymentReference || 'Sin ref.'}
+                      {p.paymentReference || tr('Sin ref.', 'No ref.')}
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-bold text-amber-300">
                       {formatCurrency(p.amountPaid)}
                     </td>
                     <td className="px-3.5 py-2.5 text-right text-zinc-400">
-                      {formatTimeAgo(p.createdAt)}
+                      {formatTimeAgo(p.createdAt, isEn)}
                     </td>
                   </tr>
                 ))}
@@ -386,11 +391,8 @@ export function AdminDashboardPanel({
         )}
       </div>
 
-      {/* =================================================================== */}
-      {/* FILA 2: Streamers en Vivo + Planes Activos y Alertas de Vencimiento */}
-      {/* =================================================================== */}
+      {/* FILA 2: Streamers en Vivo + Planes Activos */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Streamers en Vivo Ahora */}
         <section className="flex flex-col space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 lg:col-span-7">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -399,10 +401,13 @@ export function AdminDashboardPanel({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white">
-                  Streamers en Vivo Ahora ({stats.realtime.liveStreamersCount})
+                  {t('adminDash.liveStreamersList')} ({stats.realtime.liveStreamersCount})
                 </h3>
                 <p className="text-[11px] text-zinc-400">
-                  Sesiones activas de TikTok Live conectadas a Roblox en este instante.
+                  {tr(
+                    'Sesiones activas de TikTok Live conectadas a Roblox en este instante.',
+                    'Active TikTok Live sessions connected to Roblox right now.',
+                  )}
                 </p>
               </div>
             </div>
@@ -412,10 +417,13 @@ export function AdminDashboardPanel({
             <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 py-10 text-center">
               <Radio className="h-8 w-8 text-zinc-600" />
               <p className="mt-2 text-xs font-medium text-zinc-400">
-                No hay transmisiones de TikTok Live activas en este momento.
+                {t('adminDash.noLiveStreamers')}
               </p>
               <p className="mt-0.5 text-[11px] text-zinc-500">
-                Cuando un streamer conecte su canal, aparecerá aquí con su juego y eventos en vivo.
+                {tr(
+                  'Cuando un streamer conecte su canal, aparecerá aquí con su juego y eventos en vivo.',
+                  'When a streamer connects their channel, they will appear here with their game and live events.',
+                )}
               </p>
             </div>
           ) : (
@@ -436,7 +444,7 @@ export function AdminDashboardPanel({
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
                       <span className="inline-flex items-center gap-1 text-fuchsia-300">
                         <Gamepad2 className="h-3 w-3" />
-                        {streamer.gameName ?? 'Sin juego activo'}
+                        {streamer.gameName ?? tr('Sin juego activo', 'No active game')}
                       </span>
                       {streamer.robloxUsername && (
                         <span>Roblox: {streamer.robloxUsername}</span>
@@ -444,7 +452,7 @@ export function AdminDashboardPanel({
                       {streamer.connectedSince && (
                         <span className="inline-flex items-center gap-1 text-zinc-500">
                           <Clock className="h-3 w-3" />
-                          {formatTimeAgo(streamer.connectedSince)}
+                          {formatTimeAgo(streamer.connectedSince, isEn)}
                         </span>
                       )}
                     </div>
@@ -453,7 +461,7 @@ export function AdminDashboardPanel({
                   <div className="flex shrink-0 items-center gap-3">
                     <div className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-center">
                       <p className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
-                        <Eye className="h-3 w-3 text-cyan-400" /> Viewers
+                        <Eye className="h-3 w-3 text-cyan-400" /> {t('live.viewers')}
                       </p>
                       <p className="text-xs font-bold text-white">
                         {streamer.viewerCount.toLocaleString()}
@@ -461,7 +469,7 @@ export function AdminDashboardPanel({
                     </div>
                     <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-1.5 text-center">
                       <p className="inline-flex items-center gap-1 text-[10px] text-fuchsia-300">
-                        <Zap className="h-3 w-3" /> Eventos
+                        <Zap className="h-3 w-3" /> {tr('Eventos', 'Events')}
                       </p>
                       <p className="text-xs font-extrabold text-white">
                         {streamer.sessionEventsCount.toLocaleString()}
@@ -483,11 +491,12 @@ export function AdminDashboardPanel({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white">
-                  Planes Activos ({stats.subscriptions.totalActive})
+                  {tr('Planes Activos', 'Active Plans')} ({stats.subscriptions.totalActive})
                 </h3>
                 <p className="text-[11px] text-zinc-400">
-                  {stats.subscriptions.totalPaidActive} pagos · {stats.subscriptions.totalTrialActive}{' '}
-                  trial · {stats.subscriptions.totalFreeUsers} gratis
+                  {stats.subscriptions.totalPaidActive} {tr('pagos', 'paid')} ·{' '}
+                  {stats.subscriptions.totalTrialActive} trial · {stats.subscriptions.totalFreeUsers}{' '}
+                  {tr('gratis', 'free')}
                 </p>
               </div>
             </div>
@@ -496,7 +505,7 @@ export function AdminDashboardPanel({
               onClick={() => onNavigateTab('plans')}
               className="text-[11px] font-semibold text-cyan-300 hover:underline"
             >
-              Ver planes
+              {tr('Ver planes', 'View plans')}
             </button>
           </div>
 
@@ -530,7 +539,7 @@ export function AdminDashboardPanel({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
                 <CalendarClock className="h-3.5 w-3.5" />
-                Próximas a vencer (≤ 7 días)
+                {t('adminDash.expiringSoon')}
               </span>
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                 {stats.subscriptions.expiringSoonCount}
@@ -539,7 +548,10 @@ export function AdminDashboardPanel({
 
             {stats.subscriptions.expiringSoon.length === 0 ? (
               <p className="mt-2 text-[11px] text-zinc-500">
-                Ninguna suscripción activa vence en los próximos 7 días.
+                {tr(
+                  'Ninguna suscripción activa vence en los próximos 7 días.',
+                  'No active subscriptions expire in the next 7 days.',
+                )}
               </p>
             ) : (
               <div className="mt-2.5 space-y-2">
@@ -562,7 +574,7 @@ export function AdminDashboardPanel({
                           : 'bg-amber-500/20 text-amber-200'
                       }`}
                     >
-                      {sub.daysLeft === 0 ? 'Hoy' : `${sub.daysLeft}d`}
+                      {sub.daysLeft === 0 ? tr('Hoy', 'Today') : `${sub.daysLeft}d`}
                     </span>
                   </div>
                 ))}
@@ -572,29 +584,26 @@ export function AdminDashboardPanel({
         </section>
       </div>
 
-      {/* =================================================================== */}
-      {/* FILA 3: Top Juegos, Top Acciones y Salud del Catálogo               */}
-      {/* =================================================================== */}
+      {/* FILA 3: Top Juegos, Top Acciones y Salud del Catálogo */}
       <div className="grid gap-5 lg:grid-cols-3">
-        {/* Top Juegos */}
         <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
-              <h3 className="text-sm font-bold text-white">Top Juegos Más Jugados</h3>
+              <h3 className="text-sm font-bold text-white">{t('adminDash.topGames')}</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateTab('games')}
               className="text-[11px] font-semibold text-cyan-300 hover:underline"
             >
-              Gestionar
+              {tr('Gestionar', 'Manage')}
             </button>
           </div>
 
           {stats.activity.topGames.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-800 py-8 text-center text-xs text-zinc-500">
-              Aún no hay eventos registrados en juegos.
+              {tr('Aún no hay eventos registrados en juegos.', 'No game events recorded yet.')}
             </p>
           ) : (
             <div className="space-y-3">
@@ -628,12 +637,12 @@ export function AdminDashboardPanel({
         <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-cyan-400" />
-            <h3 className="text-sm font-bold text-white">Acciones Más Activadas</h3>
+            <h3 className="text-sm font-bold text-white">{t('adminDash.topActions')}</h3>
           </div>
 
           {stats.activity.topActions.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-800 py-8 text-center text-xs text-zinc-500">
-              Aún no se han ejecutado acciones en Roblox.
+              {tr('Aún no se han ejecutado acciones en Roblox.', 'No actions executed in Roblox yet.')}
             </p>
           ) : (
             <div className="space-y-3">
@@ -678,7 +687,7 @@ export function AdminDashboardPanel({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Gift className="h-4 w-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Salud del Catálogo TikTok</h3>
+                <h3 className="text-sm font-bold text-white">{t('adminDash.catalogHealth')}</h3>
               </div>
               <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-extrabold text-emerald-300">
                 {stats.activity.catalogHealth.readinessPercent}%
@@ -694,13 +703,17 @@ export function AdminDashboardPanel({
               </div>
               <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3">
-                  <p className="text-[11px] text-zinc-400">Regalos sincronizados</p>
+                  <p className="text-[11px] text-zinc-400">
+                    {tr('Regalos sincronizados', 'Synced gifts')}
+                  </p>
                   <p className="mt-0.5 text-lg font-extrabold text-white">
                     {stats.activity.catalogHealth.totalGifts.toLocaleString()}
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-3">
-                  <p className="text-[11px] text-emerald-300">Listos en Roblox</p>
+                  <p className="text-[11px] text-emerald-300">
+                    {tr('Listos en Roblox', 'Ready in Roblox')}
+                  </p>
                   <p className="mt-0.5 text-lg font-extrabold text-emerald-200">
                     {stats.activity.catalogHealth.readyForRoblox.toLocaleString()}
                   </p>
@@ -709,8 +722,9 @@ export function AdminDashboardPanel({
               {stats.activity.catalogHealth.missingRobloxAsset > 0 && (
                 <p className="flex items-center gap-1.5 text-[11px] text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  {stats.activity.catalogHealth.missingRobloxAsset.toLocaleString()} regalos sin{' '}
-                  <code>robloxAssetId</code> todavía.
+                  {stats.activity.catalogHealth.missingRobloxAsset.toLocaleString()}{' '}
+                  {tr('regalos sin', 'gifts missing')} <code>robloxAssetId</code>{' '}
+                  {tr('todavía.', 'yet.')}
                 </p>
               )}
             </div>
@@ -721,17 +735,14 @@ export function AdminDashboardPanel({
             onClick={() => onNavigateTab('gifts')}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-emerald-500/50 hover:text-white"
           >
-            Ir al Catálogo de Regalos
+            {tr('Ir al Catálogo de Regalos', 'Go to Gift Catalog')}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </section>
       </div>
 
-      {/* =================================================================== */}
-      {/* FILA 4: Soporte (Mejoras y Errores) + Últimos 5 Usuarios            */}
-      {/* =================================================================== */}
+      {/* FILA 4: Soporte + Últimos 5 Usuarios */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Tarjeta de Tickets de Mejoras y Errores */}
         <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 lg:col-span-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -740,21 +751,25 @@ export function AdminDashboardPanel({
                   <MessageSquareWarning className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Mejoras y Errores</h3>
-                  <p className="text-[11px] text-zinc-400">Tickets reportados por streamers</p>
+                  <h3 className="text-sm font-bold text-white">{t('nav.admin.feedback')}</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    {tr('Tickets reportados por streamers', 'Tickets submitted by streamers')}
+                  </p>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3">
-                <p className="text-[11px] font-medium text-rose-300">Abiertos</p>
+                <p className="text-[11px] font-medium text-rose-300">{tr('Abiertos', 'Open')}</p>
                 <p className="mt-1 text-2xl font-extrabold text-white">
                   {stats.supportAndRecent.openFeedbackCount}
                 </p>
               </div>
               <div className="rounded-xl border border-amber-500/25 bg-amber-950/20 p-3">
-                <p className="text-[11px] font-medium text-amber-300">En Revisión</p>
+                <p className="text-[11px] font-medium text-amber-300">
+                  {t('feedback.status.IN_REVIEW')}
+                </p>
                 <p className="mt-1 text-2xl font-extrabold text-white">
                   {stats.supportAndRecent.inReviewFeedbackCount}
                 </p>
@@ -765,7 +780,7 @@ export function AdminDashboardPanel({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-zinc-300">
                   <Bug className="h-3.5 w-3.5 text-rose-400" />
-                  Errores (Bugs) activos
+                  {tr('Errores (Bugs) activos', 'Open Bugs')}
                 </span>
                 <span className="font-bold text-rose-300">
                   {stats.supportAndRecent.bugsOpenCount}
@@ -774,7 +789,7 @@ export function AdminDashboardPanel({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-zinc-300">
                   <Lightbulb className="h-3.5 w-3.5 text-cyan-400" />
-                  Sugerencias de mejora
+                  {tr('Sugerencias de mejora', 'Improvement Suggestions')}
                 </span>
                 <span className="font-bold text-cyan-300">
                   {stats.supportAndRecent.improvementsOpenCount}
@@ -788,7 +803,7 @@ export function AdminDashboardPanel({
             onClick={() => onNavigateTab('feedback')}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-2 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25"
           >
-            Atender Tickets
+            {tr('Atender Tickets', 'Review Tickets')}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </section>
@@ -801,9 +816,12 @@ export function AdminDashboardPanel({
                 <Sparkles className="h-4 w-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Últimos 5 Usuarios Registrados</h3>
+                <h3 className="text-sm font-bold text-white">{t('adminDash.recentUsers')}</h3>
                 <p className="text-[11px] text-zinc-400">
-                  Altas más recientes en la plataforma y su plan actual.
+                  {tr(
+                    'Altas más recientes en la plataforma y su plan actual.',
+                    'Most recent sign-ups on the platform and their active plan.',
+                  )}
                 </p>
               </div>
             </div>
@@ -812,7 +830,7 @@ export function AdminDashboardPanel({
               onClick={() => onNavigateTab('users')}
               className="text-xs font-semibold text-cyan-300 hover:underline"
             >
-              Ver todos
+              {tr('Ver todos', 'View all')}
             </button>
           </div>
 
@@ -820,17 +838,17 @@ export function AdminDashboardPanel({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-zinc-800 text-[11px] text-zinc-500 uppercase">
-                  <th className="px-4 py-2.5 font-semibold">Nombre / Alias</th>
-                  <th className="px-4 py-2.5 font-semibold">Correo</th>
+                  <th className="px-4 py-2.5 font-semibold">{tr('Nombre / Alias', 'Name / Handle')}</th>
+                  <th className="px-4 py-2.5 font-semibold">{tr('Correo', 'Email')}</th>
                   <th className="px-4 py-2.5 font-semibold">Plan</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Registro</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">{tr('Registro', 'Joined')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
                 {stats.supportAndRecent.recentUsers.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-8 text-center text-zinc-500">
-                      No hay usuarios registrados todavía.
+                      {tr('No hay usuarios registrados todavía.', 'No registered users yet.')}
                     </td>
                   </tr>
                 ) : (
@@ -861,7 +879,7 @@ export function AdminDashboardPanel({
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right text-zinc-400">
-                        {formatDateShort(u.createdAt)}
+                        {formatDateShort(u.createdAt, locale)}
                       </td>
                     </tr>
                   ))

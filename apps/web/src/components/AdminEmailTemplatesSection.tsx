@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -52,9 +53,9 @@ function renderPreviewString(
   });
 }
 
-function buildPreviewDocument(bodyHtml: string): string {
+function buildPreviewDocument(bodyHtml: string, lang: string): string {
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${lang}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -77,6 +78,7 @@ function buildPreviewDocument(bodyHtml: string): string {
  * insertar variables en el cursor, ver vista previa renderizada, enviar prueba real y restaurar original.
  */
 export function AdminEmailTemplatesSection() {
+  const { t, tr, locale } = useTranslation();
   const currentUser = useTikSyncStore((s) => s.user);
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
@@ -132,7 +134,10 @@ export function AdminEmailTemplatesSection() {
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudieron cargar las plantillas de correo electrónico.';
+          : tr(
+              'No se pudieron cargar las plantillas de correo electrónico.',
+              'Could not load email templates.',
+            );
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -153,13 +158,21 @@ export function AdminEmailTemplatesSection() {
       pushToast(
         'success',
         nextState
-          ? `Correo "${updated.name}" activado.`
-          : `Correo "${updated.name}" desactivado. No se enviará hasta reactivarlo.`,
+          ? tr(`Correo "${updated.name}" activado.`, `Email "${updated.name}" enabled.`)
+          : tr(
+              `Correo "${updated.name}" desactivado. No se enviará hasta reactivarlo.`,
+              `Email "${updated.name}" disabled. It will not be sent until re-enabled.`,
+            ),
       );
     } catch (err: unknown) {
       pushToast(
         'error',
-        err instanceof Error ? err.message : 'No se pudo cambiar el estado de la plantilla.',
+        err instanceof Error
+          ? err.message
+          : tr(
+              'No se pudo cambiar el estado de la plantilla.',
+              'Could not update the template status.',
+            ),
       );
     } finally {
       setTogglingKey(null);
@@ -232,11 +245,19 @@ export function AdminEmailTemplatesSection() {
       });
       setTemplates((prev) => prev.map((item) => (item.key === updated.key ? updated : item)));
       syncDraftForTemplate(updated);
-      pushToast('success', `Plantilla "${updated.name}" guardada correctamente.`);
+      pushToast(
+        'success',
+        tr(
+          `Plantilla "${updated.name}" guardada correctamente.`,
+          `Template "${updated.name}" saved successfully.`,
+        ),
+      );
     } catch (err: unknown) {
       pushToast(
         'error',
-        err instanceof Error ? err.message : 'No se pudo guardar la plantilla de correo.',
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar la plantilla de correo.', 'Could not save the email template.'),
       );
     } finally {
       setSavingKey(null);
@@ -273,7 +294,10 @@ export function AdminEmailTemplatesSection() {
         'error',
         err instanceof Error
           ? err.message
-          : 'No se pudo enviar el correo de prueba de la plantilla.',
+          : tr(
+              'No se pudo enviar el correo de prueba de la plantilla.',
+              'Could not send the template test email.',
+            ),
       );
     } finally {
       setTestingKey(null);
@@ -294,14 +318,19 @@ export function AdminEmailTemplatesSection() {
     } catch (err: unknown) {
       pushToast(
         'error',
-        err instanceof Error ? err.message : 'No se pudo restaurar la plantilla original.',
+        err instanceof Error
+          ? err.message
+          : tr(
+              'No se pudo restaurar la plantilla original.',
+              'Could not restore the original template.',
+            ),
       );
     } finally {
       setIsRestoring(false);
     }
   };
 
-  const activeCount = templates.filter((t) => t.isActive).length;
+  const activeCount = templates.filter((item) => item.isActive).length;
 
   return (
     <div className="space-y-4 border-t border-zinc-800/80 pt-5">
@@ -311,17 +340,21 @@ export function AdminEmailTemplatesSection() {
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-white">Plantillas y Tipos de Correos</h4>
+            <h4 className="text-sm font-bold text-white">
+              {tr('Plantillas y Tipos de Correos', 'Email Templates & Types')}
+            </h4>
             <p className="text-xs text-zinc-400">
-              Activa o desactiva cada correo automático al instante, personaliza su diseño HTML y
-              prueba el resultado con datos reales de ejemplo.
+              {tr(
+                'Activa o desactiva cada correo automático al instante, personaliza su diseño HTML y prueba el resultado con datos reales de ejemplo.',
+                'Enable or disable each automated email instantly, customize its HTML design, and test the result with realistic sample data.',
+              )}
             </p>
           </div>
         </div>
 
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-[11px] font-semibold text-zinc-300">
           <MailCheck className="h-3.5 w-3.5 text-cyan-400" />
-          {activeCount} / {templates.length || 10} activos
+          {activeCount} / {templates.length || 10} {tr('activos', 'active')}
         </span>
       </div>
 
@@ -370,11 +403,11 @@ export function AdminEmailTemplatesSection() {
                             : 'border-zinc-700 bg-zinc-800/80 text-zinc-400'
                         }`}
                       >
-                        {tpl.isActive ? 'Activo' : 'Desactivado'}
+                        {tpl.isActive ? t('common.active') : tr('Desactivado', 'Disabled')}
                       </span>
                       {isDirty && (
                         <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                          Sin guardar
+                          {tr('Sin guardar', 'Unsaved')}
                         </span>
                       )}
                     </div>
@@ -387,17 +420,20 @@ export function AdminEmailTemplatesSection() {
                       type="button"
                       role="switch"
                       aria-checked={tpl.isActive}
-                      aria-label={`Activar o desactivar ${tpl.name}`}
+                      aria-label={tr(
+                        `Activar o desactivar ${tpl.name}`,
+                        `Toggle ${tpl.name}`,
+                      )}
                       disabled={isToggling}
                       onClick={() => void handleToggleActive(tpl)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none disabled:opacity-50 ${
                         tpl.isActive
-                          ? 'border-cyan-400/60 bg-cyan-500/80'
-                          : 'border-zinc-700 bg-zinc-800'
+                          ? 'border-cyan-600/70 bg-cyan-600 dark:border-cyan-400/60 dark:bg-cyan-500/80'
+                          : 'border-slate-400 bg-slate-300 dark:border-zinc-700 dark:bg-zinc-800'
                       }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-1 ring-black/15 transition-transform ${
                           tpl.isActive ? 'translate-x-5' : 'translate-x-1'
                         }`}
                       />
@@ -414,7 +450,9 @@ export function AdminEmailTemplatesSection() {
                       }`}
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      {isExpanded ? 'Ocultar editor' : 'Editar plantilla'}
+                      {isExpanded
+                        ? tr('Ocultar editor', 'Hide editor')
+                        : tr('Editar plantilla', 'Edit template')}
                       {isExpanded ? (
                         <ChevronUp className="h-3.5 w-3.5" />
                       ) : (
@@ -430,7 +468,8 @@ export function AdminEmailTemplatesSection() {
                     {/* Asunto */}
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-zinc-300">
-                        Asunto del correo (<code className="text-cyan-300">subject</code>)
+                        {tr('Asunto del correo', 'Email subject')} (
+                        <code className="text-cyan-300">subject</code>)
                       </label>
                       <input
                         ref={(el) => {
@@ -442,7 +481,7 @@ export function AdminEmailTemplatesSection() {
                           lastFocusedFieldRef.current[tpl.key] = 'subject';
                         }}
                         onChange={(e) => handleDraftChange(tpl.key, 'subject', e.target.value)}
-                        placeholder="Asunto del correo..."
+                        placeholder={tr('Asunto del correo...', 'Email subject...')}
                         className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
                       />
                     </div>
@@ -452,10 +491,13 @@ export function AdminEmailTemplatesSection() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-zinc-300 uppercase">
                           <Code2 className="h-3.5 w-3.5 text-fuchsia-400" />
-                          Variables disponibles
+                          {tr('Variables disponibles', 'Available variables')}
                         </span>
                         <span className="text-[11px] text-zinc-500">
-                          Haz clic para insertar en el cursor y copiar al portapapeles
+                          {tr(
+                            'Haz clic para insertar en el cursor y copiar al portapapeles',
+                            'Click to insert at cursor and copy to clipboard',
+                          )}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -488,10 +530,12 @@ export function AdminEmailTemplatesSection() {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-semibold text-zinc-300">
-                          Cuerpo / Estructura HTML (<code className="text-fuchsia-300">bodyHtml</code>)
+                          {tr('Cuerpo / Estructura HTML', 'Body / HTML Structure')} (
+                          <code className="text-fuchsia-300">bodyHtml</code>)
                         </label>
                         <span className="text-[11px] text-zinc-500">
-                          Última actualización: {new Date(tpl.updatedAt).toLocaleString('es-ES')}
+                          {tr('Última actualización:', 'Last updated:')}{' '}
+                          {new Date(tpl.updatedAt).toLocaleString(locale)}
                         </span>
                       </div>
                       <textarea
@@ -518,7 +562,7 @@ export function AdminEmailTemplatesSection() {
                           className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          Vista Previa
+                          {tr('Vista Previa', 'Preview')}
                         </button>
 
                         <button
@@ -532,7 +576,7 @@ export function AdminEmailTemplatesSection() {
                           ) : (
                             <Send className="h-3.5 w-3.5" />
                           )}
-                          Enviar Prueba a mi Correo
+                          {tr('Enviar Prueba a mi Correo', 'Send Test to My Email')}
                         </button>
 
                         <button
@@ -541,7 +585,7 @@ export function AdminEmailTemplatesSection() {
                           className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Restaurar Plantilla Original
+                          {tr('Restaurar Plantilla Original', 'Restore Original Template')}
                         </button>
                       </div>
 
@@ -549,14 +593,14 @@ export function AdminEmailTemplatesSection() {
                         type="button"
                         disabled={isSaving || !isDirty}
                         onClick={() => void handleSaveTemplate(tpl)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-600/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                        className="tiksync-on-solid inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-600/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         {isSaving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Save className="h-3.5 w-3.5" />
                         )}
-                        Guardar Plantilla
+                        {tr('Guardar Plantilla', 'Save Template')}
                       </button>
                     </div>
                   </div>
@@ -585,11 +629,11 @@ export function AdminEmailTemplatesSection() {
                 <div className="flex items-center gap-2">
                   <Eye className="h-4 w-4 text-cyan-400" />
                   <h3 className="text-sm font-bold text-white">
-                    Vista Previa — {previewTemplate.name}
+                    {tr('Vista Previa', 'Preview')} — {previewTemplate.name}
                   </h3>
                 </div>
                 <p className="mt-1 truncate text-xs text-zinc-400">
-                  <strong className="text-zinc-300">Asunto:</strong>{' '}
+                  <strong className="text-zinc-300">{tr('Asunto:', 'Subject:')}</strong>{' '}
                   <span className="text-cyan-200">{previewTemplate.renderedSubject}</span>
                 </p>
               </div>
@@ -597,7 +641,7 @@ export function AdminEmailTemplatesSection() {
                 type="button"
                 onClick={() => setPreviewTemplate(null)}
                 className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-                aria-label="Cerrar vista previa"
+                aria-label={tr('Cerrar vista previa', 'Close preview')}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -605,21 +649,32 @@ export function AdminEmailTemplatesSection() {
 
             <div className="flex-1 overflow-hidden bg-[#050507] p-3">
               <iframe
-                title={`Vista previa ${previewTemplate.key}`}
-                srcDoc={buildPreviewDocument(previewTemplate.renderedHtml)}
+                title={tr(
+                  `Vista previa ${previewTemplate.key}`,
+                  `Preview ${previewTemplate.key}`,
+                )}
+                srcDoc={buildPreviewDocument(
+                  previewTemplate.renderedHtml,
+                  locale.startsWith('en') ? 'en' : 'es',
+                )}
                 sandbox=""
                 className="h-[65vh] w-full rounded-xl border border-zinc-800 bg-[#050507]"
               />
             </div>
 
             <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-950/80 px-5 py-3 text-xs text-zinc-400">
-              <span>Renderizado con datos ficticios de ejemplo antes de guardar.</span>
+              <span>
+                {tr(
+                  'Renderizado con datos ficticios de ejemplo antes de guardar.',
+                  'Rendered with sample placeholder data before saving.',
+                )}
+              </span>
               <button
                 type="button"
                 onClick={() => setPreviewTemplate(null)}
                 className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-1.5 font-semibold text-zinc-200 transition hover:bg-zinc-800 hover:text-white"
               >
-                Cerrar Vista Previa
+                {tr('Cerrar Vista Previa', 'Close Preview')}
               </button>
             </div>
           </div>
@@ -630,14 +685,17 @@ export function AdminEmailTemplatesSection() {
       <ConfirmModal
         open={Boolean(restoreTarget)}
         variant="warning"
-        title="Restaurar Plantilla Original"
+        title={tr('Restaurar Plantilla Original', 'Restore Original Template')}
         description={
           restoreTarget
-            ? `¿Seguro que deseas restaurar "${restoreTarget.name}" a su asunto y diseño HTML original de TikSync? Se perderán los cambios personalizados actuales.`
+            ? tr(
+                `¿Seguro que deseas restaurar "${restoreTarget.name}" a su asunto y diseño HTML original de TikSync? Se perderán los cambios personalizados actuales.`,
+                `Are you sure you want to restore "${restoreTarget.name}" to its original TikSync subject and HTML layout? Current custom changes will be lost.`,
+              )
             : ''
         }
-        confirmLabel="Sí, restaurar original"
-        cancelLabel="Cancelar"
+        confirmLabel={tr('Sí, restaurar original', 'Yes, restore original')}
+        cancelLabel={t('common.cancel')}
         isLoading={isRestoring}
         onConfirm={() => void handleConfirmRestore()}
         onCancel={() => {

@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api, type AdminGameDetail, type AdminGameSummary } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
@@ -80,7 +81,16 @@ function slugify(value: string): string {
 }
 
 export function AdminGamesPanel() {
+  const { t, tr } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const formatCategory = (category: string): string => {
+    const lower = category.toLowerCase();
+    if (lower.includes('sabot')) return tr('Sabotaje', 'Sabotage');
+    if (lower === 'ayuda' || lower === 'help') return tr('Ayuda', 'Help');
+    if (lower === 'general') return tr('General', 'General');
+    return category;
+  };
 
   const [games, setGames] = useState<AdminGameSummary[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
@@ -127,7 +137,10 @@ export function AdminGamesPanel() {
         setSelectedDetail(null);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron cargar los juegos.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar los juegos.', 'Could not load games.');
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -145,7 +158,8 @@ export function AdminGamesPanel() {
       const detail = await api.adminGetGame(gameId);
       setSelectedDetail(detail);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error cargando el juego.';
+      const msg =
+        err instanceof Error ? err.message : tr('Error cargando el juego.', 'Error loading game.');
       pushToast('error', msg);
     }
   };
@@ -154,10 +168,16 @@ export function AdminGamesPanel() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(key);
-      pushToast('success', `${label} copiado al portapapeles.`);
+      pushToast(
+        'success',
+        tr(`${label} copiado al portapapeles.`, `${label} copied to clipboard.`),
+      );
       window.setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      pushToast('error', 'No se pudo copiar al portapapeles.');
+      pushToast(
+        'error',
+        tr('No se pudo copiar al portapapeles.', 'Could not copy to clipboard.'),
+      );
     }
   };
 
@@ -167,12 +187,21 @@ export function AdminGamesPanel() {
       pushToast(
         !game.isActive ? 'success' : 'warning',
         !game.isActive
-          ? `Juego "${game.name}" habilitado para streamers.`
-          : `Juego "${game.name}" ocultado/deshabilitado globalmente.`,
+          ? tr(
+              `Juego "${game.name}" habilitado para streamers.`,
+              `Game "${game.name}" enabled for streamers.`,
+            )
+          : tr(
+              `Juego "${game.name}" ocultado/deshabilitado globalmente.`,
+              `Game "${game.name}" hidden/disabled globally.`,
+            ),
       );
       await loadGames(game.id);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el estado.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo actualizar el estado.', 'Could not update status.');
       pushToast('error', msg);
     }
   };
@@ -186,7 +215,10 @@ export function AdminGamesPanel() {
       const res = await api.adminGetRobloxSnippet(game.id);
       setSnippetModal({ title: `${game.name} — ${res.fileName}`, code: res.snippet });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo obtener Config.luau.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo obtener Config.luau.', 'Could not fetch Config.luau.');
       pushToast('error', msg);
     }
   };
@@ -210,17 +242,26 @@ export function AdminGamesPanel() {
 
       if (gameForm.id) {
         await api.adminUpdateGame(gameForm.id, payload);
-        pushToast('success', 'Juego actualizado correctamente.');
+        pushToast(
+          'success',
+          tr('Juego actualizado correctamente.', 'Game updated successfully.'),
+        );
         setGameModalOpen(false);
         await loadGames(gameForm.id);
       } else {
         const created = await api.adminCreateGame(payload);
-        pushToast('success', `Juego "${created.name}" creado.`);
+        pushToast(
+          'success',
+          tr(`Juego "${created.name}" creado.`, `Game "${created.name}" created.`),
+        );
         setGameModalOpen(false);
         await loadGames(created.id);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar el juego.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar el juego.', 'Could not save game.');
       pushToast('error', msg);
     } finally {
       setIsSavingGame(false);
@@ -263,15 +304,21 @@ export function AdminGamesPanel() {
 
       if (actionForm.id) {
         await api.adminUpdateAction(selectedGameId, actionForm.id, payload);
-        pushToast('success', 'Acción actualizada.');
+        pushToast('success', tr('Acción actualizada.', 'Action updated.'));
       } else {
         await api.adminCreateAction(selectedGameId, payload);
-        pushToast('success', 'Acción agregada al catálogo del juego.');
+        pushToast(
+          'success',
+          tr('Acción agregada al catálogo del juego.', 'Action added to the game catalog.'),
+        );
       }
       setActionModalOpen(false);
       await loadGames(selectedGameId);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar la acción.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar la acción.', 'Could not save action.');
       pushToast('error', msg);
     } finally {
       setIsSavingAction(false);
@@ -289,20 +336,32 @@ export function AdminGamesPanel() {
     try {
       if (pendingConfirm.kind === 'regenerate-key') {
         await api.adminRegenerateGameKey(pendingConfirm.game.id);
-        pushToast('warning', 'API Key regenerada correctamente.');
+        pushToast(
+          'warning',
+          tr('API Key regenerada correctamente.', 'API Key regenerated successfully.'),
+        );
         await loadGames(pendingConfirm.game.id);
       } else if (pendingConfirm.kind === 'delete-game') {
         await api.adminDeleteGame(pendingConfirm.game.id);
-        pushToast('info', `Juego "${pendingConfirm.game.name}" eliminado.`);
+        pushToast(
+          'info',
+          tr(
+            `Juego "${pendingConfirm.game.name}" eliminado.`,
+            `Game "${pendingConfirm.game.name}" deleted.`,
+          ),
+        );
         await loadGames(null);
       } else if (pendingConfirm.kind === 'delete-action' && selectedGameId) {
         await api.adminDeleteAction(selectedGameId, pendingConfirm.action.id);
-        pushToast('info', 'Acción eliminada.');
+        pushToast('info', tr('Acción eliminada.', 'Action deleted.'));
         await loadGames(selectedGameId);
       }
       setPendingConfirm(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo completar la operación.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo completar la operación.', 'Could not complete the operation.');
       pushToast('error', msg);
     } finally {
       setIsConfirming(false);
@@ -314,11 +373,13 @@ export function AdminGamesPanel() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">
-            Juegos y Catálogo de Acciones
+            {tr('Juegos y Catálogo de Acciones', 'Games & Actions Catalog')}
           </h2>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Registra juegos de Roblox, activa o desactiva su disponibilidad global para clientes,
-            administra sus acciones y copia el `apiKey` para el servidor del juego.
+            {tr(
+              'Registra juegos de Roblox, activa o desactiva su disponibilidad global para clientes, administra sus acciones y copia el `apiKey` para el servidor del juego.',
+              'Register Roblox games, enable or disable their global availability for streamers, manage their actions, and copy the `apiKey` for the game server.',
+            )}
           </p>
         </div>
 
@@ -328,10 +389,10 @@ export function AdminGamesPanel() {
             setGameForm(EMPTY_GAME_FORM);
             setGameModalOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-500"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid transition hover:bg-fuchsia-500"
         >
           <Plus className="h-4 w-4" />
-          Nuevo Juego
+          {tr('Nuevo Juego', 'New Game')}
         </button>
       </div>
 
@@ -361,7 +422,7 @@ export function AdminGamesPanel() {
                         <p className="truncate text-sm font-bold text-white">{g.name}</p>
                         {g.isBeta && (
                           <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 uppercase">
-                            BETA
+                            {t('common.beta')}
                           </span>
                         )}
                       </div>
@@ -379,13 +440,17 @@ export function AdminGamesPanel() {
                           : 'border-zinc-700 bg-zinc-800 text-zinc-400'
                       }`}
                     >
-                      {g.isActive ? 'ACTIVO' : 'OCULTO'}
+                      {g.isActive ? tr('ACTIVO', 'ACTIVE') : tr('OCULTO', 'HIDDEN')}
                     </button>
                   </div>
                   <div className="mt-3 flex items-center gap-3 text-[11px] text-zinc-400">
-                    <span>{g._count.actions} acciones</span>
+                    <span>
+                      {g._count.actions} {tr('acciones', 'actions')}
+                    </span>
                     <span>·</span>
-                    <span>{g._count.mappings} reglas</span>
+                    <span>
+                      {g._count.mappings} {tr('reglas', 'rules')}
+                    </span>
                     <span>·</span>
                     <span className="font-mono text-cyan-300">{g.deliveryMode}</span>
                   </div>
@@ -407,7 +472,7 @@ export function AdminGamesPanel() {
                         {selectedDetail.isBeta && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 uppercase">
                             <FlaskConical className="h-3 w-3" />
-                            BETA
+                            {t('common.beta')}
                           </span>
                         )}
                       </div>
@@ -422,14 +487,17 @@ export function AdminGamesPanel() {
                           className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 hover:underline"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
-                          Ver en Roblox
+                          {tr('Ver en Roblox', 'View on Roblox')}
                         </a>
                       )}
                       {selectedDetail.imageUrl && (
                         <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                           <img
                             src={selectedDetail.imageUrl}
-                            alt={`Portada de ${selectedDetail.name}`}
+                            alt={tr(
+                              `Portada de ${selectedDetail.name}`,
+                              `Cover of ${selectedDetail.name}`,
+                            )}
                             className="h-28 w-full object-cover"
                           />
                         </div>
@@ -458,7 +526,7 @@ export function AdminGamesPanel() {
                         className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        Editar
+                        {t('common.edit')}
                       </button>
 
                       <button
@@ -474,7 +542,7 @@ export function AdminGamesPanel() {
                         type="button"
                         onClick={() => void handleDeleteGame(selectedDetail)}
                         className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
-                        title="Eliminar juego"
+                        title={tr('Eliminar juego', 'Delete game')}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -502,7 +570,7 @@ export function AdminGamesPanel() {
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
-                        Copiar Key
+                        {tr('Copiar Key', 'Copy Key')}
                       </button>
                       <button
                         type="button"
@@ -510,7 +578,7 @@ export function AdminGamesPanel() {
                         className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
-                        Regenerar
+                        {tr('Regenerar', 'Regenerate')}
                       </button>
                     </div>
                   </div>
@@ -521,10 +589,14 @@ export function AdminGamesPanel() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-sm font-bold text-white">
-                        Catálogo de Acciones ({selectedDetail.actions.length})
+                        {tr('Catálogo de Acciones', 'Actions Catalog')} (
+                        {selectedDetail.actions.length})
                       </h4>
                       <p className="text-xs text-zinc-400">
-                        Acciones que los streamers podrán asignar a sus regalos y eventos.
+                        {tr(
+                          'Acciones que los streamers podrán asignar a sus regalos y eventos.',
+                          'Actions that streamers can bind to their gifts and events.',
+                        )}
                       </p>
                     </div>
                     <button
@@ -533,7 +605,7 @@ export function AdminGamesPanel() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Agregar Acción
+                      {tr('Agregar Acción', 'Add Action')}
                     </button>
                   </div>
 
@@ -565,7 +637,7 @@ export function AdminGamesPanel() {
                                     : 'bg-emerald-500/15 text-emerald-300'
                                 }`}
                               >
-                                {action.category}
+                                {formatCategory(action.category)}
                               </span>
                             </div>
                             <p className="mt-1 font-mono text-[10px] text-fuchsia-300">
@@ -588,7 +660,10 @@ export function AdminGamesPanel() {
                               </div>
                             ) : (
                               <p className="mt-1.5 text-[10px] text-zinc-500">
-                                Sin parámetros técnicos configurados
+                                {tr(
+                                  'Sin parámetros técnicos configurados',
+                                  'No technical parameters configured',
+                                )}
                               </p>
                             )}
                           </div>
@@ -597,7 +672,10 @@ export function AdminGamesPanel() {
                             <button
                               type="button"
                               onClick={() => openEditActionModal(action)}
-                              title="Editar acción y parámetros técnicos"
+                              title={tr(
+                                'Editar acción y parámetros técnicos',
+                                'Edit action and technical parameters',
+                              )}
                               className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -605,7 +683,7 @@ export function AdminGamesPanel() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteAction(action)}
-                              title="Eliminar acción"
+                              title={tr('Eliminar acción', 'Delete action')}
                               className="rounded-lg p-1 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -619,7 +697,10 @@ export function AdminGamesPanel() {
               </>
             ) : (
               <div className="rounded-2xl border border-dashed border-zinc-800 p-12 text-center text-sm text-zinc-500">
-                Selecciona o crea un juego para administrar sus acciones y claves.
+                {tr(
+                  'Selecciona o crea un juego para administrar sus acciones y claves.',
+                  'Select or create a game to manage its actions and keys.',
+                )}
               </div>
             )}
           </div>
@@ -632,10 +713,13 @@ export function AdminGamesPanel() {
           <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
-                {gameForm.id ? 'Editar Juego' : 'Registrar Nuevo Juego'}
+                {gameForm.id
+                  ? tr('Editar Juego', 'Edit Game')
+                  : tr('Registrar Nuevo Juego', 'Register New Game')}
               </h3>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 onClick={() => setGameModalOpen(false)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
               >
@@ -645,7 +729,9 @@ export function AdminGamesPanel() {
             <form onSubmit={(e) => void handleSaveGame(e)} className="space-y-3.5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Nombre del Juego</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Nombre del Juego', 'Game Name')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -662,7 +748,9 @@ export function AdminGamesPanel() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Slug único</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Slug único', 'Unique Slug')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -674,7 +762,7 @@ export function AdminGamesPanel() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs text-zinc-300">Descripción</label>
+                <label className="text-xs text-zinc-300">{tr('Descripción', 'Description')}</label>
                 <textarea
                   rows={2}
                   value={gameForm.description}
@@ -686,20 +774,26 @@ export function AdminGamesPanel() {
               <div className="space-y-1.5">
                 <label className="flex items-center gap-1.5 text-xs text-zinc-300">
                   <ImageIcon className="h-3.5 w-3.5 text-cyan-400" />
-                  Imagen / Portada (`imageUrl`, opcional)
+                  {tr(
+                    'Imagen / Portada (`imageUrl`, opcional)',
+                    'Cover Image (`imageUrl`, optional)',
+                  )}
                 </label>
                 <input
                   type="url"
                   value={gameForm.imageUrl}
                   onChange={(e) => setGameForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                  placeholder="https://cdn.ejemplo.com/portada-juego.jpg"
+                  placeholder={tr(
+                    'https://cdn.ejemplo.com/portada-juego.jpg',
+                    'https://cdn.example.com/game-cover.jpg',
+                  )}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
                 />
                 {gameForm.imageUrl.trim() && (
                   <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                     <img
                       src={gameForm.imageUrl.trim()}
-                      alt="Vista previa de portada"
+                      alt={tr('Vista previa de portada', 'Cover preview')}
                       className="h-24 w-full object-cover"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
@@ -712,7 +806,7 @@ export function AdminGamesPanel() {
               <div className="space-y-1">
                 <label className="flex items-center gap-1.5 text-xs text-zinc-300">
                   <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
-                  URL del Juego en Roblox (opcional)
+                  {tr('URL del Juego en Roblox (opcional)', 'Roblox Game URL (optional)')}
                 </label>
                 <input
                   type="url"
@@ -725,7 +819,9 @@ export function AdminGamesPanel() {
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Modo de Entrega</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Modo de Entrega', 'Delivery Mode')}
+                  </label>
                   <select
                     value={gameForm.deliveryMode}
                     onChange={(e) =>
@@ -738,7 +834,9 @@ export function AdminGamesPanel() {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Place ID (opc.)</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Place ID (opc.)', 'Place ID (opt.)')}
+                  </label>
                   <input
                     type="text"
                     value={gameForm.robloxPlaceId}
@@ -747,7 +845,9 @@ export function AdminGamesPanel() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Universe ID (opc.)</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Universe ID (opc.)', 'Universe ID (opt.)')}
+                  </label>
                   <input
                     type="text"
                     value={gameForm.robloxUniverseId}
@@ -767,7 +867,10 @@ export function AdminGamesPanel() {
                     onChange={(e) => setGameForm((p) => ({ ...p, isActive: e.target.checked }))}
                     className="h-4 w-4 rounded accent-fuchsia-500"
                   />
-                  Disponible globalmente para los streamers
+                  {tr(
+                    'Disponible globalmente para los streamers',
+                    'Globally available for streamers',
+                  )}
                 </label>
 
                 <label className="flex items-center gap-2 text-xs text-amber-200">
@@ -779,7 +882,7 @@ export function AdminGamesPanel() {
                   />
                   <span className="inline-flex items-center gap-1 font-medium">
                     <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
-                    Juego en Fase Beta (`isBeta`)
+                    {tr('Juego en Fase Beta (`isBeta`)', 'Game in Beta Phase (`isBeta`)')}
                   </span>
                 </label>
               </div>
@@ -790,15 +893,15 @@ export function AdminGamesPanel() {
                   onClick={() => setGameModalOpen(false)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingGame}
-                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid hover:bg-fuchsia-500 disabled:opacity-50"
                 >
                   {isSavingGame && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Guardar Juego
+                  {tr('Guardar Juego', 'Save Game')}
                 </button>
               </div>
             </form>
@@ -812,10 +915,13 @@ export function AdminGamesPanel() {
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
-                {actionForm.id ? 'Editar Acción' : 'Nueva Acción del Juego'}
+                {actionForm.id
+                  ? tr('Editar Acción', 'Edit Action')
+                  : tr('Nueva Acción del Juego', 'New Game Action')}
               </h3>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 onClick={() => setActionModalOpen(false)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
               >
@@ -826,7 +932,9 @@ export function AdminGamesPanel() {
             <form onSubmit={(e) => void handleSaveAction(e)} className="space-y-3.5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Clave (`actionKey`)</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Clave (`actionKey`)', 'Key (`actionKey`)')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -839,21 +947,25 @@ export function AdminGamesPanel() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">Categoría / Bando</label>
+                  <label className="text-xs text-zinc-300">
+                    {tr('Categoría / Bando', 'Category / Side')}
+                  </label>
                   <select
                     value={actionForm.category}
                     onChange={(e) => setActionForm((p) => ({ ...p, category: e.target.value }))}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                   >
-                    <option value="Sabotaje">Sabotaje</option>
-                    <option value="Ayuda">Ayuda</option>
-                    <option value="General">General</option>
+                    <option value="Sabotaje">{tr('Sabotaje', 'Sabotage')}</option>
+                    <option value="Ayuda">{tr('Ayuda', 'Help')}</option>
+                    <option value="General">{tr('General', 'General')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs text-zinc-300">Nombre visible</label>
+                <label className="text-xs text-zinc-300">
+                  {tr('Nombre visible', 'Display Name')}
+                </label>
                 <input
                   type="text"
                   required
@@ -864,7 +976,7 @@ export function AdminGamesPanel() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs text-zinc-300">Descripción</label>
+                <label className="text-xs text-zinc-300">{tr('Descripción', 'Description')}</label>
                 <input
                   type="text"
                   value={actionForm.description}
@@ -874,8 +986,14 @@ export function AdminGamesPanel() {
               </div>
 
               <ParamEditor
-                label="Parámetros técnicos globales de la acción (duración, intensidad, velocidad, etc.)"
-                helperText="Estos valores los controla únicamente el Administrador y son heredados automáticamente por todas las reglas de los streamers."
+                label={tr(
+                  'Parámetros técnicos globales de la acción (duración, intensidad, velocidad, etc.)',
+                  'Global technical parameters for this action (duration, intensity, speed, etc.)',
+                )}
+                helperText={tr(
+                  'Estos valores los controla únicamente el Administrador y son heredados automáticamente por todas las reglas de los streamers.',
+                  'These values are controlled exclusively by the Administrator and are automatically inherited by all streamer rules.',
+                )}
                 valueJson={actionForm.defaultParamsJson}
                 onChangeJson={(next) => setActionForm((p) => ({ ...p, defaultParamsJson: next }))}
                 showPresets
@@ -887,15 +1005,15 @@ export function AdminGamesPanel() {
                   onClick={() => setActionModalOpen(false)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingAction}
-                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid hover:bg-fuchsia-500 disabled:opacity-50"
                 >
                   {isSavingAction && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Guardar Acción
+                  {tr('Guardar Acción', 'Save Action')}
                 </button>
               </div>
             </form>
@@ -911,6 +1029,7 @@ export function AdminGamesPanel() {
               <h3 className="text-sm font-bold text-white">{snippetModal.title}</h3>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 onClick={() => setSnippetModal(null)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
               >
@@ -924,10 +1043,10 @@ export function AdminGamesPanel() {
               <button
                 type="button"
                 onClick={() => void handleCopyText('snippet', snippetModal.code, 'Config.luau')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-500"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid hover:bg-cyan-500"
               >
                 <Copy className="h-3.5 w-3.5" />
-                Copiar Snippet
+                {tr('Copiar Snippet', 'Copy Snippet')}
               </button>
             </div>
           </div>
@@ -940,22 +1059,33 @@ export function AdminGamesPanel() {
         variant={pendingConfirm?.kind === 'regenerate-key' ? 'warning' : 'danger'}
         title={
           pendingConfirm?.kind === 'regenerate-key'
-            ? 'Regenerar API Key del Juego'
+            ? tr('Regenerar API Key del Juego', 'Regenerate Game API Key')
             : pendingConfirm?.kind === 'delete-game'
-              ? 'Eliminar Juego'
-              : 'Eliminar Acción'
+              ? tr('Eliminar Juego', 'Delete Game')
+              : tr('Eliminar Acción', 'Delete Action')
         }
         description={
           pendingConfirm?.kind === 'regenerate-key'
-            ? `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`
+            ? tr(
+                `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`,
+                `Regenerate the API Key for "${pendingConfirm.game.name}"? The previous key will stop working immediately and you will need to update Config.luau in Roblox Studio.`,
+              )
             : pendingConfirm?.kind === 'delete-game'
-              ? `¿Eliminar permanentemente el juego "${pendingConfirm.game.name}" junto con todas sus acciones, reglas y registros asociados?`
+              ? tr(
+                  `¿Eliminar permanentemente el juego "${pendingConfirm.game.name}" junto con todas sus acciones, reglas y registros asociados?`,
+                  `Permanently delete the game "${pendingConfirm.game.name}" along with all its associated actions, rules, and logs?`,
+                )
               : pendingConfirm?.kind === 'delete-action'
-                ? `¿Eliminar la acción "${pendingConfirm.action.displayName}" (${pendingConfirm.action.actionKey}) del catálogo del juego?`
+                ? tr(
+                    `¿Eliminar la acción "${pendingConfirm.action.displayName}" (${pendingConfirm.action.actionKey}) del catálogo del juego?`,
+                    `Delete the action "${pendingConfirm.action.displayName}" (${pendingConfirm.action.actionKey}) from the game catalog?`,
+                  )
                 : ''
         }
         confirmLabel={
-          pendingConfirm?.kind === 'regenerate-key' ? 'Regenerar Clave' : 'Eliminar'
+          pendingConfirm?.kind === 'regenerate-key'
+            ? tr('Regenerar Clave', 'Regenerate Key')
+            : t('common.delete')
         }
         isLoading={isConfirming}
         onConfirm={executePendingConfirm}

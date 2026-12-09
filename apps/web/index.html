@@ -5,6 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>TikSync — Plataforma Interactiva TikTok Live ↔ Roblox</title>
+    <script>
+      (function () {
+        try {
+          var storedTheme = window.localStorage.getItem('tiksync_theme');
+          var theme =
+            storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'system'
+              ? storedTheme
+              : 'dark';
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme;
+          var root = document.documentElement;
+          root.classList.remove('dark', 'light');
+          root.classList.add(resolved);
+          root.style.colorScheme = resolved;
+
+          var storedLang = window.localStorage.getItem('tiksync_lang');
+          var navLang = (navigator.language || 'es').toLowerCase();
+          var lang =
+            storedLang === 'es' || storedLang === 'en'
+              ? storedLang
+              : navLang.indexOf('es') === 0
+                ? 'es'
+                : 'en';
+          root.lang = lang;
+        } catch (e) {
+          // Fallback to default dark/es
+        }
+      })();
+    </script>
   </head>
   <body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-fuchsia-500/30 selection:text-fuchsia-200">
     <div id="root"></div>

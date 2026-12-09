@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore, type ToastItem } from '../store/useTikSyncStore';
 
 const STYLES: Record<ToastItem['type'], string> = {
@@ -24,6 +25,7 @@ function ToastIcon({ type }: { type: ToastItem['type'] }) {
 export function ToastContainer() {
   const toasts = useTikSyncStore((s) => s.toasts);
   const dismissToast = useTikSyncStore((s) => s.dismissToast);
+  const { t } = useTranslation();
 
   if (toasts.length === 0) {
     return null;
@@ -41,8 +43,8 @@ export function ToastContainer() {
           <button
             type="button"
             onClick={() => dismissToast(toast.id)}
-            className="rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
-            aria-label="Cerrar notificación"
+            className="rounded p-0.5 text-zinc-400 transition hover:bg-zinc-800/50 hover:text-zinc-100"
+            aria-label={t('common.closeNotification')}
           >
             <X className="h-4 w-4" />
           </button>

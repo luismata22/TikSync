@@ -27,6 +27,7 @@ import {
 import { AdminRolesPermissionsPanel } from '../components/AdminRolesPermissionsPanel';
 import { AdminUsersPanel } from '../components/AdminUsersPanel';
 import { AppShell, type ShellNavGroup, type ShellNavItem } from '../components/AppShell';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { AdminAnnouncementsPage } from './AdminAnnouncementsPage';
 import { AdminFeedbackPage } from './AdminFeedbackPage';
@@ -103,6 +104,7 @@ function getPlatformSection(tab: AdminTab): PlatformConfigSection | null {
 }
 
 export function AdminPage() {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<AdminTab>(resolveInitialAdminTab);
   const [openFeedbackCount, setOpenFeedbackCount] = useState<number>(0);
   const [pendingPaymentsCount, setPendingPaymentsCount] = useState<number>(0);
@@ -138,44 +140,44 @@ export function AdminPage() {
     () => [
       {
         id: 'dashboard',
-        label: 'Dashboard',
-        description: 'Métricas ejecutivas en vivo',
+        label: t('nav.admin.dashboard'),
+        description: t('nav.admin.dashboardDesc'),
         icon: LayoutDashboard,
       },
     ],
-    [],
+    [t],
   );
 
   const navGroups = useMemo<ShellNavGroup[]>(
     () => [
       {
         id: 'security-users',
-        label: 'Seguridad y Usuarios',
+        label: t('nav.admin.groupSecurity'),
         icon: ShieldCheck,
         items: [
-          { id: 'users', label: 'Usuarios', icon: Users },
-          { id: 'roles-permissions', label: 'Roles y Permisos', icon: KeyRound },
+          { id: 'users', label: t('nav.admin.users'), icon: Users },
+          { id: 'roles-permissions', label: t('nav.admin.roles'), icon: KeyRound },
         ],
       },
       {
         id: 'games-gifts',
-        label: 'Juegos y Regalos',
+        label: t('nav.admin.groupGames'),
         icon: Gamepad2,
         items: [
-          { id: 'games', label: 'Juegos y Acciones', icon: Gamepad2 },
-          { id: 'gifts', label: 'Catálogo de Regalos TikTok', icon: Gift },
+          { id: 'games', label: t('nav.admin.games'), icon: Gamepad2 },
+          { id: 'gifts', label: t('nav.admin.gifts'), icon: Gift },
         ],
       },
       {
         id: 'billing-plans',
-        label: 'Facturación y Planes',
+        label: t('nav.admin.groupBilling'),
         icon: Crown,
         items: [
-          { id: 'plans', label: 'Planes de Suscripción', icon: Crown },
-          { id: 'payment-methods', label: 'Formas de Pago', icon: CreditCard },
+          { id: 'plans', label: t('nav.admin.plans'), icon: Crown },
+          { id: 'payment-methods', label: t('nav.admin.paymentMethods'), icon: CreditCard },
           {
             id: 'subscriptions',
-            label: 'Suscripciones y Pagos',
+            label: t('nav.admin.subscriptions'),
             icon: Receipt,
             badgeCount: pendingPaymentsCount,
           },
@@ -183,39 +185,39 @@ export function AdminPage() {
       },
       {
         id: 'community-news',
-        label: 'Comunidad y Novedades',
+        label: t('nav.admin.groupCommunity'),
         icon: Megaphone,
         items: [
           {
             id: 'feedback',
-            label: 'Mejoras y Errores',
+            label: t('nav.admin.feedback'),
             icon: MessageSquareWarning,
             badgeCount: openFeedbackCount,
           },
-          { id: 'announcements', label: 'Novedades / Anuncios', icon: Megaphone },
+          { id: 'announcements', label: t('nav.admin.announcements'), icon: Megaphone },
         ],
       },
       {
         id: 'platform-settings',
-        label: 'Configuración de Plataforma',
+        label: t('nav.admin.groupPlatform'),
         icon: Settings,
         items: [
-          { id: 'platform-general', label: 'General y Marca', icon: Globe2 },
-          { id: 'platform-auth', label: 'Autenticación y Sesiones', icon: KeyRound },
-          { id: 'platform-email', label: 'Correo (SMTP y Plantillas)', icon: Mail },
-          { id: 'platform-roblox', label: 'Integración Roblox (Open Cloud)', icon: CloudUpload },
-          { id: 'platform-payments', label: 'Pasarelas y Webhooks', icon: Webhook },
+          { id: 'platform-general', label: t('nav.admin.platformGeneral'), icon: Globe2 },
+          { id: 'platform-auth', label: t('nav.admin.platformAuth'), icon: KeyRound },
+          { id: 'platform-email', label: t('nav.admin.platformEmail'), icon: Mail },
+          { id: 'platform-roblox', label: t('nav.admin.platformRoblox'), icon: CloudUpload },
+          { id: 'platform-payments', label: t('nav.admin.platformGateways'), icon: Webhook },
         ],
       },
     ],
-    [openFeedbackCount, pendingPaymentsCount],
+    [openFeedbackCount, pendingPaymentsCount, t],
   );
 
   const platformSection = getPlatformSection(activeTab);
 
   return (
     <AppShell
-      sectionTitle="Panel Administrador"
+      sectionTitle={t('nav.adminSection')}
       navItems={topNavItems}
       navGroups={navGroups}
       activeNavId={activeTab}

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useTranslation } from '../i18n';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -35,6 +36,7 @@ export function Logo({
   className = '',
 }: LogoProps) {
   const uid = useId().replace(/:/g, '');
+  const { t } = useTranslation();
   const bgId = `ts-bg-${uid}`;
   const borderId = `ts-border-${uid}`;
   const boltId = `ts-bolt-${uid}`;
@@ -57,7 +59,7 @@ export function Logo({
           xmlns="http://www.w3.org/2000/svg"
           className={`relative ${ICON_SIZES[size]} drop-shadow-[0_0_16px_rgba(217,70,239,0.45)]`}
           role="img"
-          aria-label="Logo de TikSync"
+          aria-label={t('app.logoAria')}
         >
           <defs>
             <linearGradient id={bgId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
@@ -153,10 +155,10 @@ export function Logo({
           <span
             className={`block font-black tracking-tight leading-none ${TEXT_SIZES[size]} select-none`}
           >
-            <span className="bg-gradient-to-r from-cyan-300 via-white to-cyan-200 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-cyan-600 via-slate-900 to-cyan-700 bg-clip-text text-transparent dark:from-cyan-300 dark:via-white dark:to-cyan-200">
               Tik
             </span>
-            <span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 bg-clip-text text-transparent dark:from-violet-400 dark:via-fuchsia-400 dark:to-pink-400">
               Sync
             </span>
           </span>
