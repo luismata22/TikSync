@@ -14,6 +14,7 @@ import {
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
+import { getLocalizedCountryName, useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
@@ -27,6 +28,7 @@ import { TutorialButton } from './TutorialButton';
  */
 export function ProfileView() {
   const navigate = useNavigate();
+  const { t, tr, language } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
   const setUser = useTikSyncStore((s) => s.setUser);
   const logout = useTikSyncStore((s) => s.logout);
@@ -88,7 +90,10 @@ export function ProfileView() {
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudo sincronizar el catálogo regional de regalos.';
+          : tr(
+              'No se pudo sincronizar el catálogo regional de regalos.',
+              'Could not sync the regional gift catalog.',
+            );
       pushToast('error', msg);
     } finally {
       setIsSyncingGifts(false);
@@ -98,7 +103,9 @@ export function ProfileView() {
   const handleVerifyRoblox = async (): Promise<void> => {
     const clean = robloxUsername.trim();
     if (!clean) {
-      setVerifyError('Escribe primero tu nombre de usuario de Roblox.');
+      setVerifyError(
+        tr('Escribe primero tu nombre de usuario de Roblox.', 'Enter your Roblox username first.'),
+      );
       return;
     }
 
@@ -110,9 +117,12 @@ export function ProfileView() {
       const result = await api.lookupRobloxUser(clean);
       setVerifiedRoblox(result);
       setRobloxUsername(result.name);
-      pushToast('success', `Usuario de Roblox verificado: ${result.name}`);
+      pushToast(
+        'success',
+        tr(`Usuario de Roblox verificado: ${result.name}`, `Roblox user verified: ${result.name}`),
+      );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo verificar el usuario de Roblox.';
+      const msg = err instanceof Error ? err.message : t('profile.robloxNotFound');
       setVerifyError(msg);
       pushToast('warning', msg);
     } finally {
@@ -133,9 +143,9 @@ export function ProfileView() {
       });
       setUser(updated);
       await refreshGifts(updated.countryCode ?? 'VE');
-      pushToast('success', 'Perfil de conexión guardado correctamente.');
+      pushToast('success', t('profile.savedSuccess'));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo actualizar tu perfil.';
+      const msg = err instanceof Error ? err.message : t('profile.saveError');
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -168,13 +178,10 @@ export function ProfileView() {
       );
       setShowDeleteModal(false);
       logout(true);
-      pushToast('success', res.message || 'Tu cuenta ha sido eliminada permanentemente.');
+      pushToast('success', res.message || t('profile.accountDeleted'));
       navigate('/login', { replace: true });
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'No se pudo eliminar tu cuenta. Inténtalo nuevamente.';
+      const msg = err instanceof Error ? err.message : t('profile.deleteError');
       setDeleteError(msg);
     } finally {
       setIsDeletingAccount(false);
@@ -189,10 +196,9 @@ export function ProfileView() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Mi Perfil de Conexión</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('profile.title')}</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Vincula tu cuenta de TikTok Live con tu usuario exacto de Roblox para que el servidor
-            del juego dirija los regalos y acciones únicamente a tu personaje.
+            {t('profile.subtitle')}
           </p>
         </div>
 
@@ -206,7 +212,7 @@ export function ProfileView() {
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">Alias único (`@username`)</label>
+              <label className="text-xs font-medium text-zinc-300">{t('profile.usernameLabel')}</label>
               <div className="relative">
                 <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -222,7 +228,7 @@ export function ProfileView() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">Nombre visible</label>
+              <label className="text-xs font-medium text-zinc-300">{t('profile.nameLabel')}</label>
               <div className="relative">
                 <UserIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -238,7 +244,7 @@ export function ProfileView() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-300">Usuario de TikTok Live</label>
+            <label className="text-xs font-medium text-zinc-300">{t('profile.tiktokLabel')}</label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -249,7 +255,7 @@ export function ProfileView() {
                     setTiktokUsername(e.target.value);
                     setSyncResultMessage(null);
                   }}
-                  placeholder="ej: tu_canal_tiktok (sin @)"
+                  placeholder={t('profile.tiktokPlaceholder')}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                 />
               </div>
@@ -264,21 +270,23 @@ export function ProfileView() {
                 ) : (
                   <RefreshCw className="h-4 w-4" />
                 )}
-                Sincronizar regalos de mi cuenta TikTok
+                {isSyncingGifts ? t('profile.syncingGifts') : t('profile.syncGiftsBtn')}
               </button>
             </div>
             {syncResultMessage && (
               <p className="text-xs font-medium text-emerald-400">{syncResultMessage}</p>
             )}
             <p className="text-xs text-zinc-500">
-              Se usará automáticamente para conectar tu live y sincronizar el catálogo regional de
-              regalos de tu país ({countryCode}).
+              {tr(
+                `Se usará automáticamente para conectar tu live y sincronizar el catálogo regional de regalos de tu país (${countryCode}).`,
+                `Automatically used to connect your live stream and sync your country’s regional gift catalog (${countryCode}).`,
+              )}
             </p>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">
-              Usuario exacto de Roblox (`robloxUsername`)
+              {t('profile.robloxLabel')} (<code className="font-mono">robloxUsername</code>)
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
@@ -290,7 +298,7 @@ export function ProfileView() {
                     setRobloxUsername(e.target.value);
                     setVerifyError(null);
                   }}
-                  placeholder="Ej: Builderman"
+                  placeholder={t('profile.robloxPlaceholder')}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pr-3 pl-9 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
@@ -305,20 +313,23 @@ export function ProfileView() {
                 ) : (
                   <SearchCheck className="h-4 w-4" />
                 )}
-                Verificar en Roblox
+                {isVerifyingRoblox ? t('profile.verifyingRoblox') : t('profile.verifyRoblox')}
               </button>
             </div>
             {verifyError && <p className="text-xs text-rose-400">{verifyError}</p>}
             <p className="text-xs text-zinc-500">
-              Cada regalo o prueba que dispares se etiquetará con{' '}
-              <code className="text-cyan-300">targetRobloxUsername</code> para impactar a tu jugador
-              dentro del servidor multi-streamer.
+              {tr('Cada regalo o prueba que dispares se etiquetará con', 'Every gift or test you trigger will be tagged with')}{' '}
+              <code className="text-cyan-300">targetRobloxUsername</code>{' '}
+              {tr(
+                'para impactar a tu jugador dentro del servidor multi-streamer.',
+                'so actions affect only your character on multi-streamer servers.',
+              )}
             </p>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">
-              País del catálogo de regalos TikTok
+              {t('profile.countryLabel')}
             </label>
             <CountrySelector value={countryCode} onChange={setCountryCode} />
           </div>
@@ -334,14 +345,16 @@ export function ProfileView() {
               ) : (
                 <Save className="h-4 w-4" />
               )}
-              Guardar Perfil
+              {isSaving ? t('common.saving') : t('profile.saveBtn')}
             </button>
           </div>
         </form>
 
         {/* Tarjeta de estado y vista previa de Roblox */}
         <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
-          <h3 className="text-sm font-semibold text-white">Vista Previa de Vinculación</h3>
+          <h3 className="text-sm font-semibold text-white">
+            {tr('Vista Previa de Vinculación', 'Connection Preview')}
+          </h3>
 
           {verifiedRoblox ? (
             <div className="flex flex-col items-center rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-5 text-center">
@@ -358,7 +371,7 @@ export function ProfileView() {
               )}
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Cuenta Roblox Verificada
+                {t('profile.robloxVerified')}
               </div>
               <p className="mt-2 text-base font-bold text-white">{verifiedRoblox.displayName}</p>
               <p className="font-mono text-xs text-zinc-400">@{verifiedRoblox.name}</p>
@@ -368,8 +381,12 @@ export function ProfileView() {
             <div className="flex flex-col items-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/60 p-6 text-center">
               <Gamepad2 className="h-10 w-10 text-zinc-600" />
               <p className="mt-3 text-xs text-zinc-400">
-                Haz clic en <strong className="text-cyan-300">Verificar en Roblox</strong> para
-                confirmar que tu usuario existe y previsualizar tu avatar oficial.
+                {tr('Haz clic en', 'Click')}{' '}
+                <strong className="text-cyan-300">{t('profile.verifyRoblox')}</strong>{' '}
+                {tr(
+                  'para confirmar que tu usuario existe y previsualizar tu avatar oficial.',
+                  'to confirm your user exists and preview your official avatar.',
+                )}
               </p>
             </div>
           )}
@@ -378,21 +395,25 @@ export function ProfileView() {
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">TikTok</span>
               <span className="font-mono text-zinc-200">
-                {tiktokUsername.trim() ? `@${tiktokUsername.trim().replace(/^@+/, '')}` : 'Sin configurar'}
+                {tiktokUsername.trim()
+                  ? `@${tiktokUsername.trim().replace(/^@+/, '')}`
+                  : tr('Sin configurar', 'Not set')}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">Roblox</span>
               <span className="font-mono text-cyan-300">
-                {robloxUsername.trim() || 'Sin configurar'}
+                {robloxUsername.trim() || tr('Sin configurar', 'Not set')}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">País catálogo</span>
+              <span className="text-zinc-500">{tr('País catálogo', 'Catalog country')}</span>
               <span className="font-mono text-fuchsia-300">
                 {(() => {
                   const country = getCountryByCode(countryCode);
-                  return country ? `${country.flag} ${country.name} (${country.code})` : countryCode;
+                  if (!country) return countryCode;
+                  const localized = getLocalizedCountryName(country.code, country.name, language);
+                  return `${country.flag} ${localized} (${country.code})`;
                 })()}
               </span>
             </div>
@@ -408,11 +429,9 @@ export function ProfileView() {
               <AlertTriangle className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-rose-200">Zona de Peligro</h3>
+              <h3 className="text-sm font-bold text-rose-200">{t('profile.dangerZone')}</h3>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-400">
-                Eliminar tu cuenta borrará de forma permanente tus datos de perfil, todas tus
-                reglas de regalos, personalizaciones de juegos y cualquier suscripción o prueba
-                gratuita vigente. Esta acción no se puede deshacer.
+                {t('profile.dangerDesc')}
               </p>
             </div>
           </div>
@@ -423,7 +442,7 @@ export function ProfileView() {
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white"
           >
             <Trash2 className="h-4 w-4" />
-            Eliminar mi cuenta
+            {t('profile.deleteAccountBtn')}
           </button>
         </div>
       </div>
@@ -432,10 +451,10 @@ export function ProfileView() {
       <ConfirmModal
         open={showDeleteModal}
         variant="danger"
-        title="Eliminar mi cuenta permanentemente"
-        description="Esta acción es irreversible. Perderás acceso inmediato a tu panel de TikSync y no podrás recuperar tus datos."
-        confirmLabel="Sí, eliminar mi cuenta"
-        cancelLabel="Cancelar"
+        title={t('profile.deleteConfirmTitle')}
+        description={t('profile.deleteConfirmDesc')}
+        confirmLabel={t('profile.deleteAccountConfirm')}
+        cancelLabel={t('common.cancel')}
         isLoading={isDeletingAccount}
         confirmDisabled={isDeleteConfirmDisabled}
         onConfirm={() => void handleConfirmDeleteAccount()}
@@ -443,19 +462,39 @@ export function ProfileView() {
       >
         <div className="space-y-4">
           <div className="space-y-1.5 rounded-xl border border-rose-500/30 bg-rose-950/35 p-3.5 text-xs text-rose-200">
-            <p className="font-semibold text-rose-100">Al confirmar se eliminará de inmediato:</p>
+            <p className="font-semibold text-rose-100">
+              {tr('Al confirmar se eliminará de inmediato:', 'Upon confirmation, the following will be permanently deleted:')}
+            </p>
             <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-rose-200/90">
-              <li>Todas tus reglas de regalos, comandos y configuraciones por juego.</li>
-              <li>Cualquier suscripción activa, días promocionales o período de prueba vigente.</li>
-              <li>Tus reportes de feedback y sesiones activas de TikTok Live.</li>
+              <li>
+                {tr(
+                  'Todas tus reglas de regalos, comandos y configuraciones por juego.',
+                  'All your gift rules, commands, and per-game settings.',
+                )}
+              </li>
+              <li>
+                {tr(
+                  'Cualquier suscripción activa, días promocionales o período de prueba vigente.',
+                  'Any active subscription, bonus days, or free trial period.',
+                )}
+              </li>
+              <li>
+                {tr(
+                  'Tus reportes de feedback y sesiones activas de TikTok Live.',
+                  'Your feedback reports and active TikTok Live sessions.',
+                )}
+              </li>
             </ul>
           </div>
 
           {isOAuthAccount ? (
             <div className="space-y-1.5">
               <label htmlFor="delete-account-confirm-text" className="text-xs font-medium text-zinc-300">
-                Tu cuenta está vinculada con <strong className="text-cyan-300">{oauthProviderLabel}</strong>.
-                Escribe <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-rose-300">ELIMINAR</code> para confirmar:
+                {tr('Tu cuenta está vinculada con', 'Your account is linked with')}{' '}
+                <strong className="text-cyan-300">{oauthProviderLabel}</strong>.{' '}
+                {tr('Escribe', 'Type')}{' '}
+                <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-rose-300">ELIMINAR</code>{' '}
+                {tr('para confirmar:', 'to confirm:')}
               </label>
               <input
                 id="delete-account-confirm-text"
@@ -473,7 +512,7 @@ export function ProfileView() {
           ) : (
             <div className="space-y-1.5">
               <label htmlFor="delete-account-password" className="text-xs font-medium text-zinc-300">
-                Ingresa tu contraseña actual para confirmar tu identidad:
+                {t('profile.deletePasswordLabel')}:
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />

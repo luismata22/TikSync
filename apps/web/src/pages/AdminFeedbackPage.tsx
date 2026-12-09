@@ -23,6 +23,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useTranslation } from '../i18n';
 import { api, type AdminGameSummary } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -33,32 +34,27 @@ interface AdminFeedbackPageProps {
 const STATUS_META: Record<
   GameFeedbackStatus,
   {
-    label: string;
     badgeClass: string;
     cardClass: string;
     Icon: typeof Clock;
   }
 > = {
   OPEN: {
-    label: 'Abierto',
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
     cardClass: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
     Icon: Clock,
   },
   IN_REVIEW: {
-    label: 'En revisión',
     badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
     cardClass: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200',
     Icon: RefreshCw,
   },
   RESOLVED: {
-    label: 'Resuelto',
     badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
     cardClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
     Icon: CheckCircle2,
   },
   DISMISSED: {
-    label: 'Descartado',
     badgeClass: 'border-zinc-700 bg-zinc-800/80 text-zinc-400',
     cardClass: 'border-zinc-800 bg-zinc-900/70 text-zinc-300',
     Icon: XCircle,
@@ -72,9 +68,9 @@ const EMPTY_COUNTS: AdminFeedbackCounts = {
   DISMISSED: 0,
 };
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat('es', {
+    return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -87,7 +83,15 @@ function formatDate(iso: string): string {
 }
 
 export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps) {
+  const { t, tr, locale } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const statusLabels: Record<GameFeedbackStatus, string> = {
+    OPEN: tr('Abierto', 'Open'),
+    IN_REVIEW: tr('En revisión', 'In Review'),
+    RESOLVED: tr('Resuelto', 'Resolved'),
+    DISMISSED: tr('Descartado', 'Dismissed'),
+  };
 
   const [feedbacks, setFeedbacks] = useState<GameFeedbackDto[]>([]);
   const [counts, setCounts] = useState<AdminFeedbackCounts>(EMPTY_COUNTS);
@@ -132,12 +136,15 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       setCounts(res.countsByStatus);
       onOpenCountChange?.(res.openCount);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron cargar los reportes.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar los reportes.', 'Could not load reports.');
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
     }
-  }, [gameFilter, typeFilter, statusFilter, searchQuery, onOpenCountChange, pushToast]);
+  }, [gameFilter, typeFilter, statusFilter, searchQuery, onOpenCountChange, pushToast, tr]);
 
   useEffect(() => {
     void loadGames();
@@ -165,11 +172,17 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       });
       setCounts(res.countsByStatus);
       onOpenCountChange?.(res.openCount);
-      pushToast('success', 'Reporte actualizado correctamente.');
+      pushToast(
+        'success',
+        tr('Reporte actualizado correctamente.', 'Report updated successfully.'),
+      );
       setSelectedReport(null);
       await loadFeedbacks();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el reporte.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo actualizar el reporte.', 'Could not update report.');
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -183,11 +196,14 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       const res = await api.adminDeleteFeedback(reportToDelete.id);
       setCounts(res.countsByStatus);
       onOpenCountChange?.(res.openCount);
-      pushToast('info', 'Reporte eliminado.');
+      pushToast('info', tr('Reporte eliminado.', 'Report deleted.'));
       setReportToDelete(null);
       await loadFeedbacks();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar el reporte.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo eliminar el reporte.', 'Could not delete report.');
       pushToast('error', msg);
     } finally {
       setIsDeleting(false);
@@ -201,9 +217,14 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       {/* Cabecera */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Mejoras y Errores</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">
+            {tr('Mejoras y Errores', 'Improvements & Bug Reports')}
+          </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Revisa reportes de errores y sugerencias enviadas por los streamers para cada juego.
+            {tr(
+              'Revisa reportes de errores y sugerencias enviadas por los streamers para cada juego.',
+              'Review bug reports and feature suggestions submitted by streamers for each game.',
+            )}
           </p>
         </div>
 
@@ -213,7 +234,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
           className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-700 hover:text-white"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          Actualizar
+          {t('common.refresh')}
         </button>
       </div>
 
@@ -236,7 +257,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
             >
               <div>
                 <p className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
-                  {meta.label}
+                  {statusLabels[statusKey]}
                 </p>
                 <p className="mt-1 text-2xl font-extrabold text-white">{counts[statusKey]}</p>
               </div>
@@ -260,7 +281,10 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por título, descripción o @usuario..."
+              placeholder={tr(
+                'Buscar por título, descripción o @usuario...',
+                'Search by title, description, or @username...',
+              )}
               className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2 pr-3 pl-9 text-xs text-white placeholder-zinc-500 outline-none transition focus:border-cyan-500/60"
             />
           </div>
@@ -269,10 +293,10 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
           <select
             value={gameFilter}
             onChange={(e) => setGameFilter(e.target.value)}
-            aria-label="Filtrar por juego"
+            aria-label={tr('Filtrar por juego', 'Filter by game')}
             className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none transition focus:border-cyan-500/60"
           >
-            <option value="">Todos los juegos</option>
+            <option value="">{tr('Todos los juegos', 'All games')}</option>
             {games.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -284,34 +308,35 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as GameFeedbackType | '')}
-            aria-label="Filtrar por tipo"
+            aria-label={tr('Filtrar por tipo', 'Filter by type')}
             className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none transition focus:border-cyan-500/60"
           >
-            <option value="">Todos los tipos</option>
-            <option value="BUG">Error (BUG)</option>
-            <option value="IMPROVEMENT">Mejora (IMPROVEMENT)</option>
+            <option value="">{tr('Todos los tipos', 'All types')}</option>
+            <option value="BUG">{tr('Error (BUG)', 'Bug (BUG)')}</option>
+            <option value="IMPROVEMENT">{tr('Mejora (IMPROVEMENT)', 'Improvement (IMPROVEMENT)')}</option>
           </select>
 
           {/* Filtro por Estado */}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as GameFeedbackStatus | '')}
-            aria-label="Filtrar por estado"
+            aria-label={tr('Filtrar por estado', 'Filter by status')}
             className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none transition focus:border-cyan-500/60"
           >
-            <option value="">Todos los estados</option>
-            <option value="OPEN">Abierto</option>
-            <option value="IN_REVIEW">En revisión</option>
-            <option value="RESOLVED">Resuelto</option>
-            <option value="DISMISSED">Descartado</option>
+            <option value="">{tr('Todos los estados', 'All statuses')}</option>
+            <option value="OPEN">{statusLabels.OPEN}</option>
+            <option value="IN_REVIEW">{statusLabels.IN_REVIEW}</option>
+            <option value="RESOLVED">{statusLabels.RESOLVED}</option>
+            <option value="DISMISSED">{statusLabels.DISMISSED}</option>
           </select>
         </div>
 
         {hasActiveFilters && (
           <div className="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs">
             <span className="text-zinc-400">
-              Mostrando <strong className="text-white">{feedbacks.length}</strong> reporte(s)
-              filtrados.
+              {tr('Mostrando', 'Showing')}{' '}
+              <strong className="text-white">{feedbacks.length}</strong>{' '}
+              {tr('reporte(s) filtrados.', 'filtered report(s).')}
             </span>
             <button
               type="button"
@@ -323,7 +348,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
               }}
               className="font-semibold text-cyan-400 hover:text-cyan-300"
             >
-              Limpiar filtros
+              {tr('Limpiar filtros', 'Clear filters')}
             </button>
           </div>
         )}
@@ -333,16 +358,26 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       {isLoading ? (
         <div className="flex h-64 flex-col items-center justify-center gap-3 text-zinc-400">
           <Loader2 className="h-7 w-7 animate-spin text-fuchsia-400" />
-          <p className="text-xs">Cargando reportes de usuarios...</p>
+          <p className="text-xs">
+            {tr('Cargando reportes de usuarios...', 'Loading user reports...')}
+          </p>
         </div>
       ) : feedbacks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
           <MessageSquareWarning className="mx-auto h-10 w-10 text-zinc-600" />
-          <h3 className="mt-3 text-base font-bold text-white">No hay reportes que coincidan</h3>
+          <h3 className="mt-3 text-base font-bold text-white">
+            {tr('No hay reportes que coincidan', 'No matching reports')}
+          </h3>
           <p className="mt-1 text-xs text-zinc-400">
             {hasActiveFilters
-              ? 'Prueba ajustando los filtros activos para ver más resultados.'
-              : 'Cuando los streamers reporten errores o sugieran mejoras aparecerán aquí.'}
+              ? tr(
+                  'Prueba ajustando los filtros activos para ver más resultados.',
+                  'Try adjusting the active filters to see more results.',
+                )
+              : tr(
+                  'Cuando los streamers reporten errores o sugieran mejoras aparecerán aquí.',
+                  'When streamers report bugs or suggest improvements, they will appear here.',
+                )}
           </p>
         </div>
       ) : (
@@ -361,12 +396,12 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                     {report.type === 'BUG' ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-300 uppercase">
                         <Bug className="h-3 w-3" />
-                        Error
+                        {tr('Error', 'Bug')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold text-cyan-300 uppercase">
                         <Lightbulb className="h-3 w-3" />
-                        Mejora
+                        {tr('Mejora', 'Improvement')}
                       </span>
                     )}
 
@@ -374,7 +409,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusMeta.badgeClass}`}
                     >
                       <StatusIcon className="h-3 w-3" />
-                      {statusMeta.label}
+                      {statusLabels[report.status]}
                     </span>
 
                     {report.game && (
@@ -384,7 +419,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                         {report.game.isBeta && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-300 uppercase">
                             <FlaskConical className="h-2.5 w-2.5" />
-                            Beta
+                            {t('common.beta')}
                           </span>
                         )}
                       </span>
@@ -393,20 +428,20 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
 
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-zinc-500">
-                      {formatDate(report.createdAt)}
+                      {formatDate(report.createdAt, locale)}
                     </span>
                     <button
                       type="button"
                       onClick={() => openManageModal(report)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 px-3 py-1.5 text-xs font-semibold text-white tiksync-on-solid transition hover:brightness-110"
                     >
                       <MessageSquareReply className="h-3.5 w-3.5" />
-                      Gestionar
+                      {tr('Gestionar', 'Manage')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setReportToDelete(report)}
-                      title="Eliminar reporte"
+                      title={tr('Eliminar reporte', 'Delete report')}
                       className="rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -433,7 +468,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                 {report.adminNotes && (
                   <div className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3">
                     <p className="text-[11px] font-bold text-violet-300">
-                      Nota / Respuesta Administrativa
+                      {tr('Nota / Respuesta Administrativa', 'Admin Note / Response')}
                     </p>
                     <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-zinc-200">
                       {report.adminNotes}
@@ -461,14 +496,18 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
           <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-zinc-800 bg-zinc-950/70 px-6 py-4">
               <div>
-                <h3 className="text-base font-bold text-white">Gestionar Reporte</h3>
+                <h3 className="text-base font-bold text-white">
+                  {tr('Gestionar Reporte', 'Manage Report')}
+                </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  {selectedReport.game?.name ?? 'Juego'} · enviado por @
-                  {selectedReport.user?.username ?? 'usuario'}
+                  {selectedReport.game?.name ?? tr('Juego', 'Game')} ·{' '}
+                  {tr('enviado por', 'submitted by')} @
+                  {selectedReport.user?.username ?? tr('usuario', 'user')}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 disabled={isSaving}
                 onClick={() => setSelectedReport(null)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
@@ -489,7 +528,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
               {/* Estado */}
               <div>
                 <label className="mb-2 block text-xs font-semibold text-zinc-300">
-                  Estado del reporte
+                  {tr('Estado del reporte', 'Report status')}
                 </label>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(Object.keys(STATUS_META) as GameFeedbackStatus[]).map((st) => {
@@ -508,7 +547,7 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
-                        {meta.label}
+                        {statusLabels[st]}
                       </button>
                     );
                   })}
@@ -521,7 +560,10 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                   htmlFor="admin-feedback-notes"
                   className="mb-1.5 block text-xs font-semibold text-zinc-300"
                 >
-                  Nota / Respuesta del Administrador (opcional)
+                  {tr(
+                    'Nota / Respuesta del Administrador (opcional)',
+                    'Admin Note / Response (optional)',
+                  )}
                 </label>
                 <textarea
                   id="admin-feedback-notes"
@@ -529,11 +571,17 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                   maxLength={4000}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  placeholder="Ej. Corregido en la versión v1.2.1. Gracias por reportarlo..."
+                  placeholder={tr(
+                    'Ej. Corregido en la versión v1.2.1. Gracias por reportarlo...',
+                    'e.g. Fixed in version v1.2.1. Thanks for reporting...',
+                  )}
                   className="w-full resize-y rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-cyan-500/60"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500">
-                  El usuario podrá ver esta respuesta junto al estado actualizado en su historial.
+                  {tr(
+                    'El usuario podrá ver esta respuesta junto al estado actualizado en su historial.',
+                    'The user will be able to see this response along with the updated status in their history.',
+                  )}
                 </p>
               </div>
 
@@ -544,15 +592,15 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
                   onClick={() => setSelectedReport(null)}
                   className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white tiksync-on-solid transition hover:brightness-110 disabled:opacity-50"
                 >
                   {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Guardar Cambios
+                  {t('common.saveChanges')}
                 </button>
               </div>
             </form>
@@ -563,9 +611,12 @@ export function AdminFeedbackPage({ onOpenCountChange }: AdminFeedbackPageProps)
       {/* Confirmación de eliminación */}
       <ConfirmModal
         open={Boolean(reportToDelete)}
-        title="Eliminar reporte"
-        description={`¿Deseas eliminar definitivamente el reporte "${reportToDelete?.title ?? ''}"? Esta acción no se puede deshacer.`}
-        confirmLabel="Eliminar reporte"
+        title={tr('Eliminar reporte', 'Delete report')}
+        description={tr(
+          `¿Deseas eliminar definitivamente el reporte "${reportToDelete?.title ?? ''}"? Esta acción no se puede deshacer.`,
+          `Do you want to permanently delete the report "${reportToDelete?.title ?? ''}"? This action cannot be undone.`,
+        )}
+        confirmLabel={tr('Eliminar reporte', 'Delete report')}
         variant="danger"
         isLoading={isDeleting}
         onConfirm={handleConfirmDelete}

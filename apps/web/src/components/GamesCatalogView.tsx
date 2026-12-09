@@ -11,6 +11,7 @@ import {
   Play,
   Sliders,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GameFeedbackModal, type FeedbackTargetGame } from './GameFeedbackModal';
 import { TutorialButton } from './TutorialButton';
@@ -31,6 +32,7 @@ export function GamesCatalogView({
   onOpenConfigurator,
   onSubscribe,
 }: GamesCatalogViewProps) {
+  const { t, tr } = useTranslation();
   const games = useTikSyncStore((s) => s.games);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectGame = useTikSyncStore((s) => s.selectGame);
@@ -45,7 +47,10 @@ export function GamesCatalogView({
     next?: () => void,
   ): Promise<void> => {
     await selectGame(gameId, true);
-    pushToast('success', `Juego activo seleccionado: ${gameName}`);
+    pushToast(
+      'success',
+      tr(`Juego activo seleccionado: ${gameName}`, `Active game selected: ${gameName}`),
+    );
     next?.();
   };
 
@@ -53,10 +58,9 @@ export function GamesCatalogView({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Juegos Disponibles</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">{t('games.title')}</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Elige el juego interactivo de Roblox con el que conectarás tu transmisión de TikTok
-            Live.
+            {t('games.subtitle')}
           </p>
         </div>
 
@@ -67,7 +71,7 @@ export function GamesCatalogView({
         <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
           <Gamepad2 className="mx-auto h-10 w-10 text-zinc-600" />
           <p className="mt-3 text-sm text-zinc-400">
-            No hay juegos activos publicados en este momento. Consulta con un administrador.
+            {t('games.empty')}
           </p>
         </div>
       ) : (
@@ -93,23 +97,23 @@ export function GamesCatalogView({
                     <div className="relative h-36 w-full overflow-hidden border-b border-zinc-800/80 bg-zinc-950">
                       <img
                         src={game.imageUrl}
-                        alt={`Portada de ${game.name}`}
+                        alt={tr(`Portada de ${game.name}`, `${game.name} cover`)}
                         className="h-full w-full object-cover"
                         onError={() =>
                           setBrokenImages((prev) => ({ ...prev, [game.id]: true }))
                         }
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/85 via-transparent to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
                         {game.isBeta && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-500/25 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-200 uppercase backdrop-blur-sm">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/70 bg-amber-600/90 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-white uppercase backdrop-blur-sm tiksync-on-solid">
                             <FlaskConical className="h-3 w-3" />
-                            BETA
+                            {t('common.beta')}
                           </span>
                         )}
                         {isSelected && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/50 bg-cyan-500/25 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100 uppercase backdrop-blur-sm">
-                            <CheckCircle2 className="h-3 w-3" /> Seleccionado
+                          <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/70 bg-cyan-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white uppercase backdrop-blur-sm tiksync-on-solid">
+                            <CheckCircle2 className="h-3 w-3" /> {tr('Seleccionado', 'Selected')}
                           </span>
                         )}
                       </div>
@@ -127,12 +131,12 @@ export function GamesCatalogView({
                           {game.isBeta && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-300 uppercase">
                               <FlaskConical className="h-3 w-3" />
-                              BETA
+                              {t('common.beta')}
                             </span>
                           )}
                           {isSelected && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold text-cyan-200 uppercase">
-                              <CheckCircle2 className="h-3 w-3" /> Seleccionado
+                              <CheckCircle2 className="h-3 w-3" /> {tr('Seleccionado', 'Selected')}
                             </span>
                           )}
                         </div>
@@ -143,7 +147,11 @@ export function GamesCatalogView({
                       <h3 className="text-base font-bold text-white">{game.name}</h3>
                       <p className="font-mono text-[11px] text-zinc-500">{game.slug}</p>
                       <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                        {game.description || 'Experiencia interactiva conectada a TikSync.'}
+                        {game.description ||
+                          tr(
+                            'Experiencia interactiva conectada a TikSync.',
+                            'Interactive experience powered by TikSync.',
+                          )}
                       </p>
                     </div>
 
@@ -152,12 +160,13 @@ export function GamesCatalogView({
                       {game.includedInPlans.length > 0 ? (
                         <span className="inline-flex items-center gap-1.5 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-1 text-[11px] font-medium text-fuchsia-200">
                           <Crown className="h-3 w-3 shrink-0 text-amber-300" />
-                          Incluido en: {game.includedInPlans.map((p) => p.name).join(' · ')}
+                          {t('games.includedIn')}{' '}
+                          {game.includedInPlans.map((p) => p.name).join(' · ')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-400">
                           <Lock className="h-3 w-3 text-zinc-500" />
-                          Sin plan asignado aún
+                          {tr('Sin plan asignado aún', 'No plan assigned yet')}
                         </span>
                       )}
                     </div>
@@ -165,11 +174,14 @@ export function GamesCatalogView({
                     <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
                       <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300">
                         <Layers className="h-3 w-3 text-fuchsia-400" />
-                        {game._count.actions} acciones
+                        {t('games.actionsCount', { count: game._count.actions })}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300">
                         <Sliders className="h-3 w-3 text-cyan-400" />
-                        {game._count.mappings} reglas tuyas
+                        {tr(
+                          `${game._count.mappings} reglas tuyas`,
+                          `${game._count.mappings} your rules`,
+                        )}
                       </span>
                     </div>
                   </div>
@@ -186,7 +198,7 @@ export function GamesCatalogView({
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:brightness-110"
                         >
                           <Play className="h-3.5 w-3.5" />
-                          Usar en Vivo
+                          {tr('Usar en Vivo', 'Use Live')}
                         </button>
                         {onOpenConfigurator && (
                           <button
@@ -197,7 +209,7 @@ export function GamesCatalogView({
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-fuchsia-500/50 hover:text-white"
                           >
                             <Sliders className="h-3.5 w-3.5" />
-                            Reglas
+                            {tr('Reglas', 'Rules')}
                           </button>
                         )}
                         {game.robloxUrl && (
@@ -205,11 +217,11 @@ export function GamesCatalogView({
                             href={game.robloxUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Abrir este juego en Roblox"
+                            title={tr('Abrir este juego en Roblox', 'Open this game on Roblox')}
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/20 hover:text-white"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            Ver en Roblox
+                            {t('games.openInRoblox')}
                           </a>
                         )}
                       </>
@@ -222,14 +234,17 @@ export function GamesCatalogView({
                           } else {
                             pushToast(
                               'warning',
-                              'Necesitas una suscripción activa para desbloquear este juego.',
+                              tr(
+                                'Necesitas una suscripción activa para desbloquear este juego.',
+                                'You need an active subscription to unlock this game.',
+                              ),
                             );
                           }
                         }}
                         className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-amber-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-fuchsia-950/40 transition hover:brightness-110"
                       >
                         <Crown className="h-3.5 w-3.5" />
-                        Suscribirme
+                        {tr('Suscribirme', 'Subscribe')}
                       </button>
                     )}
 
@@ -245,11 +260,14 @@ export function GamesCatalogView({
                             isBeta: game.isBeta,
                           })
                         }
-                        title="Reportar un error o sugerir una mejora para este juego"
+                        title={tr(
+                          'Reportar un error o sugerir una mejora para este juego',
+                          'Report a bug or suggest an improvement for this game',
+                        )}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs font-medium text-zinc-400 transition hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-200"
                       >
                         <MessageSquareWarning className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Reportar / Sugerir</span>
+                        <span className="hidden sm:inline">{t('games.reportOrSuggest')}</span>
                       </button>
                     )}
                   </div>

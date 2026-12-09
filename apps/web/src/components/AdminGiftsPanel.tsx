@@ -17,6 +17,7 @@ import {
   Save,
   Search,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { CountrySelector } from './CountrySelector';
@@ -33,6 +34,7 @@ const INITIAL_UPLOAD_STATUS: RobloxAssetUploadStatus = {
 };
 
 export function AdminGiftsPanel() {
+  const { t, tr } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
   const [countryCode, setCountryCode] = useState<string>('VE');
@@ -85,8 +87,7 @@ export function AdminGiftsPanel() {
         }
       } catch (err: unknown) {
         if (!silent) {
-          const msg =
-            err instanceof Error ? err.message : 'No se pudo cargar el catálogo de regalos.';
+          const msg = err instanceof Error ? err.message : t('store.loadGiftsError');
           pushToast('error', msg);
         }
       } finally {
@@ -95,7 +96,7 @@ export function AdminGiftsPanel() {
         }
       }
     },
-    [countryCode, applyGiftsResponse, pushToast],
+    [countryCode, applyGiftsResponse, pushToast, t],
   );
 
   const fetchUploadStatus = useCallback(async () => {
@@ -118,16 +119,17 @@ export function AdminGiftsPanel() {
           const okCount = Math.max(0, status.processed - status.failed);
           pushToast(
             status.failed > 0 ? 'info' : 'success',
-            `Subida a Roblox finalizada: ${okCount}/${status.total} imágenes creadas${
-              status.failed > 0 ? ` (${status.failed} con error)` : ''
-            }.`,
+            tr(
+              `Subida a Roblox finalizada: ${okCount}/${status.total} imágenes creadas${status.failed > 0 ? ` (${status.failed} con error)` : ''}.`,
+              `Roblox upload finished: ${okCount}/${status.total} images created${status.failed > 0 ? ` (${status.failed} failed)` : ''}.`,
+            ),
           );
         }
       }
     } catch {
       // Ignorar fallos transitorios de polling de estado
     }
-  }, [loadGifts, pushToast]);
+  }, [loadGifts, pushToast, tr]);
 
   useEffect(() => {
     void loadGifts();
@@ -173,7 +175,10 @@ export function AdminGiftsPanel() {
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudo sincronizar el catálogo oficial de TikTok.';
+          : tr(
+              'No se pudo sincronizar el catálogo oficial de TikTok.',
+              'Could not sync official TikTok gift catalog.',
+            );
       pushToast('error', msg);
     } finally {
       setIsSyncing(false);
@@ -229,9 +234,18 @@ export function AdminGiftsPanel() {
         ...prev,
         [gift.id]: updated.robloxAssetId ?? '',
       }));
-      pushToast('success', `Icono de Roblox actualizado para "${gift.name}".`);
+      pushToast(
+        'success',
+        tr(
+          `Icono de Roblox actualizado para "${gift.name}".`,
+          `Roblox icon updated for "${gift.name}".`,
+        ),
+      );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar el Asset ID de Roblox.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar el Asset ID de Roblox.', 'Could not save Roblox Asset ID.');
       pushToast('error', msg);
     } finally {
       setSavingId(null);
@@ -245,24 +259,21 @@ export function AdminGiftsPanel() {
           <div>
             <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-white">
               <Gift className="h-5 w-5 text-fuchsia-400" />
-              Catálogo Global de Regalos TikTok
+              {t('admin.gifts.title')}
               <span className="rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-0.5 text-xs font-semibold text-fuchsia-200">
-                {gifts.length.toLocaleString()} sincronizados
+                {gifts.length.toLocaleString()} {tr('sincronizados', 'synced')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-300">
                 <ImageIcon className="h-3 w-3" />
-                {withTikTokImageCount.toLocaleString()} con imagen TikTok
+                {withTikTokImageCount.toLocaleString()} {tr('con imagen TikTok', 'with TikTok image')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                 <CheckCircle2 className="h-3 w-3" />
-                {syncedInRobloxCount.toLocaleString()} en Roblox
+                {syncedInRobloxCount.toLocaleString()} {tr('en Roblox', 'in Roblox')}
               </span>
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              Sincroniza el catálogo oficial de regalos desde TikTok (con imágenes reales y costos
-              en monedas) y vincula su <code className="text-fuchsia-300">robloxAssetId</code>{' '}
-              (<code className="text-zinc-300">rbxassetid://...</code>) para las columnas 3D /
-              Overlay en Roblox sin sobrescribir IDs ya asignados.
+              {t('admin.gifts.subtitle')}
             </p>
           </div>
 
@@ -283,7 +294,7 @@ export function AdminGiftsPanel() {
                   setSearch(e.target.value);
                   setVisibleLimit(INITIAL_ADMIN_LIMIT);
                 }}
-                placeholder="Buscar nombre, monedas, ID..."
+                placeholder={tr('Buscar nombre, monedas, ID...', 'Search name, coins, ID...')}
                 className="w-56 rounded-xl border border-zinc-800 bg-zinc-950 py-2 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
               />
             </div>
@@ -295,7 +306,7 @@ export function AdminGiftsPanel() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-fuchsia-500/60 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Recargar
+              {t('common.reload')}
             </button>
           </div>
         </div>
@@ -308,7 +319,10 @@ export function AdminGiftsPanel() {
               type="text"
               value={syncUsername}
               onChange={(e) => setSyncUsername(e.target.value)}
-              placeholder="Opcional: @usuario_tiktok en vivo (si omites, sincroniza el catálogo oficial global)"
+              placeholder={tr(
+                'Opcional: @usuario_tiktok en vivo (si omites, sincroniza el catálogo oficial global)',
+                'Optional: live @tiktok_username (if omitted, syncs global official catalog)',
+              )}
               className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pr-3 pl-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-fuchsia-500 focus:outline-none"
             />
           </div>
@@ -324,7 +338,9 @@ export function AdminGiftsPanel() {
             ) : (
               <CloudDownload className="h-4 w-4" />
             )}
-            {isSyncing ? 'Sincronizando TikTok...' : `Sincronizar Catálogo (${countryCode})`}
+            {isSyncing
+              ? tr('Sincronizando TikTok...', 'Syncing TikTok...')
+              : tr(`Sincronizar Catálogo (${countryCode})`, `Sync Catalog (${countryCode})`)}
           </button>
         </div>
 
@@ -352,8 +368,14 @@ export function AdminGiftsPanel() {
                 )}
                 <span>
                   {uploadStatus.isUploading
-                    ? `Subiendo imágenes a Roblox: ${uploadStatus.processed} / ${uploadStatus.total}...`
-                    : `Subida a Roblox completada: ${Math.max(0, uploadStatus.processed - uploadStatus.failed)} / ${uploadStatus.total} imágenes sincronizadas`}
+                    ? tr(
+                        `Subiendo imágenes a Roblox: ${uploadStatus.processed} / ${uploadStatus.total}...`,
+                        `Uploading images to Roblox: ${uploadStatus.processed} / ${uploadStatus.total}...`,
+                      )
+                    : tr(
+                        `Subida a Roblox completada: ${Math.max(0, uploadStatus.processed - uploadStatus.failed)} / ${uploadStatus.total} imágenes sincronizadas`,
+                        `Roblox upload complete: ${Math.max(0, uploadStatus.processed - uploadStatus.failed)} / ${uploadStatus.total} images synced`,
+                      )}
                 </span>
               </div>
 
@@ -361,7 +383,7 @@ export function AdminGiftsPanel() {
                 {uploadStatus.failed > 0 && (
                   <span className="inline-flex items-center gap-1 text-amber-300">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    {uploadStatus.failed} fallidos
+                    {uploadStatus.failed} {tr('fallidos', 'failed')}
                   </span>
                 )}
                 <span className="font-bold text-cyan-200">{uploadPercent}%</span>
@@ -383,7 +405,7 @@ export function AdminGiftsPanel() {
 
             {uploadStatus.lastError && (
               <p className="truncate text-[11px] text-amber-200/90" title={uploadStatus.lastError}>
-                Último aviso: {uploadStatus.lastError}
+                {tr('Último aviso:', 'Last notice:')} {uploadStatus.lastError}
               </p>
             )}
           </div>
@@ -394,11 +416,11 @@ export function AdminGiftsPanel() {
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-zinc-400">
             <Loader2 className="h-4 w-4 animate-spin text-fuchsia-400" />
-            Cargando catálogo de regalos...
+            {tr('Cargando catálogo de regalos...', 'Loading gift catalog...')}
           </div>
         ) : filteredGifts.length === 0 ? (
           <div className="py-12 text-center text-sm text-zinc-500">
-            No se encontraron regalos para los filtros aplicados.
+            {tr('No se encontraron regalos para los filtros aplicados.', 'No gifts found for the applied filters.')}
           </div>
         ) : (
           <>
@@ -406,11 +428,11 @@ export function AdminGiftsPanel() {
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] tracking-wider text-zinc-400 uppercase">
                   <tr>
-                    <th className="px-4 py-3">Regalo TikTok</th>
+                    <th className="px-4 py-3">{tr('Regalo TikTok', 'TikTok Gift')}</th>
                     <th className="px-4 py-3">Gift ID</th>
-                    <th className="px-4 py-3">Monedas</th>
-                    <th className="px-4 py-3">Roblox Asset ID (Overlay en Juego)</th>
-                    <th className="px-4 py-3 text-right">Acción</th>
+                    <th className="px-4 py-3">{tr('Monedas', 'Coins')}</th>
+                    <th className="px-4 py-3">{tr('Roblox Asset ID (Overlay en Juego)', 'Roblox Asset ID (In-Game Overlay)')}</th>
+                    <th className="px-4 py-3 text-right">{tr('Acción', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/70">
@@ -435,16 +457,18 @@ export function AdminGiftsPanel() {
                                 {gift.robloxAssetId && gift.robloxAssetId.trim().length > 0 ? (
                                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                                     <CheckCircle2 className="h-2.5 w-2.5" />
-                                    Sincronizado en Roblox
+                                    {tr('Sincronizado en Roblox', 'Synced to Roblox')}
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                                    Pendiente
+                                    {tr('Pendiente', 'Pending')}
                                   </span>
                                 )}
                               </div>
                               {gift.isCustom && (
-                                <span className="text-[10px] text-fuchsia-400">Personalizado</span>
+                                <span className="text-[10px] text-fuchsia-400">
+                                  {tr('Personalizado', 'Custom')}
+                                </span>
                               )}
                             </div>
                           </div>
@@ -479,7 +503,7 @@ export function AdminGiftsPanel() {
                             ) : (
                               <Save className="h-3.5 w-3.5" />
                             )}
-                            Guardar
+                            {t('common.save')}
                           </button>
                         </td>
                       </tr>
@@ -492,8 +516,10 @@ export function AdminGiftsPanel() {
             {filteredGifts.length > visibleLimit && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-950/50 px-4 py-3">
                 <span className="text-xs text-zinc-400">
-                  Mostrando {visibleGifts.length.toLocaleString()} de{' '}
-                  {filteredGifts.length.toLocaleString()} regalos
+                  {tr(
+                    `Mostrando ${visibleGifts.length.toLocaleString()} de ${filteredGifts.length.toLocaleString()} regalos`,
+                    `Showing ${visibleGifts.length.toLocaleString()} of ${filteredGifts.length.toLocaleString()} gifts`,
+                  )}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -501,14 +527,17 @@ export function AdminGiftsPanel() {
                     onClick={() => setVisibleLimit((prev) => prev + 50)}
                     className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-fuchsia-500/60 hover:text-white"
                   >
-                    Mostrar más (+50)
+                    {tr('Mostrar más (+50)', 'Show more (+50)')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setVisibleLimit(filteredGifts.length)}
                     className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
                   >
-                    Ver todos ({filteredGifts.length.toLocaleString()})
+                    {tr(
+                      `Ver todos (${filteredGifts.length.toLocaleString()})`,
+                      `View all (${filteredGifts.length.toLocaleString()})`,
+                    )}
                   </button>
                 </div>
               </div>

@@ -5,6 +5,7 @@ import {
   type MenuKey,
 } from '@tiksync/shared';
 import { CheckSquare, KeyRound, Loader2, Square, X } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api, type AdminUserRow } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -23,6 +24,7 @@ export function UserMenuPermissionsModal({
   onClose,
   onSaved,
 }: UserMenuPermissionsModalProps) {
+  const { t, tr } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
   const currentUser = useTikSyncStore((s) => s.user);
   const setCurrentUser = useTikSyncStore((s) => s.setUser);
@@ -52,15 +54,38 @@ export function UserMenuPermissionsModal({
       }
       pushToast(
         'success',
-        `Permisos de menú actualizados para @${user.username} (${selectedMenus.length}/${MENU_PERMISSION_DEFINITIONS.length} secciones).`,
+        tr(
+          `Permisos de menú actualizados para @${user.username} (${selectedMenus.length}/${MENU_PERMISSION_DEFINITIONS.length} secciones).`,
+          `Menu permissions updated for @${user.username} (${selectedMenus.length}/${MENU_PERMISSION_DEFINITIONS.length} sections).`,
+        ),
       );
       await onSaved();
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron guardar los permisos.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron guardar los permisos.', 'Could not save permissions.');
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const localizedMenu = (key: MenuKey, fallbackLabel: string, fallbackDesc: string) => {
+    switch (key) {
+      case 'dashboard':
+        return { label: t('nav.streamer.dashboard'), desc: t('nav.streamer.dashboardDesc') };
+      case 'games':
+        return { label: t('nav.streamer.games'), desc: t('nav.streamer.gamesDesc') };
+      case 'configurator':
+        return { label: t('nav.streamer.configurator'), desc: t('nav.streamer.configuratorDesc') };
+      case 'profile':
+        return { label: t('nav.streamer.profile'), desc: t('nav.streamer.profileDesc') };
+      case 'subscriptions':
+        return { label: t('nav.streamer.subscriptions'), desc: t('nav.streamer.subscriptionsDesc') };
+      default:
+        return { label: fallbackLabel, desc: fallbackDesc };
     }
   };
 
@@ -73,9 +98,12 @@ export function UserMenuPermissionsModal({
               <KeyRound className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Permisos de Acceso al Menú</h3>
+              <h3 className="text-base font-bold text-white">
+                {tr('Permisos de Acceso al Menú', 'Menu Access Permissions')}
+              </h3>
               <p className="text-xs text-zinc-400">
-                Usuario: <span className="font-mono text-cyan-300">@{user.username}</span> ({user.name})
+                {tr('Usuario:', 'User:')}{' '}
+                <span className="font-mono text-cyan-300">@{user.username}</span> ({user.name})
               </p>
             </div>
           </div>
@@ -91,7 +119,7 @@ export function UserMenuPermissionsModal({
         <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-400">
-              Secciones visibles en el menú lateral del usuario:
+              {tr('Secciones visibles en el menú lateral del usuario:', 'Sections visible in the user’s sidebar:')}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -99,14 +127,14 @@ export function UserMenuPermissionsModal({
                 onClick={() => setSelectedMenus([...DEFAULT_ALLOWED_MENUS])}
                 className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200"
               >
-                <CheckSquare className="h-3.5 w-3.5" /> Todas
+                <CheckSquare className="h-3.5 w-3.5" /> {t('common.all')}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedMenus([])}
                 className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"
               >
-                <Square className="h-3.5 w-3.5" /> Ninguna
+                <Square className="h-3.5 w-3.5" /> {t('common.none')}
               </button>
             </div>
           </div>
@@ -114,6 +142,7 @@ export function UserMenuPermissionsModal({
           <div className="space-y-2">
             {MENU_PERMISSION_DEFINITIONS.map((item) => {
               const checked = selectedMenus.includes(item.key);
+              const meta = localizedMenu(item.key, item.label, item.description);
               return (
                 <label
                   key={item.key}
@@ -131,12 +160,12 @@ export function UserMenuPermissionsModal({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{item.label}</span>
+                      <span className="text-sm font-semibold text-white">{meta.label}</span>
                       <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                         {item.key}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-zinc-400">{item.description}</p>
+                    <p className="mt-0.5 text-xs text-zinc-400">{meta.desc}</p>
                   </div>
                 </label>
               );
@@ -149,7 +178,7 @@ export function UserMenuPermissionsModal({
               onClick={onClose}
               className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
             >
-              Cancelar
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -157,7 +186,7 @@ export function UserMenuPermissionsModal({
               className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50"
             >
               {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Guardar Permisos
+              {tr('Guardar Permisos', 'Save Permissions')}
             </button>
           </div>
         </form>

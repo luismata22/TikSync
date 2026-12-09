@@ -1,15 +1,46 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  :root {
+  :root,
+  html.dark {
     color-scheme: dark;
+  }
+
+  html.light {
+    color-scheme: light;
+
+    /* Neutral light surface & text scale (clean soft slate canvas + crisp white elevated cards) */
+    --color-zinc-950: #f4f6fb;
+    --color-zinc-900: #ffffff;
+    --color-zinc-800: #e2e8f0;
+    --color-zinc-700: #cbd5e1;
+    --color-zinc-600: #94a3b8;
+    --color-zinc-500: #64748b;
+    --color-zinc-400: #475569;
+    --color-zinc-300: #334155;
+    --color-zinc-200: #1e293b;
+    --color-zinc-100: #0f172a;
+    --color-zinc-50: #020617;
+
+    /* Soft pastel semantic backgrounds for alerts, toasts & banners that use *-950 in dark mode */
+    --color-rose-950: #fff1f2;
+    --color-emerald-950: #ecfdf5;
+    --color-amber-950: #fffbeb;
+    --color-cyan-950: #ecfeff;
+    --color-fuchsia-950: #fdf4ff;
+    --color-violet-950: #f5f3ff;
+    --color-sky-950: #f0f9ff;
+    --color-blue-950: #eff6ff;
+    --color-indigo-950: #eef2ff;
   }
 
   body {
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
-  /* Barra de desplazamiento discreta para el modo oscuro */
+  /* Barra de desplazamiento discreta para modo oscuro */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -27,6 +58,228 @@
   ::-webkit-scrollbar-thumb:hover {
     background: #3f3f46;
   }
+
+  /* Barra de desplazamiento limpia para modo claro */
+  html.light ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+
+  html.light ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+  }
+
+  html.light ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+}
+
+/* ============================================================================
+   TikSync Light Mode Contrast & Neon Brand Preservation
+   Ensures zero unreadable text (e.g. white-on-white or pastel-on-white) across
+   all public views, Streamer Dashboard, Admin Panel, tables, inputs and modals
+   while preserving solid neon cyan/magenta CTA buttons and badges.
+   ============================================================================ */
+
+/* Darken headings/labels using .text-white on light surfaces,
+   while preserving pure white text on solid saturated buttons & gradients */
+html.light .text-white:not(
+  [class*="bg-fuchsia-600"],
+  [class*="bg-fuchsia-500 "],
+  [class$="bg-fuchsia-500"],
+  [class*="bg-cyan-600"],
+  [class*="bg-cyan-500 "],
+  [class$="bg-cyan-500"],
+  [class*="bg-emerald-600"],
+  [class*="bg-emerald-500 "],
+  [class$="bg-emerald-500"],
+  [class*="bg-rose-600"],
+  [class*="bg-rose-500 "],
+  [class$="bg-rose-500"],
+  [class*="bg-amber-600"],
+  [class*="bg-amber-500 "],
+  [class$="bg-amber-500"],
+  [class*="bg-violet-600"],
+  [class*="bg-indigo-600"],
+  [class*="bg-sky-600"],
+  [class*="bg-blue-600"],
+  [class*="bg-red-600"],
+  [class*="bg-black"],
+  [class*="from-cyan-500 "],
+  [class*="from-cyan-600"],
+  [class*="from-fuchsia-600 "],
+  [class*="from-rose-600"],
+  [class*="from-emerald-500 "],
+  [class*="from-emerald-600"],
+  [class*="from-violet-600"],
+  [class*="from-amber-500 "],
+  .tiksync-on-solid
+) {
+  color: #0f172a;
+}
+
+html.light .hover\:text-white:hover:not(
+  [class*="bg-fuchsia-600"],
+  [class*="bg-cyan-600"],
+  [class*="bg-emerald-600"],
+  [class*="bg-rose-600"],
+  [class*="bg-amber-600"],
+  [class*="bg-violet-600"],
+  [class*="bg-indigo-600"],
+  [class*="bg-sky-600"],
+  [class*="from-cyan-500 "],
+  [class*="from-fuchsia-600 "],
+  [class*="from-rose-600"],
+  [class*="from-emerald-500 "],
+  .tiksync-on-solid
+) {
+  color: #0f172a;
+}
+
+/* Keep solid-colored CTA buttons explicitly crisp white in light mode */
+html.light .tiksync-on-solid {
+  color: #ffffff !important;
+}
+
+/* High-contrast brand & semantic accent text tones on light backgrounds */
+html.light .text-cyan-100,
+html.light .text-cyan-200 {
+  color: #155e75;
+}
+html.light .text-cyan-300 {
+  color: #0e7490;
+}
+html.light .text-cyan-400 {
+  color: #0891b2;
+}
+html.light .hover\:text-cyan-200:hover,
+html.light .hover\:text-cyan-300:hover {
+  color: #164e63;
+}
+
+html.light .text-fuchsia-100,
+html.light .text-fuchsia-200 {
+  color: #86198f;
+}
+html.light .text-fuchsia-300 {
+  color: #a21caf;
+}
+html.light .text-fuchsia-400 {
+  color: #c026d3;
+}
+html.light .hover\:text-fuchsia-200:hover,
+html.light .hover\:text-fuchsia-300:hover {
+  color: #701a75;
+}
+
+html.light .text-violet-100,
+html.light .text-violet-200,
+html.light .text-violet-300 {
+  color: #6d28d9;
+}
+html.light .text-violet-400 {
+  color: #7c3aed;
+}
+
+html.light .text-emerald-100,
+html.light .text-emerald-200 {
+  color: #065f46;
+}
+html.light .text-emerald-300 {
+  color: #047857;
+}
+html.light .text-emerald-400 {
+  color: #059669;
+}
+
+html.light .text-amber-100,
+html.light .text-amber-200 {
+  color: #92400e;
+}
+html.light .text-amber-300 {
+  color: #b45309;
+}
+html.light .text-amber-400 {
+  color: #d97706;
+}
+
+html.light .text-rose-100,
+html.light .text-rose-200 {
+  color: #9f1239;
+}
+html.light .text-rose-300 {
+  color: #be123c;
+}
+html.light .text-rose-400 {
+  color: #e11d48;
+}
+
+html.light .text-sky-100,
+html.light .text-sky-200 {
+  color: #075985;
+}
+html.light .text-sky-300 {
+  color: #0369a1;
+}
+html.light .text-sky-400 {
+  color: #0284c7;
+}
+
+html.light .text-blue-100,
+html.light .text-blue-200 {
+  color: #1e40af;
+}
+html.light .text-blue-300 {
+  color: #1d4ed8;
+}
+html.light .text-blue-400 {
+  color: #2563eb;
+}
+
+html.light .text-indigo-100,
+html.light .text-indigo-200,
+html.light .text-indigo-300 {
+  color: #3730a3;
+}
+html.light .text-indigo-400 {
+  color: #4f46e5;
+}
+
+/* Refine translucent dark backdrops & shadows in light mode */
+html.light .shadow-2xl {
+  --tw-shadow-color: rgb(15 23 42 / 0.12);
+}
+
+html.light .shadow-xl {
+  --tw-shadow-color: rgb(15 23 42 / 0.08);
+}
+
+html.light .shadow-lg {
+  --tw-shadow-color: rgb(15 23 42 / 0.06);
+}
+
+/* Modal backdrops remain cleanly dimmed (not overly harsh black) */
+html.light .bg-black\/80 {
+  background-color: rgb(15 23 42 / 0.55);
+}
+
+html.light .bg-black\/75 {
+  background-color: rgb(15 23 42 / 0.5);
+}
+
+html.light .bg-black\/70 {
+  background-color: rgb(15 23 42 / 0.45);
+}
+
+/* Subtle cards elevation in light mode */
+html.light [class*="bg-zinc-900"] {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+/* Selection styling in light mode */
+html.light ::selection {
+  background-color: rgb(217 70 239 / 0.18);
+  color: #701a75;
 }
 
 /* Animaciones neon / cibernéticas para pantallas de autenticación */
@@ -92,6 +345,12 @@
     linear-gradient(to bottom, rgba(217, 70, 239, 0.08) 1px, transparent 1px);
   background-size: 48px 48px;
   animation: tiksync-grid-scroll 8s linear infinite;
+}
+
+html.light .tiksync-cyber-grid {
+  background-image:
+    linear-gradient(to right, rgba(8, 145, 178, 0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(192, 38, 211, 0.11) 1px, transparent 1px);
 }
 
 .tiksync-particle {

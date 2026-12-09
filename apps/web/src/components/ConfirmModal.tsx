@@ -1,6 +1,7 @@
 import { useEffect, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Info, Loader2, ShieldAlert, X } from 'lucide-react';
+import { useTranslation } from '../i18n';
 
 export type ConfirmModalVariant = 'danger' | 'warning' | 'info';
 
@@ -38,7 +39,7 @@ const VARIANT_STYLES: Record<
     iconBg: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
     ring: 'border-amber-500/30 shadow-amber-950/30',
     button:
-      'bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 hover:brightness-110 shadow-lg shadow-amber-950/30',
+      'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:brightness-110 shadow-lg shadow-amber-950/30 tiksync-on-solid',
     Icon: AlertTriangle,
   },
   info: {
@@ -59,8 +60,8 @@ export function ConfirmModal({
   open,
   title,
   description,
-  confirmLabel = 'Confirmar',
-  cancelLabel = 'Cancelar',
+  confirmLabel,
+  cancelLabel,
   variant = 'danger',
   isLoading = false,
   confirmDisabled = false,
@@ -68,6 +69,9 @@ export function ConfirmModal({
   onCancel,
   children,
 }: ConfirmModalProps) {
+  const { t } = useTranslation();
+  const resolvedConfirmLabel = confirmLabel ?? t('common.confirm');
+  const resolvedCancelLabel = cancelLabel ?? t('common.cancel');
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -127,7 +131,7 @@ export function ConfirmModal({
               disabled={isLoading}
               onClick={onCancel}
               className="rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
-              aria-label="Cerrar"
+              aria-label={t('common.close')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -142,7 +146,7 @@ export function ConfirmModal({
               onClick={onCancel}
               className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
             >
-              {cancelLabel}
+              {resolvedCancelLabel}
             </button>
             <button
               type="submit"
@@ -150,7 +154,7 @@ export function ConfirmModal({
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${style.button}`}
             >
               {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {confirmLabel}
+              {resolvedConfirmLabel}
             </button>
           </div>
         </form>

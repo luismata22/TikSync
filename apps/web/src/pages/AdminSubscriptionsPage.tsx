@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useTranslation } from '../i18n';
 import {
   api,
   type AdminSubscriptionPlanRow,
@@ -22,27 +23,23 @@ import {
 } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
-const STATUS_BADGE: Record<UserSubscriptionStatus, { label: string; className: string }> = {
-  PENDING: {
-    label: 'PENDIENTE',
-    className: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  },
-  ACTIVE: {
-    label: 'ACTIVA',
-    className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-  },
-  EXPIRED: {
-    label: 'EXPIRADA',
-    className: 'border-zinc-700 bg-zinc-800 text-zinc-400',
-  },
-  REJECTED: {
-    label: 'RECHAZADA',
-    className: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  },
+const STATUS_BADGE_CLASSES: Record<UserSubscriptionStatus, string> = {
+  PENDING: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  ACTIVE: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  EXPIRED: 'border-zinc-700 bg-zinc-800 text-zinc-400',
+  REJECTED: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
 };
 
 export function AdminSubscriptionsPage() {
+  const { t, tr, locale } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
+
+  const statusLabels: Record<UserSubscriptionStatus, string> = {
+    PENDING: tr('PENDIENTE', 'PENDING'),
+    ACTIVE: tr('ACTIVA', 'ACTIVE'),
+    EXPIRED: tr('EXPIRADA', 'EXPIRED'),
+    REJECTED: tr('RECHAZADA', 'REJECTED'),
+  };
 
   const [subscriptions, setSubscriptions] = useState<UserSubscriptionDto[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
@@ -82,7 +79,9 @@ export function AdminSubscriptionsPage() {
       setPendingCount(res.pendingCount);
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudieron cargar las suscripciones.';
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar las suscripciones.', 'Could not load subscriptions.');
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -108,7 +107,10 @@ export function AdminSubscriptionsPage() {
       setGrantBonusDays(true);
       setAssignReference('');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron cargar usuarios/planes.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar usuarios/planes.', 'Could not load users/plans.');
       pushToast('error', msg);
     }
   };
@@ -118,15 +120,26 @@ export function AdminSubscriptionsPage() {
     try {
       const res = await api.adminApproveSubscription(sub.id);
       const activated = res.subscription;
+      const uname = sub.user?.username ?? tr('usuario', 'user');
+      const totalDays = activated.plan.durationDays + activated.bonusDaysGranted;
       pushToast(
         'success',
         res.emailDelivery?.deliveredVia === 'smtp'
-          ? `Suscripción aprobada para @${sub.user?.username ?? 'usuario'} (${activated.plan.durationDays + activated.bonusDaysGranted} días) y factura enviada por correo.`
-          : `Suscripción aprobada para @${sub.user?.username ?? 'usuario'} (${activated.plan.durationDays + activated.bonusDaysGranted} días totales).`,
+          ? tr(
+              `Suscripción aprobada para @${uname} (${totalDays} días) y factura enviada por correo.`,
+              `Subscription approved for @${uname} (${totalDays} days) and invoice sent by email.`,
+            )
+          : tr(
+              `Suscripción aprobada para @${uname} (${totalDays} días totales).`,
+              `Subscription approved for @${uname} (${totalDays} total days).`,
+            ),
       );
       await loadSubscriptions();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo aprobar la suscripción.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo aprobar la suscripción.', 'Could not approve subscription.');
       pushToast('error', msg);
     } finally {
       setBusyId(null);
@@ -141,7 +154,10 @@ export function AdminSubscriptionsPage() {
       await api.adminCancelSubscription(cancelTarget.subscriptionId);
       pushToast(
         'warning',
-        `Plan "${cancelTarget.planName}" cancelado para @${cancelTarget.username}.`,
+        tr(
+          `Plan "${cancelTarget.planName}" cancelado para @${cancelTarget.username}.`,
+          `Plan "${cancelTarget.planName}" cancelled for @${cancelTarget.username}.`,
+        ),
       );
       setCancelTarget(null);
       await loadSubscriptions();
@@ -150,7 +166,10 @@ export function AdminSubscriptionsPage() {
         setUsers(refreshedUsers);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo cancelar el plan actual.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo cancelar el plan actual.', 'Could not cancel current plan.');
       pushToast('error', msg);
     } finally {
       setIsCancelling(false);
@@ -167,7 +186,13 @@ export function AdminSubscriptionsPage() {
     if (!rejectTarget) return;
     const trimmedReason = rejectionReason.trim();
     if (trimmedReason.length < 3) {
-      pushToast('warning', 'Escribe el motivo del rechazo (mínimo 3 caracteres).');
+      pushToast(
+        'warning',
+        tr(
+          'Escribe el motivo del rechazo (mínimo 3 caracteres).',
+          'Enter the rejection reason (minimum 3 characters).',
+        ),
+      );
       return;
     }
 
@@ -178,14 +203,23 @@ export function AdminSubscriptionsPage() {
       pushToast(
         'warning',
         res.emailDelivery.deliveredVia === 'smtp'
-          ? `Solicitud rechazada y notificación enviada por correo a ${rejectTarget.user?.email ?? 'el usuario'}.`
-          : 'Solicitud rechazada y motivo guardado (SMTP no configurado: aviso registrado en consola del servidor).',
+          ? tr(
+              `Solicitud rechazada y notificación enviada por correo a ${rejectTarget.user?.email ?? 'el usuario'}.`,
+              `Request rejected and email notification sent to ${rejectTarget.user?.email ?? 'the user'}.`,
+            )
+          : tr(
+              'Solicitud rechazada y motivo guardado (SMTP no configurado: aviso registrado en consola del servidor).',
+              'Request rejected and reason saved (SMTP not configured: notice logged in server console).',
+            ),
       );
       setRejectTarget(null);
       setRejectionReason('');
       await loadSubscriptions();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo rechazar la solicitud.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo rechazar la solicitud.', 'Could not reject request.');
       pushToast('error', msg);
     } finally {
       setIsRejecting(false);
@@ -209,13 +243,19 @@ export function AdminSubscriptionsPage() {
       pushToast(
         'success',
         res.emailDelivery?.deliveredVia === 'smtp'
-          ? 'Plan asignado manualmente y notificación enviada por correo al usuario.'
-          : 'Plan asignado y activado manualmente.',
+          ? tr(
+              'Plan asignado manualmente y notificación enviada por correo al usuario.',
+              'Plan manually assigned and email notification sent to the user.',
+            )
+          : tr('Plan asignado y activado manualmente.', 'Plan manually assigned and activated.'),
       );
       setAssignModalOpen(false);
       await loadSubscriptions();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo asignar el plan.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo asignar el plan.', 'Could not assign plan.');
       pushToast('error', msg);
     } finally {
       setIsAssigning(false);
@@ -228,18 +268,23 @@ export function AdminSubscriptionsPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-2xl font-bold tracking-tight text-white">
-              Suscripciones y Pagos Pendientes
+              {tr('Suscripciones y Pagos Pendientes', 'Subscriptions & Pending Payments')}
             </h2>
             {pendingCount > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-300">
                 <Clock className="h-3.5 w-3.5" />
-                {pendingCount} pendiente{pendingCount === 1 ? '' : 's'}
+                {tr(
+                  `${pendingCount} pendiente${pendingCount === 1 ? '' : 's'}`,
+                  `${pendingCount} pending`,
+                )}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-sm text-zinc-400">
-            Revisa comprobantes de pago, aprueba o rechaza solicitudes verificando días gratis
-            promocionales o asigna planes manualmente.
+            {tr(
+              'Revisa comprobantes de pago, aprueba o rechaza solicitudes verificando días gratis promocionales o asigna planes manualmente.',
+              'Review payment receipts, approve or reject requests while verifying promotional free days, or assign plans manually.',
+            )}
           </p>
         </div>
 
@@ -250,15 +295,15 @@ export function AdminSubscriptionsPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Actualizar
+            {t('common.refresh')}
           </button>
           <button
             type="button"
             onClick={() => void openAssignModal()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid transition hover:bg-amber-400"
           >
             <Plus className="h-4 w-4" />
-            Asignar Plan Manual
+            {tr('Asignar Plan Manual', 'Assign Manual Plan')}
           </button>
         </div>
       </div>
@@ -267,11 +312,14 @@ export function AdminSubscriptionsPage() {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { key: 'ALL', label: 'Todas' },
-            { key: 'PENDING', label: `Pendientes (${pendingCount})` },
-            { key: 'ACTIVE', label: 'Activas' },
-            { key: 'EXPIRED', label: 'Expiradas' },
-            { key: 'REJECTED', label: 'Rechazadas' },
+            { key: 'ALL', label: tr('Todas', 'All') },
+            {
+              key: 'PENDING',
+              label: tr(`Pendientes (${pendingCount})`, `Pending (${pendingCount})`),
+            },
+            { key: 'ACTIVE', label: tr('Activas', 'Active') },
+            { key: 'EXPIRED', label: tr('Expiradas', 'Expired') },
+            { key: 'REJECTED', label: tr('Rechazadas', 'Rejected') },
           ] as const
         ).map((tab) => (
           <button
@@ -298,7 +346,10 @@ export function AdminSubscriptionsPage() {
         <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
           <Receipt className="mx-auto h-9 w-9 text-zinc-600" />
           <p className="mt-3 text-sm text-zinc-400">
-            No hay registros de suscripciones para el filtro seleccionado.
+            {tr(
+              'No hay registros de suscripciones para el filtro seleccionado.',
+              'No subscription records found for the selected filter.',
+            )}
           </p>
         </div>
       ) : (
@@ -306,16 +357,17 @@ export function AdminSubscriptionsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">
               <tr>
-                <th className="px-4 py-3">Usuario</th>
-                <th className="px-4 py-3">Plan y Duración</th>
-                <th className="px-4 py-3">Pago y Referencia</th>
-                <th className="px-4 py-3">Estado / Vigencia</th>
-                <th className="px-4 py-3 text-right">Acciones</th>
+                <th className="px-4 py-3">{tr('Usuario', 'User')}</th>
+                <th className="px-4 py-3">{tr('Plan y Duración', 'Plan & Duration')}</th>
+                <th className="px-4 py-3">{tr('Pago y Referencia', 'Payment & Reference')}</th>
+                <th className="px-4 py-3">{tr('Estado / Vigencia', 'Status / Validity')}</th>
+                <th className="px-4 py-3 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/70">
               {subscriptions.map((sub) => {
-                const badge = STATUS_BADGE[sub.status];
+                const badgeClassName = STATUS_BADGE_CLASSES[sub.status];
+                const badgeLabel = statusLabels[sub.status];
                 const isBusy = busyId === sub.id;
                 const totalDays = sub.plan.durationDays + sub.bonusDaysGranted;
                 return (
@@ -323,12 +375,13 @@ export function AdminSubscriptionsPage() {
                     <td className="px-4 py-3">
                       <p className="font-semibold text-white">
                         <span className="font-mono text-cyan-300">
-                          @{sub.user?.username ?? 'usuario'}
+                          @{sub.user?.username ?? tr('usuario', 'user')}
                         </span>
                       </p>
                       <p className="text-[11px] text-zinc-400">{sub.user?.email ?? sub.userId}</p>
                       <p className="mt-0.5 text-[10px] text-zinc-500">
-                        Solicitado: {new Date(sub.createdAt).toLocaleString('es-ES')}
+                        {tr('Solicitado:', 'Requested:')}{' '}
+                        {new Date(sub.createdAt).toLocaleString(locale)}
                       </p>
                     </td>
 
@@ -337,23 +390,28 @@ export function AdminSubscriptionsPage() {
                         <p className="font-bold text-white">{sub.plan.name}</p>
                         {sub.isTrial && (
                           <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[9px] font-bold text-cyan-300 uppercase">
-                            PRUEBA GRATUITA
+                            {tr('PRUEBA GRATUITA', 'FREE TRIAL')}
                           </span>
                         )}
                       </div>
                       <p className="text-[11px] text-zinc-300">
                         {sub.isTrial ? (
-                          <span>Período de prueba ($0 USD)</span>
+                          <span>
+                            {tr('Período de prueba ($0 USD)', 'Trial period ($0 USD)')}
+                          </span>
                         ) : (
                           <>
-                            Base: {sub.plan.durationDays} días · Total:{' '}
-                            <span className="font-semibold text-cyan-300">{totalDays} días</span>
+                            Base: {sub.plan.durationDays} {tr('días', 'days')} · Total:{' '}
+                            <span className="font-semibold text-cyan-300">
+                              {totalDays} {tr('días', 'days')}
+                            </span>
                           </>
                         )}
                       </p>
                       {sub.bonusDaysGranted > 0 && (
                         <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-fuchsia-500/40 bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">
-                          <Gift className="h-3 w-3" />+{sub.bonusDaysGranted} días gratis
+                          <Gift className="h-3 w-3" />+{sub.bonusDaysGranted}{' '}
+                          {tr('días gratis', 'free days')}
                         </span>
                       )}
                     </td>
@@ -361,7 +419,7 @@ export function AdminSubscriptionsPage() {
                     <td className="px-4 py-3">
                       <p className="font-bold text-emerald-300">${sub.amountPaid.toFixed(2)} USD</p>
                       <p className="text-[11px] text-zinc-300">
-                        {sub.paymentMethod?.name ?? 'Asignación directa'}
+                        {sub.paymentMethod?.name ?? tr('Asignación directa', 'Direct assignment')}
                       </p>
                       {sub.paymentReference && (
                         <p className="mt-0.5 max-w-xs truncate font-mono text-[11px] text-amber-200">
@@ -377,15 +435,19 @@ export function AdminSubscriptionsPage() {
 
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${badge.className}`}
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeClassName}`}
                       >
-                        {badge.label}
+                        {badgeLabel}
                       </span>
                       {sub.startsAt && sub.expiresAt && (
                         <div className="mt-1 text-[10px] text-zinc-400">
-                          <div>Inicio: {new Date(sub.startsAt).toLocaleDateString('es-ES')}</div>
+                          <div>
+                            {tr('Inicio:', 'Start:')}{' '}
+                            {new Date(sub.startsAt).toLocaleDateString(locale)}
+                          </div>
                           <div className="text-zinc-200">
-                            Vence: {new Date(sub.expiresAt).toLocaleDateString('es-ES')}
+                            {tr('Vence:', 'Expires:')}{' '}
+                            {new Date(sub.expiresAt).toLocaleDateString(locale)}
                           </div>
                         </div>
                       )}
@@ -394,7 +456,7 @@ export function AdminSubscriptionsPage() {
                           className="mt-1.5 max-w-xs rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] leading-snug text-rose-200"
                           title={sub.rejectionReason}
                         >
-                          Motivo: {sub.rejectionReason}
+                          {tr('Motivo:', 'Reason:')} {sub.rejectionReason}
                         </p>
                       )}
                     </td>
@@ -406,14 +468,14 @@ export function AdminSubscriptionsPage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleApprove(sub)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white tiksync-on-solid transition hover:bg-emerald-500 disabled:opacity-50"
                           >
                             {isBusy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
                               <CheckCircle2 className="h-3.5 w-3.5" />
                             )}
-                            Aprobar y Activar
+                            {tr('Aprobar y Activar', 'Approve & Activate')}
                           </button>
                           <button
                             type="button"
@@ -422,7 +484,7 @@ export function AdminSubscriptionsPage() {
                             className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            Rechazar
+                            {tr('Rechazar', 'Reject')}
                           </button>
                         </div>
                       ) : sub.status === 'ACTIVE' ? (
@@ -432,7 +494,7 @@ export function AdminSubscriptionsPage() {
                           onClick={() =>
                             setCancelTarget({
                               subscriptionId: sub.id,
-                              username: sub.user?.username ?? 'usuario',
+                              username: sub.user?.username ?? tr('usuario', 'user'),
                               planName: sub.plan.name,
                               isTrial: sub.isTrial,
                             })
@@ -440,10 +502,12 @@ export function AdminSubscriptionsPage() {
                           className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
                         >
                           <Ban className="h-3.5 w-3.5" />
-                          Quitar / Cancelar Plan
+                          {tr('Quitar / Cancelar Plan', 'Remove / Cancel Plan')}
                         </button>
                       ) : (
-                        <span className="text-[11px] text-zinc-500">Procesada</span>
+                        <span className="text-[11px] text-zinc-500">
+                          {tr('Procesada', 'Processed')}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -461,10 +525,11 @@ export function AdminSubscriptionsPage() {
             <div className="mb-4 flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-base font-bold text-white">
                 <Crown className="h-4 w-4 text-amber-400" />
-                Asignar Plan Manualmente
+                {tr('Asignar Plan Manualmente', 'Manually Assign Plan')}
               </h3>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 onClick={() => setAssignModalOpen(false)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
               >
@@ -474,7 +539,9 @@ export function AdminSubscriptionsPage() {
 
             <form onSubmit={(e) => void handleAssignSubmit(e)} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-300">Usuario</label>
+                <label className="text-xs font-medium text-zinc-300">
+                  {tr('Usuario', 'User')}
+                </label>
                 <select
                   required
                   value={selectedUserId}
@@ -483,7 +550,11 @@ export function AdminSubscriptionsPage() {
                 >
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
-                      @{u.username} — {u.email} ({u.activeSubscription ? `ACTIVO: ${u.activeSubscription.planName}` : u.role})
+                      @{u.username} — {u.email} (
+                      {u.activeSubscription
+                        ? `${tr('ACTIVO', 'ACTIVE')}: ${u.activeSubscription.planName}`
+                        : u.role}
+                      )
                     </option>
                   ))}
                 </select>
@@ -495,12 +566,22 @@ export function AdminSubscriptionsPage() {
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
                     <div>
                       <p className="font-bold text-white">
-                        Este usuario ya tiene un plan activo vigente
+                        {tr(
+                          'Este usuario ya tiene un plan activo vigente',
+                          'This user already has an active plan',
+                        )}
                       </p>
                       <p className="mt-0.5 text-rose-200/90">
-                        Plan actual: <strong>{selectedAssignUser.activeSubscription.planName}</strong>
-                        {selectedAssignUser.activeSubscription.isTrial ? ' (Prueba Gratuita)' : ''}.
-                        No se permiten planes simultáneos. Quita o cancela el plan actual primero.
+                        {tr('Plan actual:', 'Current plan:')}{' '}
+                        <strong>{selectedAssignUser.activeSubscription.planName}</strong>
+                        {selectedAssignUser.activeSubscription.isTrial
+                          ? tr(' (Prueba Gratuita)', ' (Free Trial)')
+                          : ''}
+                        .{' '}
+                        {tr(
+                          'No se permiten planes simultáneos. Quita o cancela el plan actual primero.',
+                          'Simultaneous plans are not allowed. Remove or cancel the current plan first.',
+                        )}
                       </p>
                     </div>
                   </div>
@@ -514,16 +595,18 @@ export function AdminSubscriptionsPage() {
                         isTrial: selectedAssignUser.activeSubscription!.isTrial,
                       })
                     }
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-500"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-bold text-white tiksync-on-solid transition hover:bg-rose-500"
                   >
                     <Ban className="h-3.5 w-3.5" />
-                    Quitar / Cancelar Plan Actual
+                    {tr('Quitar / Cancelar Plan Actual', 'Remove / Cancel Current Plan')}
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-zinc-300">Plan de Suscripción</label>
+                    <label className="text-xs font-medium text-zinc-300">
+                      {tr('Plan de Suscripción', 'Subscription Plan')}
+                    </label>
                     <select
                       required
                       value={selectedPlanId}
@@ -532,7 +615,8 @@ export function AdminSubscriptionsPage() {
                     >
                       {plans.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays} días)
+                          {p.name} — ${p.finalPrice.toFixed(2)} ({p.durationDays}{' '}
+                          {tr('días', 'days')})
                         </option>
                       ))}
                     </select>
@@ -540,13 +624,16 @@ export function AdminSubscriptionsPage() {
 
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-zinc-300">
-                      Nota / Referencia (opcional)
+                      {tr('Nota / Referencia (opcional)', 'Note / Reference (optional)')}
                     </label>
                     <input
                       type="text"
                       value={assignReference}
                       onChange={(e) => setAssignReference(e.target.value)}
-                      placeholder="Ej: Activación manual por soporte"
+                      placeholder={tr(
+                        'Ej: Activación manual por soporte',
+                        'e.g. Manual activation by support',
+                      )}
                       className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                     />
                   </div>
@@ -558,7 +645,10 @@ export function AdminSubscriptionsPage() {
                       onChange={(e) => setGrantBonusDays(e.target.checked)}
                       className="h-4 w-4 rounded accent-amber-400"
                     />
-                    Otorgar días gratuitos promocionales si el usuario califica
+                    {tr(
+                      'Otorgar días gratuitos promocionales si el usuario califica',
+                      'Grant promotional free days if the user qualifies',
+                    )}
                   </label>
                 </>
               )}
@@ -569,7 +659,7 @@ export function AdminSubscriptionsPage() {
                   onClick={() => setAssignModalOpen(false)}
                   className="rounded-xl border border-zinc-700 px-4 py-2 text-xs text-zinc-300"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -579,10 +669,10 @@ export function AdminSubscriptionsPage() {
                     !selectedPlanId ||
                     Boolean(selectedAssignUser?.activeSubscription)
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid hover:bg-amber-400 disabled:opacity-50"
                 >
                   {isAssigning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Activar Plan
+                  {tr('Activar Plan', 'Activate Plan')}
                 </button>
               </div>
             </form>
@@ -594,13 +684,16 @@ export function AdminSubscriptionsPage() {
       <ConfirmModal
         open={cancelTarget !== null}
         variant="warning"
-        title="Quitar / Cancelar Plan Actual"
+        title={tr('Quitar / Cancelar Plan Actual', 'Remove / Cancel Current Plan')}
         description={
           cancelTarget
-            ? `¿Seguro que deseas cancelar el plan "${cancelTarget.planName}"${cancelTarget.isTrial ? ' (Prueba Gratuita)' : ''} de @${cancelTarget.username}? Sus juegos se bloquearán inmediatamente hasta que adquiera o se le asigne un nuevo plan.`
+            ? tr(
+                `¿Seguro que deseas cancelar el plan "${cancelTarget.planName}"${cancelTarget.isTrial ? ' (Prueba Gratuita)' : ''} de @${cancelTarget.username}? Sus juegos se bloquearán inmediatamente hasta que adquiera o se le asigne un nuevo plan.`,
+                `Are you sure you want to cancel the plan "${cancelTarget.planName}"${cancelTarget.isTrial ? ' (Free Trial)' : ''} for @${cancelTarget.username}? Their games will be locked immediately until they purchase or are assigned a new plan.`,
+              )
             : ''
         }
-        confirmLabel="Quitar / Cancelar Plan"
+        confirmLabel={tr('Quitar / Cancelar Plan', 'Remove / Cancel Plan')}
         isLoading={isCancelling}
         onConfirm={confirmCancelActive}
         onCancel={() => setCancelTarget(null)}
@@ -610,13 +703,16 @@ export function AdminSubscriptionsPage() {
       <ConfirmModal
         open={rejectTarget !== null}
         variant="danger"
-        title="Rechazar Comprobante de Pago"
+        title={tr('Rechazar Comprobante de Pago', 'Reject Payment Receipt')}
         description={
           rejectTarget
-            ? `Indica el motivo del rechazo para @${rejectTarget.user?.username ?? 'usuario'} (${rejectTarget.plan.name} — $${rejectTarget.amountPaid.toFixed(2)} USD). Se guardará y se enviará automáticamente por correo electrónico al usuario.`
+            ? tr(
+                `Indica el motivo del rechazo para @${rejectTarget.user?.username ?? 'usuario'} (${rejectTarget.plan.name} — $${rejectTarget.amountPaid.toFixed(2)} USD). Se guardará y se enviará automáticamente por correo electrónico al usuario.`,
+                `Provide the rejection reason for @${rejectTarget.user?.username ?? 'user'} (${rejectTarget.plan.name} — $${rejectTarget.amountPaid.toFixed(2)} USD). It will be saved and automatically emailed to the user.`,
+              )
             : ''
         }
-        confirmLabel="Rechazar y Notificar"
+        confirmLabel={tr('Rechazar y Notificar', 'Reject & Notify')}
         isLoading={isRejecting}
         confirmDisabled={rejectionReason.trim().length < 3}
         onConfirm={confirmReject}
@@ -630,7 +726,7 @@ export function AdminSubscriptionsPage() {
             htmlFor="rejection-reason-input"
             className="block text-xs font-semibold text-zinc-200"
           >
-            Motivo del Rechazo <span className="text-rose-400">*</span>
+            {tr('Motivo del Rechazo', 'Rejection Reason')} <span className="text-rose-400">*</span>
           </label>
           <textarea
             id="rejection-reason-input"
@@ -640,12 +736,18 @@ export function AdminSubscriptionsPage() {
             maxLength={1000}
             value={rejectionReason}
             onChange={(e) => setRejectionReason(e.target.value)}
-            placeholder="Ej: El número de referencia no coincide con ninguna transacción recibida o el monto transferido es incompleto."
+            placeholder={tr(
+              'Ej: El número de referencia no coincide con ninguna transacción recibida o el monto transferido es incompleto.',
+              'e.g. The reference number does not match any received transaction or the transferred amount is incomplete.',
+            )}
             className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500 focus:outline-none"
           />
           <p className="text-[11px] text-zinc-500">
-            El usuario recibirá este mensaje en{' '}
-            <span className="font-mono text-zinc-300">{rejectTarget?.user?.email ?? 'su correo'}</span>.
+            {tr('El usuario recibirá este mensaje en', 'The user will receive this message at')}{' '}
+            <span className="font-mono text-zinc-300">
+              {rejectTarget?.user?.email ?? tr('su correo', 'their email')}
+            </span>
+            .
           </p>
         </div>
       </ConfirmModal>

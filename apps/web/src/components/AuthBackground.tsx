@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Logo } from './Logo';
+import { PreferencesControls } from './PreferencesControls';
 
 interface ParticleSpec {
   left: string;
@@ -25,11 +27,18 @@ const PARTICLES: readonly ParticleSpec[] = [
 ];
 
 /**
- * Fondo animado cibernético/neon reutilizable para las pantallas de Login, Registro y Verificación.
+ * Fondo animado cibernético/neon reutilizable para las pantallas públicas (Login, Registro y Verificación),
+ * con barra superior pública que expone los selectores globales de Tema (Claro/Oscuro/Auto) e Idioma (ES/EN).
  */
 export function AuthBackground({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 py-10 text-zinc-100">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      {/* Barra superior pública con selectores globales de Tema e Idioma */}
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/70 bg-zinc-950/80 px-4 backdrop-blur-md sm:px-6">
+        <Logo size="sm" />
+        <PreferencesControls />
+      </header>
+
       {/* Grid cibernético animado */}
       <div
         aria-hidden="true"
@@ -39,11 +48,11 @@ export function AuthBackground({ children }: { children: ReactNode }) {
       {/* Gradientes neon flotantes */}
       <div
         aria-hidden="true"
-        className="tiksync-orb-1 pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-cyan-500/20 blur-[120px]"
+        className="tiksync-orb-1 pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-cyan-500/20 blur-[120px] dark:bg-cyan-500/20"
       />
       <div
         aria-hidden="true"
-        className="tiksync-orb-2 pointer-events-none absolute -right-24 -bottom-32 h-[28rem] w-[28rem] rounded-full bg-fuchsia-600/20 blur-[130px]"
+        className="tiksync-orb-2 pointer-events-none absolute -right-24 -bottom-32 h-[28rem] w-[28rem] rounded-full bg-fuchsia-600/20 blur-[130px] dark:bg-fuchsia-600/20"
       />
       <div
         aria-hidden="true"
@@ -69,7 +78,9 @@ export function AuthBackground({ children }: { children: ReactNode }) {
       </div>
 
       {/* Contenido en primer plano */}
-      <div className="relative z-10 w-full">{children}</div>
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-8">
+        <div className="w-full">{children}</div>
+      </main>
     </div>
   );
 }

@@ -15,52 +15,57 @@ import { LiveDashboard } from '../components/LiveDashboard';
 import { MappingsView } from '../components/MappingsView';
 import { ProfileView } from '../components/ProfileView';
 import { SubscriptionsView } from '../components/SubscriptionsView';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
-const ALL_STREAMER_NAV: Array<ShellNavItem & { id: MenuKey }> = [
-  {
-    id: 'dashboard',
-    label: 'Control en Vivo',
-    description: 'TikTok Live, cola y pruebas',
-    icon: Radio,
-  },
-  {
-    id: 'games',
-    label: 'Juegos Disponibles',
-    description: 'Catálogo interactivo activo',
-    icon: Gamepad2,
-  },
-  {
-    id: 'configurator',
-    label: 'Regalos y Reglas',
-    description: 'Catálogo visual y bandos',
-    icon: Sliders,
-  },
-  {
-    id: 'profile',
-    label: 'Mi Perfil',
-    description: 'Vincular TikTok ↔ Roblox',
-    icon: UserCog,
-  },
-  {
-    id: 'subscriptions',
-    label: 'Suscripción',
-    description: 'Estado de tu plan actual',
-    icon: Crown,
-  },
-];
-
 export function StreamerDashboardPage() {
+  const { t, tr } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
   const isLoadingStreamerData = useTikSyncStore((s) => s.isLoadingStreamerData);
   const initializeStreamerData = useTikSyncStore((s) => s.initializeStreamerData);
   const initSocketListeners = useTikSyncStore((s) => s.initSocketListeners);
 
+  const allStreamerNav = useMemo<Array<ShellNavItem & { id: MenuKey }>>(
+    () => [
+      {
+        id: 'dashboard',
+        label: t('nav.streamer.dashboard'),
+        description: t('nav.streamer.dashboardDesc'),
+        icon: Radio,
+      },
+      {
+        id: 'games',
+        label: t('nav.streamer.games'),
+        description: t('nav.streamer.gamesDesc'),
+        icon: Gamepad2,
+      },
+      {
+        id: 'configurator',
+        label: t('nav.streamer.configurator'),
+        description: t('nav.streamer.configuratorDesc'),
+        icon: Sliders,
+      },
+      {
+        id: 'profile',
+        label: t('nav.streamer.profile'),
+        description: t('nav.streamer.profileDesc'),
+        icon: UserCog,
+      },
+      {
+        id: 'subscriptions',
+        label: t('nav.streamer.subscriptions'),
+        description: t('nav.streamer.subscriptionsDesc'),
+        icon: Crown,
+      },
+    ],
+    [t],
+  );
+
   // Filtrar dinámicamente el menú lateral según `user.allowedMenus` asignado por el Admin
   const allowedNavItems = useMemo(() => {
     const allowedSet = new Set<MenuKey>(user?.allowedMenus ?? []);
-    return ALL_STREAMER_NAV.filter((item) => allowedSet.has(item.id));
-  }, [user?.allowedMenus]);
+    return allStreamerNav.filter((item) => allowedSet.has(item.id));
+  }, [user?.allowedMenus, allStreamerNav]);
 
   const [activeTab, setActiveTab] = useState<MenuKey>(() => {
     try {
@@ -101,7 +106,7 @@ export function StreamerDashboardPage() {
 
   return (
     <AppShell
-      sectionTitle="Panel de Streamer"
+      sectionTitle={t('nav.streamerSection')}
       navItems={allowedNavItems}
       activeNavId={activeTab}
       onSelectNav={(id) => setActiveTab(id as MenuKey)}
@@ -110,15 +115,19 @@ export function StreamerDashboardPage() {
       {isLoadingStreamerData ? (
         <div className="flex h-96 flex-col items-center justify-center gap-3 text-zinc-400">
           <Loader2 className="h-8 w-8 animate-spin text-fuchsia-400" />
-          <p className="text-sm">Cargando tus juegos, regalos y sesión en vivo...</p>
+          <p className="text-sm">
+            {tr(
+              'Cargando tus juegos, regalos y sesión en vivo...',
+              'Loading your games, gifts, and live session...',
+            )}
+          </p>
         </div>
       ) : allowedNavItems.length === 0 ? (
         <div className="flex h-80 flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
           <Lock className="h-10 w-10 text-zinc-600" />
-          <h3 className="mt-3 text-base font-bold text-white">Sin secciones habilitadas</h3>
+          <h3 className="mt-3 text-base font-bold text-white">{t('streamer.noMenusTitle')}</h3>
           <p className="mt-1 max-w-md text-xs text-zinc-400">
-            Tu cuenta no tiene módulos de menú asignados actualmente. Contacta con un administrador
-            de TikSync para habilitar tus permisos de acceso.
+            {t('streamer.noMenusDesc')}
           </p>
         </div>
       ) : activeTab === 'dashboard' && canAccess('dashboard') ? (

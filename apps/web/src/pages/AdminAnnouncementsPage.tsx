@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useTranslation } from '../i18n';
 import { api, type AdminGameSummary } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -44,33 +45,29 @@ const EMPTY_FORM: AnnouncementFormState = {
 
 const CATEGORY_META: Record<
   AnnouncementCategory,
-  { label: string; badgeClass: string; Icon: typeof Megaphone }
+  { badgeClass: string; Icon: typeof Megaphone }
 > = {
   NEW_GAME: {
-    label: 'Nuevo Juego',
     badgeClass: 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
     Icon: Gamepad2,
   },
   GAME_UPDATE: {
-    label: 'Actualización de Juego',
     badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
     Icon: Wrench,
   },
   PLATFORM: {
-    label: 'Plataforma',
     badgeClass: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
     Icon: Layers,
   },
   EVENT: {
-    label: 'Evento',
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
     Icon: PartyPopper,
   },
 };
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat('es', {
+    return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -83,8 +80,16 @@ function formatDate(iso: string): string {
 }
 
 export function AdminAnnouncementsPage() {
+  const { t, tr, locale } = useTranslation();
   const pushToast = useTikSyncStore((s) => s.pushToast);
   const loadAnnouncementsMeta = useTikSyncStore((s) => s.loadAnnouncementsMeta);
+
+  const categoryLabels: Record<AnnouncementCategory, string> = {
+    NEW_GAME: tr('Nuevo Juego', 'New Game'),
+    GAME_UPDATE: tr('Actualización de Juego', 'Game Update'),
+    PLATFORM: tr('Plataforma', 'Platform'),
+    EVENT: tr('Evento', 'Event'),
+  };
 
   const [announcements, setAnnouncements] = useState<PlatformAnnouncementDto[]>([]);
   const [games, setGames] = useState<AdminGameSummary[]>([]);
@@ -123,12 +128,15 @@ export function AdminAnnouncementsPage() {
       });
       setAnnouncements(list);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudieron cargar las novedades.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudieron cargar las novedades.', 'Could not load announcements.');
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
     }
-  }, [categoryFilter, publishedFilter, gameFilter, pushToast]);
+  }, [categoryFilter, publishedFilter, gameFilter, pushToast, tr]);
 
   useEffect(() => {
     void loadGames();
@@ -171,16 +179,25 @@ export function AdminAnnouncementsPage() {
 
       if (form.id) {
         await api.adminUpdateAnnouncement(form.id, payload);
-        pushToast('success', 'Novedad actualizada correctamente.');
+        pushToast(
+          'success',
+          tr('Novedad actualizada correctamente.', 'Announcement updated successfully.'),
+        );
       } else {
         await api.adminCreateAnnouncement(payload);
-        pushToast('success', 'Novedad creada correctamente.');
+        pushToast(
+          'success',
+          tr('Novedad creada correctamente.', 'Announcement created successfully.'),
+        );
       }
 
       setIsModalOpen(false);
       await Promise.all([loadAnnouncements(), loadAnnouncementsMeta()]);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar la novedad.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo guardar la novedad.', 'Could not save announcement.');
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -193,13 +210,24 @@ export function AdminAnnouncementsPage() {
       pushToast(
         !item.isPublished ? 'success' : 'warning',
         !item.isPublished
-          ? `"${item.title}" publicada en el tablón de novedades.`
-          : `"${item.title}" ocultada para los usuarios.`,
+          ? tr(
+              `"${item.title}" publicada en el tablón de novedades.`,
+              `"${item.title}" published to the announcements board.`,
+            )
+          : tr(
+              `"${item.title}" ocultada para los usuarios.`,
+              `"${item.title}" hidden from users.`,
+            ),
       );
       await Promise.all([loadAnnouncements(), loadAnnouncementsMeta()]);
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo cambiar la visibilidad de la novedad.';
+        err instanceof Error
+          ? err.message
+          : tr(
+              'No se pudo cambiar la visibilidad de la novedad.',
+              'Could not change announcement visibility.',
+            );
       pushToast('error', msg);
     }
   };
@@ -209,11 +237,20 @@ export function AdminAnnouncementsPage() {
     setIsDeleting(true);
     try {
       await api.adminDeleteAnnouncement(itemToDelete.id);
-      pushToast('info', `Novedad "${itemToDelete.title}" eliminada.`);
+      pushToast(
+        'info',
+        tr(
+          `Novedad "${itemToDelete.title}" eliminada.`,
+          `Announcement "${itemToDelete.title}" deleted.`,
+        ),
+      );
       setItemToDelete(null);
       await Promise.all([loadAnnouncements(), loadAnnouncementsMeta()]);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la novedad.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo eliminar la novedad.', 'Could not delete announcement.');
       pushToast('error', msg);
     } finally {
       setIsDeleting(false);
@@ -226,11 +263,13 @@ export function AdminAnnouncementsPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">
-            Novedades y Actualizaciones
+            {tr('Novedades y Actualizaciones', 'News & Updates')}
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Publica anuncios de nuevos juegos, notas de versión y actualizaciones visibles para
-            todos los usuarios.
+            {tr(
+              'Publica anuncios de nuevos juegos, notas de versión y actualizaciones visibles para todos los usuarios.',
+              'Publish new game announcements, release notes, and updates visible to all users.',
+            )}
           </p>
         </div>
 
@@ -241,15 +280,15 @@ export function AdminAnnouncementsPage() {
             className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-700 hover:text-white"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Actualizar
+            {t('common.refresh')}
           </button>
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-950/30 transition hover:brightness-110"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white tiksync-on-solid shadow-lg shadow-fuchsia-950/30 transition hover:brightness-110"
           >
             <Plus className="h-4 w-4" />
-            Nueva Novedad
+            {tr('Nueva Novedad', 'New Announcement')}
           </button>
         </div>
       </div>
@@ -259,34 +298,36 @@ export function AdminAnnouncementsPage() {
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value as AnnouncementCategory | '')}
-          aria-label="Filtrar por categoría"
+          aria-label={tr('Filtrar por categoría', 'Filter by category')}
           className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-cyan-500/60"
         >
-          <option value="">Todas las categorías</option>
-          <option value="NEW_GAME">Nuevo Juego</option>
-          <option value="GAME_UPDATE">Actualización de Juego</option>
-          <option value="PLATFORM">Plataforma</option>
-          <option value="EVENT">Evento</option>
+          <option value="">{tr('Todas las categorías', 'All categories')}</option>
+          <option value="NEW_GAME">{categoryLabels.NEW_GAME}</option>
+          <option value="GAME_UPDATE">{categoryLabels.GAME_UPDATE}</option>
+          <option value="PLATFORM">{categoryLabels.PLATFORM}</option>
+          <option value="EVENT">{categoryLabels.EVENT}</option>
         </select>
 
         <select
           value={publishedFilter}
           onChange={(e) => setPublishedFilter(e.target.value as 'true' | 'false' | '')}
-          aria-label="Filtrar por visibilidad"
+          aria-label={tr('Filtrar por visibilidad', 'Filter by visibility')}
           className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-cyan-500/60"
         >
-          <option value="">Todas (Publicadas y Ocultas)</option>
-          <option value="true">Solo Publicadas</option>
-          <option value="false">Solo Ocultas / Borradores</option>
+          <option value="">
+            {tr('Todas (Publicadas y Ocultas)', 'All (Published & Hidden)')}
+          </option>
+          <option value="true">{tr('Solo Publicadas', 'Published Only')}</option>
+          <option value="false">{tr('Solo Ocultas / Borradores', 'Hidden / Drafts Only')}</option>
         </select>
 
         <select
           value={gameFilter}
           onChange={(e) => setGameFilter(e.target.value)}
-          aria-label="Filtrar por juego asociado"
+          aria-label={tr('Filtrar por juego asociado', 'Filter by associated game')}
           className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-cyan-500/60"
         >
-          <option value="">Todos los juegos</option>
+          <option value="">{tr('Todos los juegos', 'All games')}</option>
           {games.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}
@@ -299,14 +340,19 @@ export function AdminAnnouncementsPage() {
       {isLoading ? (
         <div className="flex h-64 flex-col items-center justify-center gap-3 text-zinc-400">
           <Loader2 className="h-7 w-7 animate-spin text-fuchsia-400" />
-          <p className="text-xs">Cargando novedades...</p>
+          <p className="text-xs">{tr('Cargando novedades...', 'Loading announcements...')}</p>
         </div>
       ) : announcements.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
           <Megaphone className="mx-auto h-10 w-10 text-zinc-600" />
-          <h3 className="mt-3 text-base font-bold text-white">No hay novedades registradas</h3>
+          <h3 className="mt-3 text-base font-bold text-white">
+            {tr('No hay novedades registradas', 'No announcements yet')}
+          </h3>
           <p className="mt-1 text-xs text-zinc-400">
-            Crea tu primera publicación para anunciar mejoras, lanzamientos o parches de juegos.
+            {tr(
+              'Crea tu primera publicación para anunciar mejoras, lanzamientos o parches de juegos.',
+              'Create your first post to announce improvements, releases, or game patches.',
+            )}
           </p>
           <button
             type="button"
@@ -314,7 +360,7 @@ export function AdminAnnouncementsPage() {
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-zinc-800 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-700"
           >
             <Plus className="h-4 w-4 text-cyan-400" />
-            Crear primera novedad
+            {tr('Crear primera novedad', 'Create first announcement')}
           </button>
         </div>
       ) : (
@@ -338,7 +384,7 @@ export function AdminAnnouncementsPage() {
                       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
                     >
                       <CategoryIcon className="h-3 w-3" />
-                      {meta.label}
+                      {categoryLabels[item.category]}
                     </span>
 
                     <span
@@ -350,11 +396,11 @@ export function AdminAnnouncementsPage() {
                     >
                       {item.isPublished ? (
                         <>
-                          <Eye className="h-2.5 w-2.5" /> Publicada
+                          <Eye className="h-2.5 w-2.5" /> {tr('Publicada', 'Published')}
                         </>
                       ) : (
                         <>
-                          <EyeOff className="h-2.5 w-2.5" /> Oculta
+                          <EyeOff className="h-2.5 w-2.5" /> {tr('Oculta', 'Hidden')}
                         </>
                       )}
                     </span>
@@ -373,7 +419,7 @@ export function AdminAnnouncementsPage() {
                         {item.game.isBeta && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-300 uppercase">
                             <FlaskConical className="h-2.5 w-2.5" />
-                            Beta
+                            {t('common.beta')}
                           </span>
                         )}
                       </span>
@@ -383,13 +429,17 @@ export function AdminAnnouncementsPage() {
                   <div className="flex items-center gap-1.5">
                     <span className="mr-1 inline-flex items-center gap-1 text-[11px] text-zinc-500">
                       <CalendarDays className="h-3 w-3" />
-                      {formatDate(item.createdAt)}
+                      {formatDate(item.createdAt, locale)}
                     </span>
 
                     <button
                       type="button"
                       onClick={() => void handleTogglePublished(item)}
-                      title={item.isPublished ? 'Ocultar publicación' : 'Publicar novedad'}
+                      title={
+                        item.isPublished
+                          ? tr('Ocultar publicación', 'Hide post')
+                          : tr('Publicar novedad', 'Publish announcement')
+                      }
                       className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 text-zinc-300 transition hover:border-cyan-500/40 hover:text-cyan-300"
                     >
                       {item.isPublished ? (
@@ -401,7 +451,7 @@ export function AdminAnnouncementsPage() {
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}
-                      title="Editar novedad"
+                      title={tr('Editar novedad', 'Edit announcement')}
                       className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 text-zinc-300 transition hover:border-fuchsia-500/40 hover:text-fuchsia-300"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -409,7 +459,7 @@ export function AdminAnnouncementsPage() {
                     <button
                       type="button"
                       onClick={() => setItemToDelete(item)}
-                      title="Eliminar novedad"
+                      title={tr('Eliminar novedad', 'Delete announcement')}
                       className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -443,14 +493,20 @@ export function AdminAnnouncementsPage() {
             <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-4">
               <div>
                 <h3 className="text-base font-bold text-white">
-                  {form.id ? 'Editar Novedad' : 'Nueva Novedad / Actualización'}
+                  {form.id
+                    ? tr('Editar Novedad', 'Edit Announcement')
+                    : tr('Nueva Novedad / Actualización', 'New Announcement / Update')}
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Completa los detalles del anuncio para el tablón de Novedades.
+                  {tr(
+                    'Completa los detalles del anuncio para el tablón de Novedades.',
+                    'Fill in the announcement details for the News & Updates board.',
+                  )}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label={t('common.closeModal')}
                 disabled={isSaving}
                 onClick={() => setIsModalOpen(false)}
                 className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
@@ -465,7 +521,7 @@ export function AdminAnnouncementsPage() {
                   htmlFor="ann-title"
                   className="mb-1.5 block text-xs font-semibold text-zinc-300"
                 >
-                  Título de la novedad
+                  {tr('Título de la novedad', 'Announcement Title')}
                 </label>
                 <input
                   id="ann-title"
@@ -475,7 +531,10 @@ export function AdminAnnouncementsPage() {
                   maxLength={160}
                   value={form.title}
                   onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                  placeholder="Ej. Lanzamiento de Obby Caótico TikTok v1.2"
+                  placeholder={tr(
+                    'Ej. Lanzamiento de Obby Caótico TikTok v1.2',
+                    'e.g. Chaotic TikTok Obby v1.2 Launch',
+                  )}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-cyan-500/60"
                 />
               </div>
@@ -486,7 +545,7 @@ export function AdminAnnouncementsPage() {
                     htmlFor="ann-category"
                     className="mb-1.5 block text-xs font-semibold text-zinc-300"
                   >
-                    Categoría
+                    {tr('Categoría', 'Category')}
                   </label>
                   <select
                     id="ann-category"
@@ -496,10 +555,10 @@ export function AdminAnnouncementsPage() {
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs text-zinc-100 outline-none focus:border-cyan-500/60"
                   >
-                    <option value="NEW_GAME">Nuevo Juego</option>
-                    <option value="GAME_UPDATE">Actualización de Juego</option>
-                    <option value="PLATFORM">Plataforma</option>
-                    <option value="EVENT">Evento</option>
+                    <option value="NEW_GAME">{categoryLabels.NEW_GAME}</option>
+                    <option value="GAME_UPDATE">{categoryLabels.GAME_UPDATE}</option>
+                    <option value="PLATFORM">{categoryLabels.PLATFORM}</option>
+                    <option value="EVENT">{categoryLabels.EVENT}</option>
                   </select>
                 </div>
 
@@ -508,7 +567,7 @@ export function AdminAnnouncementsPage() {
                     htmlFor="ann-game"
                     className="mb-1.5 block text-xs font-semibold text-zinc-300"
                   >
-                    Juego asociado (opcional)
+                    {tr('Juego asociado (opcional)', 'Associated Game (optional)')}
                   </label>
                   <select
                     id="ann-game"
@@ -516,7 +575,7 @@ export function AdminAnnouncementsPage() {
                     onChange={(e) => setForm((f) => ({ ...f, gameId: e.target.value }))}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs text-zinc-100 outline-none focus:border-cyan-500/60"
                   >
-                    <option value="">Sin juego específico</option>
+                    <option value="">{tr('Sin juego específico', 'No specific game')}</option>
                     {games.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -530,7 +589,7 @@ export function AdminAnnouncementsPage() {
                     htmlFor="ann-version"
                     className="mb-1.5 block text-xs font-semibold text-zinc-300"
                   >
-                    Versión (opcional)
+                    {tr('Versión (opcional)', 'Version (optional)')}
                   </label>
                   <input
                     id="ann-version"
@@ -538,7 +597,7 @@ export function AdminAnnouncementsPage() {
                     maxLength={40}
                     value={form.version}
                     onChange={(e) => setForm((f) => ({ ...f, version: e.target.value }))}
-                    placeholder="ej. v1.2.0"
+                    placeholder={tr('ej. v1.2.0', 'e.g. v1.2.0')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-cyan-500/60"
                   />
                 </div>
@@ -549,7 +608,7 @@ export function AdminAnnouncementsPage() {
                   htmlFor="ann-content"
                   className="mb-1.5 block text-xs font-semibold text-zinc-300"
                 >
-                  Contenido / Notas de la actualización
+                  {tr('Contenido / Notas de la actualización', 'Content / Release Notes')}
                 </label>
                 <textarea
                   id="ann-content"
@@ -559,16 +618,24 @@ export function AdminAnnouncementsPage() {
                   rows={7}
                   value={form.content}
                   onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
-                  placeholder="Describe los cambios, nuevas funciones, correcciones o detalles del evento..."
+                  placeholder={tr(
+                    'Describe los cambios, nuevas funciones, correcciones o detalles del evento...',
+                    'Describe changes, new features, fixes, or event details...',
+                  )}
                   className="w-full resize-y rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-cyan-500/60"
                 />
               </div>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3">
                 <div>
-                  <p className="text-xs font-bold text-white">Publicar inmediatamente</p>
+                  <p className="text-xs font-bold text-white">
+                    {tr('Publicar inmediatamente', 'Publish immediately')}
+                  </p>
                   <p className="text-[11px] text-zinc-400">
-                    Si está desactivado, se guardará como borrador oculto para los usuarios.
+                    {tr(
+                      'Si está desactivado, se guardará como borrador oculto para los usuarios.',
+                      'If unchecked, it will be saved as a hidden draft not visible to users.',
+                    )}
                   </p>
                 </div>
                 <input
@@ -586,17 +653,19 @@ export function AdminAnnouncementsPage() {
                   onClick={() => setIsModalOpen(false)}
                   className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={
                     isSaving || form.title.trim().length < 3 || form.content.trim().length < 10
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2 text-xs font-bold text-white tiksync-on-solid transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {form.id ? 'Guardar Cambios' : 'Publicar Novedad'}
+                  {form.id
+                    ? t('common.saveChanges')
+                    : tr('Publicar Novedad', 'Publish Announcement')}
                 </button>
               </div>
             </form>
@@ -607,9 +676,12 @@ export function AdminAnnouncementsPage() {
       {/* Confirmación de eliminación */}
       <ConfirmModal
         open={Boolean(itemToDelete)}
-        title="Eliminar novedad"
-        description={`¿Deseas eliminar definitivamente la novedad "${itemToDelete?.title ?? ''}"?`}
-        confirmLabel="Eliminar"
+        title={tr('Eliminar novedad', 'Delete announcement')}
+        description={tr(
+          `¿Deseas eliminar definitivamente la novedad "${itemToDelete?.title ?? ''}"?`,
+          `Do you want to permanently delete the announcement "${itemToDelete?.title ?? ''}"?`,
+        )}
+        confirmLabel={t('common.delete')}
         variant="danger"
         isLoading={isDeleting}
         onConfirm={handleConfirmDelete}

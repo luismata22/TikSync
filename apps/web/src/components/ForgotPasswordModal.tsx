@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 
 interface ForgotPasswordModalProps {
@@ -33,6 +34,7 @@ export function ForgotPasswordModal({
   onClose,
   onSuccess,
 }: ForgotPasswordModalProps) {
+  const { t } = useTranslation();
   const [step, setStep] = useState<RecoveryStep>(1);
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
@@ -85,9 +87,7 @@ export function ForgotPasswordModal({
       setInfoMessage(res.message);
       setStep(2);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'No se pudo enviar el código de recuperación.',
-      );
+      setError(err instanceof Error ? err.message : t('forgotPassword.errorSend'));
     } finally {
       setIsSubmitting(false);
     }
@@ -103,9 +103,7 @@ export function ForgotPasswordModal({
       setCode('');
       setInfoMessage(res.message);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'No se pudo reenviar el código de recuperación.',
-      );
+      setError(err instanceof Error ? err.message : t('forgotPassword.errorResend'));
     } finally {
       setIsResending(false);
     }
@@ -118,7 +116,7 @@ export function ForgotPasswordModal({
 
     const cleanCode = code.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
-      setError('Ingresa el código completo de 6 dígitos.');
+      setError(t('forgotPassword.errorCodeLength'));
       return;
     }
 
@@ -132,9 +130,7 @@ export function ForgotPasswordModal({
       setInfoMessage(res.message);
       setStep(3);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'El código de recuperación es incorrecto o expiró.',
-      );
+      setError(err instanceof Error ? err.message : t('forgotPassword.errorCodeInvalid'));
     } finally {
       setIsSubmitting(false);
     }
@@ -146,11 +142,11 @@ export function ForgotPasswordModal({
     setInfoMessage(null);
 
     if (newPassword.length < 6) {
-      setError('La nueva contraseña debe tener al menos 6 caracteres.');
+      setError(t('forgotPassword.errorPasswordMin'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('Las contraseñas no coinciden. Verifícalas e inténtalo de nuevo.');
+      setError(t('forgotPassword.errorPasswordMismatch'));
       return;
     }
 
@@ -164,9 +160,7 @@ export function ForgotPasswordModal({
       });
       onSuccess(normalized, res.message);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'No se pudo actualizar tu contraseña.',
-      );
+      setError(err instanceof Error ? err.message : t('forgotPassword.errorReset'));
     } finally {
       setIsSubmitting(false);
     }
@@ -193,15 +187,18 @@ export function ForgotPasswordModal({
             </div>
             <div>
               <h2 id="forgot-password-title" className="text-base font-bold text-white">
-                Recuperar Contraseña
+                {t('forgotPassword.title')}
               </h2>
               <p className="text-xs text-zinc-400">
-                Paso {step} de 3 ·{' '}
-                {step === 1
-                  ? 'Solicitar código'
-                  : step === 2
-                    ? 'Confirmar código de 6 dígitos'
-                    : 'Establecer nueva contraseña'}
+                {t('forgotPassword.stepOf', {
+                  step,
+                  label:
+                    step === 1
+                      ? t('forgotPassword.step1Label')
+                      : step === 2
+                        ? t('forgotPassword.step2Label')
+                        : t('forgotPassword.step3Label'),
+                })}
               </p>
             </div>
           </div>
@@ -211,7 +208,7 @@ export function ForgotPasswordModal({
             disabled={isSubmitting || isResending}
             onClick={onClose}
             className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
-            aria-label="Cerrar"
+            aria-label={t('common.close')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -249,13 +246,12 @@ export function ForgotPasswordModal({
           {step === 1 && (
             <form onSubmit={(e) => void handleRequestCode(e)} className="space-y-4">
               <p className="text-xs leading-relaxed text-zinc-400">
-                Ingresa el correo electrónico asociado a tu cuenta de TikSync. Te enviaremos un
-                código de seguridad de 6 dígitos válido por 15 minutos.
+                {t('forgotPassword.step1Desc')}
               </p>
 
               <div className="space-y-1.5">
                 <label htmlFor="reset-email" className="text-xs font-medium text-zinc-300">
-                  Correo electrónico
+                  {t('auth.email')}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -267,7 +263,7 @@ export function ForgotPasswordModal({
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tu@correo.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
@@ -283,7 +279,7 @@ export function ForgotPasswordModal({
                 ) : (
                   <Mail className="h-4 w-4" />
                 )}
-                Enviar código de recuperación
+                {t('forgotPassword.sendCode')}
               </button>
             </form>
           )}
@@ -292,14 +288,14 @@ export function ForgotPasswordModal({
           {step === 2 && (
             <form onSubmit={(e) => void handleVerifyCode(e)} className="space-y-4">
               <p className="text-xs leading-relaxed text-zinc-400">
-                Ingresa el código de 6 dígitos enviado a{' '}
-                <strong className="text-cyan-300">{email}</strong>. Por seguridad el código vence
-                en 15 minutos y permite máximo 5 intentos.
+                {t('forgotPassword.step2DescPrefix')}{' '}
+                <strong className="text-cyan-300">{email}</strong>
+                {t('forgotPassword.step2DescSuffix')}
               </p>
 
               <div className="space-y-1.5">
                 <label htmlFor="reset-code" className="text-xs font-medium text-zinc-300">
-                  Código de 6 dígitos
+                  {t('forgotPassword.code6Digits')}
                 </label>
                 <input
                   id="reset-code"
@@ -325,7 +321,7 @@ export function ForgotPasswordModal({
                 ) : (
                   <ShieldCheck className="h-4 w-4" />
                 )}
-                Confirmar código
+                {t('forgotPassword.confirmCode')}
               </button>
 
               <div className="flex items-center justify-between gap-2 pt-1 text-xs">
@@ -340,7 +336,7 @@ export function ForgotPasswordModal({
                   className="inline-flex items-center gap-1 text-zinc-400 transition hover:text-white disabled:opacity-50"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  Cambiar correo
+                  {t('forgotPassword.changeEmail')}
                 </button>
 
                 <button
@@ -354,7 +350,7 @@ export function ForgotPasswordModal({
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  Reenviar código
+                  {t('forgotPassword.resendCode')}
                 </button>
               </div>
             </form>
@@ -364,13 +360,13 @@ export function ForgotPasswordModal({
           {step === 3 && (
             <form onSubmit={(e) => void handleResetPassword(e)} className="space-y-4">
               <p className="text-xs leading-relaxed text-zinc-400">
-                Crea una nueva contraseña segura para tu cuenta{' '}
+                {t('forgotPassword.step3Desc')}{' '}
                 <strong className="text-cyan-300">{email}</strong>.
               </p>
 
               <div className="space-y-1.5">
                 <label htmlFor="reset-new-password" className="text-xs font-medium text-zinc-300">
-                  Nueva contraseña
+                  {t('forgotPassword.newPassword')}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -383,7 +379,7 @@ export function ForgotPasswordModal({
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder={t('forgotPassword.newPasswordPlaceholder')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
@@ -394,7 +390,7 @@ export function ForgotPasswordModal({
                   htmlFor="reset-confirm-password"
                   className="text-xs font-medium text-zinc-300"
                 >
-                  Confirmar nueva contraseña
+                  {t('forgotPassword.confirmPassword')}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -406,7 +402,7 @@ export function ForgotPasswordModal({
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repite tu nueva contraseña"
+                    placeholder={t('forgotPassword.confirmPasswordPlaceholder')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-10 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                   />
                 </div>
@@ -422,7 +418,7 @@ export function ForgotPasswordModal({
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
                 )}
-                Guardar nueva contraseña
+                {t('forgotPassword.saveNewPassword')}
               </button>
             </form>
           )}

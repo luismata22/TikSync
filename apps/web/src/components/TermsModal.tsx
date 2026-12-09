@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileText, Loader2, X } from 'lucide-react';
 import type { PlatformPublicConfig } from '@tiksync/shared';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 
 interface TermsModalProps {
@@ -13,6 +14,7 @@ interface TermsModalProps {
  * Modal que carga en tiempo real los Términos y Condiciones vigentes desde `GET /api/platform/public`.
  */
 export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
+  const { t, locale } = useTranslation();
   const [config, setConfig] = useState<PlatformPublicConfig | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,11 +32,7 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'No se pudieron cargar los Términos y Condiciones.',
-          );
+          setError(err instanceof Error ? err.message : t('terms.loadError'));
         }
       })
       .finally(() => {
@@ -57,14 +55,15 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
               <FileText className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Términos y Condiciones de TikSync</h3>
+              <h3 className="text-base font-bold text-white">{t('terms.title')}</h3>
               {config?.termsUpdatedAt && (
                 <p className="text-[11px] text-zinc-400">
-                  Última actualización:{' '}
-                  {new Date(config.termsUpdatedAt).toLocaleDateString('es-ES', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
+                  {t('terms.lastUpdated', {
+                    date: new Date(config.termsUpdatedAt).toLocaleDateString(locale, {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    }),
                   })}
                 </p>
               )}
@@ -75,7 +74,7 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-            aria-label="Cerrar modal"
+            aria-label={t('common.closeModal')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -85,7 +84,7 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
           {isLoading ? (
             <div className="flex h-48 flex-col items-center justify-center gap-2 text-zinc-400">
               <Loader2 className="h-6 w-6 animate-spin text-fuchsia-400" />
-              <p className="text-xs">Cargando Términos y Condiciones vigentes...</p>
+              <p className="text-xs">{t('terms.loading')}</p>
             </div>
           ) : error ? (
             <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-4 text-xs text-rose-200">
@@ -140,7 +139,7 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
             onClick={onClose}
             className="rounded-xl border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
           >
-            Cerrar
+            {t('common.close')}
           </button>
           {onAccept && (
             <button
@@ -151,7 +150,7 @@ export function TermsModal({ isOpen, onClose, onAccept }: TermsModalProps) {
               }}
               className="rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white transition hover:from-fuchsia-500 hover:to-violet-500"
             >
-              Aceptar Términos
+              {t('terms.accept')}
             </button>
           )}
         </div>

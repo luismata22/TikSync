@@ -15,6 +15,7 @@ import { CountrySelector } from '../components/CountrySelector';
 import { Logo } from '../components/Logo';
 import { OAuthButtons } from '../components/OAuthButtons';
 import { TermsModal } from '../components/TermsModal';
+import { useTranslation } from '../i18n';
 import { api } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 
@@ -22,6 +23,7 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,30}$/;
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const register = useTikSyncStore((s) => s.register);
   const pushToast = useTikSyncStore((s) => s.pushToast);
 
@@ -57,7 +59,7 @@ export function RegisterPage() {
 
     if (!USERNAME_REGEX.test(trimmed)) {
       setUsernameStatus('invalid');
-      setUsernameFeedback('Usa entre 3 y 30 caracteres (letras, números, ".", "-" o "_").');
+      setUsernameFeedback(t('auth.usernameInvalid'));
       return;
     }
 
@@ -68,10 +70,10 @@ export function RegisterPage() {
         .then((res) => {
           if (res.available) {
             setUsernameStatus('available');
-            setUsernameFeedback('Alias disponible.');
+            setUsernameFeedback(t('auth.usernameAvailable'));
           } else {
             setUsernameStatus('taken');
-            setUsernameFeedback(res.reason ?? 'Este alias ya está en uso.');
+            setUsernameFeedback(res.reason ?? t('auth.usernameTaken'));
           }
         })
         .catch(() => {
@@ -83,7 +85,7 @@ export function RegisterPage() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [username]);
+  }, [username, t]);
 
   const handleSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -91,17 +93,17 @@ export function RegisterPage() {
 
     const trimmedUsername = username.trim();
     if (!USERNAME_REGEX.test(trimmedUsername)) {
-      setError('El alias debe tener entre 3 y 30 caracteres válidos (letras, números, _, -, .).');
+      setError(t('auth.usernameErrorInvalid'));
       return;
     }
 
     if (usernameStatus === 'taken') {
-      setError(`El alias "@${trimmedUsername}" ya está registrado. Elige otro.`);
+      setError(t('auth.usernameErrorTaken', { username: trimmedUsername }));
       return;
     }
 
     if (!acceptTerms) {
-      setError('Debes aceptar los Términos y Condiciones de TikSync para continuar.');
+      setError(t('auth.acceptTermsError'));
       return;
     }
 
@@ -125,10 +127,10 @@ export function RegisterPage() {
         return;
       }
 
-      pushToast('success', '¡Cuenta creada! Bienvenido a TikSync.');
+      pushToast('success', t('auth.accountCreated'));
       navigate('/dashboard', { replace: true });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo completar el registro.';
+      const msg = err instanceof Error ? err.message : t('auth.registerFailed');
       setError(msg);
     } finally {
       setIsSubmitting(false);
@@ -141,10 +143,10 @@ export function RegisterPage() {
         <div className="flex flex-col items-center text-center">
           <Logo size="lg" stacked />
           <h1 className="mt-3 text-xl font-bold tracking-tight text-white">
-            Crear Cuenta de Streamer
+            {t('auth.registerTitle')}
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Regístrate en segundos. Podrás vincular tu TikTok Live y Roblox luego desde tu Perfil.
+            {t('auth.registerSubtitle')}
           </p>
         </div>
 
@@ -162,7 +164,7 @@ export function RegisterPage() {
             <div className="relative flex items-center py-0.5">
               <div className="flex-grow border-t border-zinc-800" />
               <span className="mx-3 shrink-0 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
-                o regístrate con correo
+                {t('auth.orRegisterWithEmail')}
               </span>
               <div className="flex-grow border-t border-zinc-800" />
             </div>
@@ -172,7 +174,7 @@ export function RegisterPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-zinc-300">
-                  Alias / Usuario único <span className="text-rose-400">*</span>
+                  {t('auth.usernameLabel')} <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
                   <AtSign className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -183,7 +185,7 @@ export function RegisterPage() {
                     maxLength={30}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="ej: AlexPlays"
+                    placeholder={t('auth.usernamePlaceholder')}
                     className={`w-full rounded-xl border bg-zinc-950/90 py-2.5 pr-8 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none ${
                       usernameStatus === 'taken' || usernameStatus === 'invalid'
                         ? 'border-rose-500/70 focus:border-rose-500'
@@ -217,7 +219,8 @@ export function RegisterPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-zinc-300">
-                  Nombre visible <span className="text-zinc-500">(opcional)</span>
+                  {t('auth.displayNameLabel')}{' '}
+                  <span className="text-zinc-500">{t('common.optional')}</span>
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -226,7 +229,7 @@ export function RegisterPage() {
                     maxLength={100}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ej: Alex Mendoza"
+                    placeholder={t('auth.displayNamePlaceholder')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                   />
                 </div>
@@ -234,7 +237,7 @@ export function RegisterPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-zinc-300">
-                  Correo electrónico <span className="text-rose-400">*</span>
+                  {t('auth.email')} <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -243,7 +246,7 @@ export function RegisterPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="streamer@correo.com"
+                    placeholder={t('auth.emailStreamerPlaceholder')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
@@ -251,7 +254,7 @@ export function RegisterPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-zinc-300">
-                  Contraseña (mín. 6) <span className="text-rose-400">*</span>
+                  {t('auth.passwordMinLabel')} <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -269,7 +272,7 @@ export function RegisterPage() {
 
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="text-xs font-medium text-zinc-300">
-                  País (catálogo regional de regalos TikTok)
+                  {t('auth.countryLabel')}
                 </label>
                 <CountrySelector value={countryCode} onChange={setCountryCode} />
               </div>
@@ -285,13 +288,13 @@ export function RegisterPage() {
                   className="mt-0.5 h-4 w-4 shrink-0 rounded accent-fuchsia-500"
                 />
                 <span>
-                  Acepto los{' '}
+                  {t('auth.acceptTermsPrefix')}{' '}
                   <button
                     type="button"
                     onClick={() => setIsTermsOpen(true)}
                     className="font-semibold text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 transition hover:text-cyan-200"
                   >
-                    Términos y Condiciones de TikSync
+                    {t('auth.termsLink')}
                   </button>
                   .
                 </span>
@@ -308,17 +311,17 @@ export function RegisterPage() {
               ) : (
                 <UserPlus className="h-4 w-4" />
               )}
-              Crear Cuenta y Verificar Correo
+              {t('auth.createAndVerify')}
             </button>
           </form>
 
           <p className="pt-1 text-center text-xs text-zinc-400">
-            ¿Ya tienes cuenta?{' '}
+            {t('auth.alreadyHaveAccount')}{' '}
             <Link
               to="/login"
               className="font-semibold text-fuchsia-400 transition hover:text-fuchsia-300"
             >
-              Inicia sesión aquí
+              {t('auth.signInHere')}
             </Link>
           </p>
         </div>

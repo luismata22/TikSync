@@ -32,6 +32,7 @@ import {
   Webhook,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { AdminEmailTemplatesSection } from './AdminEmailTemplatesSection';
 
@@ -60,50 +61,16 @@ const INITIAL_SECRET_FLAGS: SecretFlags = {
   hasRobloxOpenCloudKey: false,
 };
 
-const SECTION_META: Record<
-  PlatformConfigSection,
-  { title: string; subtitle: string; tabLabel: string }
-> = {
-  general: {
-    title: 'General y Marca',
-    subtitle: 'Términos y Condiciones legales vigentes y enlaces oficiales de redes sociales.',
-    tabLabel: 'General y Marca',
-  },
-  auth: {
-    title: 'Autenticación y Sesiones',
-    subtitle:
-      'Habilita o deshabilita el acceso con Google y Discord OAuth y configura la duración estándar de las sesiones.',
-    tabLabel: 'Autenticación y Sesiones',
-  },
-  email: {
-    title: 'Correo (SMTP y Plantillas)',
-    subtitle:
-      'Servidor SMTP, alertas de vencimiento de prueba, correo del administrador y editor de plantillas automáticas.',
-    tabLabel: 'Correo (SMTP y Plantillas)',
-  },
-  roblox: {
-    title: 'Integración Roblox (Open Cloud)',
-    subtitle:
-      'Credenciales de Roblox Open Cloud Assets API para subir automáticamente íconos de regalos como rbxassetid://.',
-    tabLabel: 'Roblox Open Cloud',
-  },
-  payments: {
-    title: 'Pasarelas y Webhooks',
-    subtitle:
-      'Credenciales blindadas de PayPal REST API y Binance Pay Merchant API junto con sus rutas de Webhook.',
-    tabLabel: 'Pasarelas y Webhooks',
-  },
-};
-
 function SecretStatusBadge({ configured }: { configured: boolean }) {
+  const { tr } = useTranslation();
   return configured ? (
     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
       <Lock className="h-2.5 w-2.5" />
-      Guardada
+      {tr('Guardada', 'Saved')}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
-      Sin configurar
+      {tr('Sin configurar', 'Not configured')}
     </span>
   );
 }
@@ -120,9 +87,56 @@ export function AdminPlatformPanel({
   section = 'general',
   onChangeSection,
 }: AdminPlatformPanelProps) {
+  const { t, tr, locale } = useTranslation();
   const currentUser = useTikSyncStore((s) => s.user);
   const pushToast = useTikSyncStore((s) => s.pushToast);
   const loadPlatformConfig = useTikSyncStore((s) => s.loadPlatformConfig);
+
+  const sectionMeta: Record<
+    PlatformConfigSection,
+    { title: string; subtitle: string; tabLabel: string }
+  > = {
+    general: {
+      title: t('nav.admin.platformGeneral'),
+      subtitle: tr(
+        'Términos y Condiciones legales vigentes y enlaces oficiales de redes sociales.',
+        'Active legal Terms & Conditions and official social media links.',
+      ),
+      tabLabel: t('nav.admin.platformGeneral'),
+    },
+    auth: {
+      title: t('nav.admin.platformAuth'),
+      subtitle: tr(
+        'Habilita o deshabilita el acceso con Google y Discord OAuth y configura la duración estándar de las sesiones.',
+        'Enable or disable Google and Discord OAuth sign-in and configure the standard session duration.',
+      ),
+      tabLabel: t('nav.admin.platformAuth'),
+    },
+    email: {
+      title: t('nav.admin.platformEmail'),
+      subtitle: tr(
+        'Servidor SMTP, alertas de vencimiento de prueba, correo del administrador y editor de plantillas automáticas.',
+        'SMTP server, free trial expiry alerts, admin notification email, and automated email template editor.',
+      ),
+      tabLabel: t('nav.admin.platformEmail'),
+    },
+    roblox: {
+      title: t('nav.admin.platformRoblox'),
+      subtitle: tr(
+        'Credenciales de Roblox Open Cloud Assets API para subir automáticamente íconos de regalos como rbxassetid://.',
+        'Roblox Open Cloud Assets API credentials to automatically upload gift icons as rbxassetid://.',
+      ),
+      tabLabel: tr('Roblox Open Cloud', 'Roblox Open Cloud'),
+    },
+    payments: {
+      title: t('nav.admin.platformGateways'),
+      subtitle: tr(
+        'Credenciales blindadas de PayPal REST API y Binance Pay Merchant API junto con sus rutas de Webhook.',
+        'Secured PayPal REST API and Binance Pay Merchant API credentials along with their Webhook endpoints.',
+      ),
+      tabLabel: t('nav.admin.platformGateways'),
+    },
+  };
 
   // 1. General y Marca
   const [terms, setTerms] = useState('');
@@ -234,7 +248,10 @@ export function AdminPlatformPanel({
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudo cargar la configuración global de la plataforma.';
+          : tr(
+              'No se pudo cargar la configuración global de la plataforma.',
+              'Could not load global platform settings.',
+            );
       pushToast('error', msg);
     } finally {
       setIsLoading(false);
@@ -335,10 +352,21 @@ export function AdminPlatformPanel({
 
       applyConfigToForm(updated);
       await loadPlatformConfig();
-      pushToast('success', `Sección "${SECTION_META[section].title}" guardada correctamente.`);
+      pushToast(
+        'success',
+        tr(
+          `Sección "${sectionMeta[section].title}" guardada correctamente.`,
+          `Section "${sectionMeta[section].title}" saved successfully.`,
+        ),
+      );
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudo guardar la configuración de plataforma.';
+        err instanceof Error
+          ? err.message
+          : tr(
+              'No se pudo guardar la configuración de plataforma.',
+              'Could not save platform settings.',
+            );
       pushToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -355,7 +383,10 @@ export function AdminPlatformPanel({
       const msg =
         err instanceof Error
           ? err.message
-          : 'No se pudo enviar el correo de prueba. Verifica tus credenciales SMTP.';
+          : tr(
+              'No se pudo enviar el correo de prueba. Verifica tus credenciales SMTP.',
+              'Could not send the test email. Check your SMTP credentials.',
+            );
       pushToast('error', msg);
     } finally {
       setIsTestingEmail(false);
@@ -366,10 +397,13 @@ export function AdminPlatformPanel({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedWebhook(key);
-      pushToast('success', 'URL de webhook copiada al portapapeles.');
+      pushToast(
+        'success',
+        tr('URL de webhook copiada al portapapeles.', 'Webhook URL copied to clipboard.'),
+      );
       window.setTimeout(() => setCopiedWebhook(null), 2000);
     } catch {
-      pushToast('error', 'No se pudo copiar la URL.');
+      pushToast('error', tr('No se pudo copiar la URL.', 'Could not copy the URL.'));
     }
   };
 
@@ -381,9 +415,11 @@ export function AdminPlatformPanel({
     );
   }
 
-  const meta = SECTION_META[section];
+  const meta = sectionMeta[section];
   const originUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://tu-dominio.com';
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : tr('https://tu-dominio.com', 'https://your-domain.com');
 
   return (
     <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
@@ -391,7 +427,7 @@ export function AdminPlatformPanel({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[11px] font-bold tracking-wider text-fuchsia-400 uppercase">
-            Configuración de Plataforma
+            {t('nav.admin.groupPlatform')}
           </p>
           <h2 className="text-2xl font-bold tracking-tight text-white">{meta.title}</h2>
           <p className="mt-0.5 text-sm text-zinc-400">{meta.subtitle}</p>
@@ -400,10 +436,10 @@ export function AdminPlatformPanel({
         <button
           type="submit"
           disabled={isSaving}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/20 transition hover:brightness-110 disabled:opacity-50"
+          className="tiksync-on-solid inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-violet-600 to-fuchsia-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-fuchsia-600/20 transition hover:brightness-110 disabled:opacity-50"
         >
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Guardar Cambios
+          {tr('Guardar Cambios', 'Save Changes')}
         </button>
       </div>
 
@@ -423,7 +459,7 @@ export function AdminPlatformPanel({
                     : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
                 }`}
               >
-                {SECTION_META[key].tabLabel}
+                {sectionMeta[key].tabLabel}
               </button>
             );
           })}
@@ -442,12 +478,17 @@ export function AdminPlatformPanel({
                   <FileText className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Términos y Condiciones</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {tr('Términos y Condiciones', 'Terms & Conditions')}
+                  </h3>
                   <p className="flex items-center gap-1.5 text-xs text-zinc-400">
                     <Clock className="h-3.5 w-3.5 text-zinc-500" />
                     {termsUpdatedAt
-                      ? `Última actualización: ${new Date(termsUpdatedAt).toLocaleString('es-ES')}`
-                      : 'Sin fecha registrada'}
+                      ? tr(
+                          `Última actualización: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
+                          `Last updated: ${new Date(termsUpdatedAt).toLocaleString(locale)}`,
+                        )
+                      : tr('Sin fecha registrada', 'No date recorded')}
                   </p>
                 </div>
               </div>
@@ -463,7 +504,7 @@ export function AdminPlatformPanel({
                   }`}
                 >
                   <Pencil className="h-3.5 w-3.5" />
-                  Editor (Markdown)
+                  {tr('Editor (Markdown)', 'Editor (Markdown)')}
                 </button>
                 <button
                   type="button"
@@ -475,7 +516,7 @@ export function AdminPlatformPanel({
                   }`}
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  Vista Previa
+                  {tr('Vista Previa', 'Preview')}
                 </button>
               </div>
             </div>
@@ -488,12 +529,17 @@ export function AdminPlatformPanel({
                   rows={12}
                   value={terms}
                   onChange={(e) => setTerms(e.target.value)}
-                  placeholder="# Términos y Condiciones de Uso de TikSync..."
+                  placeholder={tr(
+                    '# Términos y Condiciones de Uso de TikSync...',
+                    '# TikSync Terms & Conditions of Use...',
+                  )}
                   className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-500 focus:outline-none"
                 />
                 <p className="text-[11px] text-zinc-500">
-                  Admite encabezados Markdown (<code>#</code>, <code>##</code>, <code>###</code>),
-                  listas con guiones (<code>-</code>) y negritas.
+                  {tr('Admite encabezados Markdown', 'Supports Markdown headings')} (<code>#</code>,{' '}
+                  <code>##</code>, <code>###</code>),{' '}
+                  {tr('listas con guiones', 'bulleted lists with hyphens')} (<code>-</code>){' '}
+                  {tr('y negritas.', 'and bold text.')}
                 </p>
               </div>
             ) : (
@@ -545,10 +591,13 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  Redes Sociales Oficiales de TikSync
+                  {tr('Redes Sociales Oficiales de TikSync', 'Official TikSync Social Media')}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Configura las URLs oficiales mostradas al pie del menú lateral.
+                  {tr(
+                    'Configura las URLs oficiales mostradas al pie del menú lateral.',
+                    'Configure the official URLs displayed at the bottom of the sidebar.',
+                  )}
                 </p>
               </div>
             </div>
@@ -592,7 +641,7 @@ export function AdminPlatformPanel({
                         onChange={(e) => updateSocialField(idx, 'showComingSoon', e.target.checked)}
                         className="h-3.5 w-3.5 rounded accent-cyan-400"
                       />
-                      Próximamente
+                      {tr('Próximamente', 'Coming soon')}
                     </label>
 
                     <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-200">
@@ -602,7 +651,7 @@ export function AdminPlatformPanel({
                         onChange={(e) => updateSocialField(idx, 'isActive', e.target.checked)}
                         className="h-4 w-4 rounded accent-fuchsia-500"
                       />
-                      Activa
+                      {tr('Activa', 'Active')}
                     </label>
                   </div>
                 </div>
@@ -625,12 +674,21 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  Tiempo de Expiración de Sesión Estándar
+                  {tr(
+                    'Tiempo de Expiración de Sesión Estándar',
+                    'Standard Session Expiration Time',
+                  )}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Define cuánto dura el token JWT cuando el usuario{' '}
-                  <strong className="text-zinc-200">NO</strong> marca la casilla &quot;Recordar mi
-                  sesión&quot; al iniciar sesión. Si la marca, la sesión dura 30 días.
+                  {tr(
+                    'Define cuánto dura el token JWT cuando el usuario',
+                    'Defines how long the JWT token lasts when the user',
+                  )}{' '}
+                  <strong className="text-zinc-200">{tr('NO', 'DOES NOT')}</strong>{' '}
+                  {tr(
+                    'marca la casilla "Recordar mi sesión" al iniciar sesión. Si la marca, la sesión dura 30 días.',
+                    'check "Remember my session" when signing in. If checked, the session lasts 30 days.',
+                  )}
                 </p>
               </div>
             </div>
@@ -638,7 +696,7 @@ export function AdminPlatformPanel({
             <div className="grid gap-4 lg:grid-cols-12 lg:items-center">
               <div className="space-y-2 lg:col-span-6">
                 <label className="text-xs font-semibold text-zinc-300">
-                  Duración de sesión estándar
+                  {tr('Duración de sesión estándar', 'Standard session duration')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -661,7 +719,7 @@ export function AdminPlatformPanel({
                           : 'text-zinc-400 hover:text-white'
                       }`}
                     >
-                      Minutos
+                      {tr('Minutos', 'Minutes')}
                     </button>
                     <button
                       type="button"
@@ -672,28 +730,30 @@ export function AdminPlatformPanel({
                           : 'text-zinc-400 hover:text-white'
                       }`}
                     >
-                      Horas
+                      {tr('Horas', 'Hours')}
                     </button>
                   </div>
                 </div>
                 <p className="text-[11px] text-zinc-400">
-                  Valor efectivo guardado:{' '}
+                  {tr('Valor efectivo guardado:', 'Effective saved value:')}{' '}
                   <strong className="font-mono text-cyan-300">
-                    {sessionExpirationMinutes} minutos
+                    {sessionExpirationMinutes} {tr('minutos', 'minutes')}
                   </strong>{' '}
-                  ({(sessionExpirationMinutes / 60).toFixed(1)} horas).
+                  ({(sessionExpirationMinutes / 60).toFixed(1)} {tr('horas', 'hours')}).
                 </p>
               </div>
 
               <div className="space-y-2 lg:col-span-6">
-                <p className="text-xs font-semibold text-zinc-400">Accesos rápidos recomendados</p>
+                <p className="text-xs font-semibold text-zinc-400">
+                  {tr('Accesos rápidos recomendados', 'Recommended quick presets')}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {[
-                    { label: '30 min', minutes: 30 },
-                    { label: '2 horas (Defecto)', minutes: 120 },
-                    { label: '8 horas', minutes: 480 },
-                    { label: '24 horas', minutes: 1440 },
-                    { label: '7 días', minutes: 10080 },
+                    { label: tr('30 min', '30 min'), minutes: 30 },
+                    { label: tr('2 horas (Defecto)', '2 hours (Default)'), minutes: 120 },
+                    { label: tr('8 horas', '8 hours'), minutes: 480 },
+                    { label: tr('24 horas', '24 hours'), minutes: 1440 },
+                    { label: tr('7 días', '7 days'), minutes: 10080 },
                   ].map((preset) => (
                     <button
                       key={preset.minutes}
@@ -721,11 +781,16 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  Autenticación Social (Google y Discord OAuth 2.0)
+                  {tr(
+                    'Autenticación Social (Google y Discord OAuth 2.0)',
+                    'Social Authentication (Google & Discord OAuth 2.0)',
+                  )}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Activa o desactiva cada proveedor para mostrarlo u ocultarlo automáticamente en
-                  Login y Registro. Si se desactiva, el servidor también bloqueará sus rutas OAuth.
+                  {tr(
+                    'Activa o desactiva cada proveedor para mostrarlo u ocultarlo automáticamente en Login y Registro. Si se desactiva, el servidor también bloqueará sus rutas OAuth.',
+                    'Enable or disable each provider to automatically show or hide it on Login and Register. When disabled, the server will also block its OAuth routes.',
+                  )}
                 </p>
               </div>
             </div>
@@ -764,10 +829,12 @@ export function AdminPlatformPanel({
                   >
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${
-                        enableGoogleAuth ? 'bg-emerald-400' : 'bg-zinc-600'
+                        enableGoogleAuth
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-zinc-500 dark:bg-zinc-600'
                       }`}
                     />
-                    {enableGoogleAuth ? 'Habilitado' : 'Deshabilitado'}
+                    {enableGoogleAuth ? t('common.enabled') : t('common.disabled')}
                   </button>
                 </div>
 
@@ -797,7 +864,10 @@ export function AdminPlatformPanel({
                     onChange={(e) => setGoogleClientSecret(e.target.value)}
                     placeholder={
                       secretFlags.hasGoogleClientSecret
-                        ? '•••••••••••• (vacío para conservar el actual)'
+                        ? tr(
+                            '•••••••••••• (vacío para conservar el actual)',
+                            '•••••••••••• (leave blank to keep current)',
+                          )
                         : 'GOCSPX-...'
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-violet-400 focus:outline-none"
@@ -843,10 +913,12 @@ export function AdminPlatformPanel({
                   >
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${
-                        enableDiscordAuth ? 'bg-emerald-400' : 'bg-zinc-600'
+                        enableDiscordAuth
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-zinc-500 dark:bg-zinc-600'
                       }`}
                     />
-                    {enableDiscordAuth ? 'Habilitado' : 'Deshabilitado'}
+                    {enableDiscordAuth ? t('common.enabled') : t('common.disabled')}
                   </button>
                 </div>
 
@@ -876,8 +948,11 @@ export function AdminPlatformPanel({
                     onChange={(e) => setDiscordClientSecret(e.target.value)}
                     placeholder={
                       secretFlags.hasDiscordClientSecret
-                        ? '•••••••••••• (vacío para conservar el actual)'
-                        : 'Secret de aplicación Discord'
+                        ? tr(
+                            '•••••••••••• (vacío para conservar el actual)',
+                            '•••••••••••• (leave blank to keep current)',
+                          )
+                        : tr('Secret de aplicación Discord', 'Discord application secret')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-400 focus:outline-none"
                   />
@@ -905,11 +980,16 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  Correo Electrónico (SMTP y Notificaciones)
+                  {tr(
+                    'Correo Electrónico (SMTP y Notificaciones)',
+                    'Email (SMTP & Notifications)',
+                  )}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Usado para códigos de verificación, recuperación de contraseña, facturas y alertas
-                  de pagos en revisión.
+                  {tr(
+                    'Usado para códigos de verificación, recuperación de contraseña, facturas y alertas de pagos en revisión.',
+                    'Used for verification codes, password recovery, invoices, and pending payment review alerts.',
+                  )}
                 </p>
               </div>
             </div>
@@ -923,15 +1003,15 @@ export function AdminPlatformPanel({
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {smtpHost.trim() && smtpUser.trim() && secretFlags.hasSmtpPass
-                ? 'SMTP Configurado'
-                : 'Pendiente / Respaldo .env'}
+                ? tr('SMTP Configurado', 'SMTP Configured')
+                : tr('Pendiente / Respaldo .env', 'Pending / .env Fallback')}
             </span>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-zinc-300">
-                Servidor SMTP (`SMTP_HOST`)
+                {tr('Servidor SMTP (`SMTP_HOST`)', 'SMTP Server (`SMTP_HOST`)')}
               </label>
               <input
                 type="text"
@@ -943,7 +1023,9 @@ export function AdminPlatformPanel({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300">Puerto (`SMTP_PORT`)</label>
+              <label className="text-xs font-semibold text-zinc-300">
+                {tr('Puerto (`SMTP_PORT`)', 'Port (`SMTP_PORT`)')}
+              </label>
               <input
                 type="number"
                 min={1}
@@ -956,13 +1038,15 @@ export function AdminPlatformPanel({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300">Usuario (`SMTP_USER`)</label>
+              <label className="text-xs font-semibold text-zinc-300">
+                {tr('Usuario (`SMTP_USER`)', 'Username (`SMTP_USER`)')}
+              </label>
               <input
                 type="text"
                 autoComplete="off"
                 value={smtpUser}
                 onChange={(e) => setSmtpUser(e.target.value)}
-                placeholder="usuario@tudominio.com"
+                placeholder={tr('usuario@tudominio.com', 'user@yourdomain.com')}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
               />
             </div>
@@ -970,7 +1054,7 @@ export function AdminPlatformPanel({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-zinc-300">
-                  Contraseña (`SMTP_PASS`)
+                  {tr('Contraseña (`SMTP_PASS`)', 'Password (`SMTP_PASS`)')}
                 </label>
                 <SecretStatusBadge configured={secretFlags.hasSmtpPass} />
               </div>
@@ -981,8 +1065,11 @@ export function AdminPlatformPanel({
                 onChange={(e) => setSmtpPass(e.target.value)}
                 placeholder={
                   secretFlags.hasSmtpPass
-                    ? '•••••••••••• (vacío para conservar la actual)'
-                    : 'Ingresa la contraseña o App Password'
+                    ? tr(
+                        '•••••••••••• (vacío para conservar la actual)',
+                        '•••••••••••• (leave blank to keep current)',
+                      )
+                    : tr('Ingresa la contraseña o App Password', 'Enter password or App Password')
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
               />
@@ -990,13 +1077,16 @@ export function AdminPlatformPanel({
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-zinc-300">
-                Remitente (`SMTP_FROM`)
+                {tr('Remitente (`SMTP_FROM`)', 'Sender (`SMTP_FROM`)')}
               </label>
               <input
                 type="text"
                 value={smtpFrom}
                 onChange={(e) => setSmtpFrom(e.target.value)}
-                placeholder="TikSync <no-reply@tudominio.com>"
+                placeholder={tr(
+                  'TikSync <no-reply@tudominio.com>',
+                  'TikSync <no-reply@yourdomain.com>',
+                )}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
               />
             </div>
@@ -1004,13 +1094,13 @@ export function AdminPlatformPanel({
             <div className="space-y-1.5">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
                 <Bell className="h-3.5 w-3.5 text-amber-400" />
-                Correo Admin para avisos de pagos
+                {tr('Correo Admin para avisos de pagos', 'Admin email for payment alerts')}
               </label>
               <input
                 type="email"
                 value={adminNotificationEmail}
                 onChange={(e) => setAdminNotificationEmail(e.target.value)}
-                placeholder="pagos-admin@tudominio.com"
+                placeholder={tr('pagos-admin@tudominio.com', 'billing-admin@yourdomain.com')}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-amber-400 focus:outline-none"
               />
             </div>
@@ -1023,14 +1113,23 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <label htmlFor="trial-warning-days" className="text-xs font-bold text-white">
-                  Anticipación del Aviso de Vencimiento de Prueba Gratuita
+                  {tr(
+                    'Anticipación del Aviso de Vencimiento de Prueba Gratuita',
+                    'Free Trial Expiration Warning Lead Time',
+                  )}
                 </label>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Enviar aviso de vencimiento de prueba con{' '}
+                  {tr(
+                    'Enviar aviso de vencimiento de prueba con',
+                    'Send trial expiration warning',
+                  )}{' '}
                   <strong className="text-amber-300">
-                    {trialWarningDaysBefore || '2'} día(s)
+                    {trialWarningDaysBefore || '2'} {tr('día(s)', 'day(s)')}
                   </strong>{' '}
-                  de anticipación antes de que expire la prueba gratuita.
+                  {tr(
+                    'de anticipación antes de que expire la prueba gratuita.',
+                    'in advance before the free trial expires.',
+                  )}
                 </p>
               </div>
             </div>
@@ -1045,7 +1144,9 @@ export function AdminPlatformPanel({
                 onChange={(e) => setTrialWarningDaysBefore(e.target.value)}
                 className="w-20 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-center font-mono text-sm font-bold text-amber-200 focus:border-amber-400 focus:outline-none"
               />
-              <span className="text-xs font-semibold text-zinc-400">días antes</span>
+              <span className="text-xs font-semibold text-zinc-400">
+                {tr('días antes', 'days before')}
+              </span>
             </div>
           </div>
 
@@ -1056,21 +1157,28 @@ export function AdminPlatformPanel({
               onChange={(e) => setSmtpSecure(e.target.checked)}
               className="h-4 w-4 rounded accent-cyan-400"
             />
-            Usar conexión segura directa SSL/TLS (activar para puerto 465; desactivar para STARTTLS
-            587)
+            {tr(
+              'Usar conexión segura directa SSL/TLS (activar para puerto 465; desactivar para STARTTLS 587)',
+              'Use direct SSL/TLS secure connection (enable for port 465; disable for STARTTLS 587)',
+            )}
           </label>
 
           <div className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 sm:flex-row sm:items-end">
             <div className="flex-1 space-y-1">
               <label className="text-xs font-semibold text-zinc-300">
-                Destinatario de prueba (guarda primero si cambiaste credenciales)
+                {tr(
+                  'Destinatario de prueba (guarda primero si cambiaste credenciales)',
+                  'Test recipient (save first if you changed credentials)',
+                )}
               </label>
               <input
                 type="email"
                 value={testEmailRecipient}
                 onChange={(e) => setTestEmailRecipient(e.target.value)}
                 placeholder={
-                  adminNotificationEmail || currentUser?.email || 'tu-correo@dominio.com'
+                  adminNotificationEmail ||
+                  currentUser?.email ||
+                  tr('tu-correo@dominio.com', 'your-email@domain.com')
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
               />
@@ -1086,7 +1194,7 @@ export function AdminPlatformPanel({
               ) : (
                 <Send className="h-4 w-4" />
               )}
-              Probar envío de correo
+              {tr('Probar envío de correo', 'Send test email')}
             </button>
           </div>
 
@@ -1106,12 +1214,17 @@ export function AdminPlatformPanel({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  Integración Roblox Open Cloud (Imágenes Automáticas)
+                  {tr(
+                    'Integración Roblox Open Cloud (Imágenes Automáticas)',
+                    'Roblox Open Cloud Integration (Automatic Images)',
+                  )}
                 </h3>
                 <p className="text-xs text-zinc-400">
-                  Al pulsar &quot;Sincronizar&quot; en el Catálogo de Regalos, TikSync convierte las
-                  imágenes de TikTok a PNG y las sube automáticamente a tu cuenta o grupo de Roblox
-                  como <code className="text-emerald-300">rbxassetid://...</code>.
+                  {tr(
+                    'Al pulsar "Sincronizar" en el Catálogo de Regalos, TikSync convierte las imágenes de TikTok a PNG y las sube automáticamente a tu cuenta o grupo de Roblox como',
+                    'When you click "Sync" in the Gift Catalog, TikSync converts TikTok images to PNG and automatically uploads them to your Roblox account or group as',
+                  )}{' '}
+                  <code className="text-emerald-300">rbxassetid://...</code>.
                 </p>
               </div>
             </div>
@@ -1125,8 +1238,8 @@ export function AdminPlatformPanel({
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {secretFlags.hasRobloxOpenCloudKey && robloxCreatorId.trim()
-                ? 'Open Cloud Configurado'
-                : 'Sin configurar'}
+                ? tr('Open Cloud Configurado', 'Open Cloud Configured')
+                : tr('Sin configurar', 'Not configured')}
             </span>
           </div>
 
@@ -1134,8 +1247,8 @@ export function AdminPlatformPanel({
             <div className="space-y-1.5 md:col-span-3 lg:col-span-1">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-zinc-300">
-                  Clave API Open Cloud (<code className="text-emerald-300">robloxOpenCloudKey</code>
-                  )
+                  {tr('Clave API Open Cloud', 'Open Cloud API Key')} (
+                  <code className="text-emerald-300">robloxOpenCloudKey</code>)
                 </label>
                 <SecretStatusBadge configured={secretFlags.hasRobloxOpenCloudKey} />
               </div>
@@ -1146,8 +1259,14 @@ export function AdminPlatformPanel({
                 onChange={(e) => setRobloxOpenCloudKey(e.target.value)}
                 placeholder={
                   secretFlags.hasRobloxOpenCloudKey
-                    ? '•••••••••••• (vacío para conservar la actual)'
-                    : 'Pega aquí tu API Key de Roblox Open Cloud'
+                    ? tr(
+                        '•••••••••••• (vacío para conservar la actual)',
+                        '•••••••••••• (leave blank to keep current)',
+                      )
+                    : tr(
+                        'Pega aquí tu API Key de Roblox Open Cloud',
+                        'Paste your Roblox Open Cloud API Key here',
+                      )
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400 focus:outline-none"
               />
@@ -1155,21 +1274,23 @@ export function AdminPlatformPanel({
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-zinc-300">
-                Tipo de Creador en Roblox
+                {tr('Tipo de Creador en Roblox', 'Roblox Creator Type')}
               </label>
               <select
                 value={robloxCreatorType}
                 onChange={(e) => setRobloxCreatorType(e.target.value as RobloxCreatorType)}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400 focus:outline-none"
               >
-                <option value="USER">Usuario (USER)</option>
-                <option value="GROUP">Grupo (GROUP)</option>
+                <option value="USER">{tr('Usuario (USER)', 'User (USER)')}</option>
+                <option value="GROUP">{tr('Grupo (GROUP)', 'Group (GROUP)')}</option>
               </select>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-zinc-300">
-                {robloxCreatorType === 'GROUP' ? 'ID Numérico del Grupo' : 'ID Numérico del Usuario'}
+                {robloxCreatorType === 'GROUP'
+                  ? tr('ID Numérico del Grupo', 'Numeric Group ID')
+                  : tr('ID Numérico del Usuario', 'Numeric User ID')}
               </label>
               <input
                 type="text"
@@ -1177,16 +1298,24 @@ export function AdminPlatformPanel({
                 autoComplete="off"
                 value={robloxCreatorId}
                 onChange={(e) => setRobloxCreatorId(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder={robloxCreatorType === 'GROUP' ? 'Ej: 34567890' : 'Ej: 123456789'}
+                placeholder={
+                  robloxCreatorType === 'GROUP'
+                    ? tr('Ej: 34567890', 'e.g. 34567890')
+                    : tr('Ej: 123456789', 'e.g. 123456789')
+                }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400 focus:outline-none"
               />
             </div>
           </div>
 
           <p className="text-[11px] text-zinc-500">
-            Crea tu clave en Roblox Creator Hub → Open Cloud → API Keys habilitando el sistema{' '}
-            <strong className="text-zinc-300">Assets API</strong> con permisos de lectura y
-            escritura (<code className="text-zinc-400">asset:read</code>,{' '}
+            {tr(
+              'Crea tu clave en Roblox Creator Hub → Open Cloud → API Keys habilitando el sistema',
+              'Create your key in Roblox Creator Hub → Open Cloud → API Keys by enabling the',
+            )}{' '}
+            <strong className="text-zinc-300">Assets API</strong>{' '}
+            {tr('con permisos de lectura y escritura', 'system with read and write permissions')} (
+            <code className="text-zinc-400">asset:read</code>,{' '}
             <code className="text-zinc-400">asset:write</code>).
           </p>
         </section>
@@ -1205,17 +1334,23 @@ export function AdminPlatformPanel({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    Pasarelas de Pago (PayPal y Binance Pay)
+                    {tr(
+                      'Pasarelas de Pago (PayPal y Binance Pay)',
+                      'Payment Gateways (PayPal & Binance Pay)',
+                    )}
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Credenciales blindadas para cobros directos y activación automática de planes.
+                    {tr(
+                      'Credenciales blindadas para cobros directos y activación automática de planes.',
+                      'Secured credentials for direct payments and automatic plan activation.',
+                    )}
                   </p>
                 </div>
               </div>
 
               <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-[11px] font-semibold text-zinc-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                Secretos protegidos en servidor
+                {tr('Secretos protegidos en servidor', 'Secrets protected on server')}
               </span>
             </div>
 
@@ -1228,8 +1363,12 @@ export function AdminPlatformPanel({
                     onChange={(e) => setPaypalMode(e.target.value as PayPalMode)}
                     className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-bold text-zinc-100 focus:border-sky-400 focus:outline-none"
                   >
-                    <option value="SANDBOX">Modo: SANDBOX (Pruebas)</option>
-                    <option value="LIVE">Modo: LIVE (Producción)</option>
+                    <option value="SANDBOX">
+                      {tr('Modo: SANDBOX (Pruebas)', 'Mode: SANDBOX (Testing)')}
+                    </option>
+                    <option value="LIVE">
+                      {tr('Modo: LIVE (Producción)', 'Mode: LIVE (Production)')}
+                    </option>
                   </select>
                 </div>
 
@@ -1259,8 +1398,11 @@ export function AdminPlatformPanel({
                     onChange={(e) => setPaypalClientSecret(e.target.value)}
                     placeholder={
                       secretFlags.hasPaypalClientSecret
-                        ? '•••••••••••• (vacío para conservar el actual)'
-                        : 'Secret de aplicación PayPal'
+                        ? tr(
+                            '•••••••••••• (vacío para conservar el actual)',
+                            '•••••••••••• (leave blank to keep current)',
+                          )
+                        : tr('Secret de aplicación PayPal', 'PayPal application secret')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-400 focus:outline-none"
                   />
@@ -1284,7 +1426,7 @@ export function AdminPlatformPanel({
                     autoComplete="off"
                     value={binancePayApiKey}
                     onChange={(e) => setBinancePayApiKey(e.target.value)}
-                    placeholder="API Key de Binance Merchant"
+                    placeholder={tr('API Key de Binance Merchant', 'Binance Merchant API Key')}
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-400 focus:outline-none"
                   />
                 </div>
@@ -1303,8 +1445,11 @@ export function AdminPlatformPanel({
                     onChange={(e) => setBinancePaySecretKey(e.target.value)}
                     placeholder={
                       secretFlags.hasBinancePaySecretKey
-                        ? '•••••••••••• (vacío para conservar el actual)'
-                        : 'Secret Key de Binance Pay'
+                        ? tr(
+                            '•••••••••••• (vacío para conservar el actual)',
+                            '•••••••••••• (leave blank to keep current)',
+                          )
+                        : tr('Secret Key de Binance Pay', 'Binance Pay Secret Key')
                     }
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-amber-400 focus:outline-none"
                   />
@@ -1320,18 +1465,30 @@ export function AdminPlatformPanel({
                 <Webhook className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Rutas de Webhooks Automáticos</h3>
+                <h3 className="text-sm font-bold text-white">
+                  {tr('Rutas de Webhooks Automáticos', 'Automatic Webhook Endpoints')}
+                </h3>
                 <p className="text-xs text-zinc-400">
-                  Registra estas URLs en los paneles de desarrollador de PayPal y Binance Pay para
-                  conciliación automática en tiempo real.
+                  {tr(
+                    'Registra estas URLs en los paneles de desarrollador de PayPal y Binance Pay para conciliación automática en tiempo real.',
+                    'Register these URLs in the PayPal and Binance Pay developer portals for real-time automatic reconciliation.',
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
               {[
-                { key: 'paypal', label: 'Webhook PayPal', path: '/api/webhooks/paypal' },
-                { key: 'binance', label: 'Webhook Binance Pay', path: '/api/webhooks/binance-pay' },
+                {
+                  key: 'paypal',
+                  label: tr('Webhook PayPal', 'PayPal Webhook'),
+                  path: '/api/webhooks/paypal',
+                },
+                {
+                  key: 'binance',
+                  label: tr('Webhook Binance Pay', 'Binance Pay Webhook'),
+                  path: '/api/webhooks/binance-pay',
+                },
               ].map((wh) => {
                 const fullUrl = `${originUrl}${wh.path}`;
                 return (
@@ -1353,7 +1510,7 @@ export function AdminPlatformPanel({
                       ) : (
                         <Copy className="h-3.5 w-3.5" />
                       )}
-                      {copiedWebhook === wh.key ? 'Copiado' : 'Copiar'}
+                      {copiedWebhook === wh.key ? t('common.copied') : t('common.copy')}
                     </button>
                   </div>
                 );

@@ -1,3 +1,5 @@
+import type { Language } from '../i18n';
+
 export type StreamerTutorialSection =
   | 'live'
   | 'games'
@@ -268,3 +270,257 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
     ],
   },
 };
+
+export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuide> = {
+  live: {
+    section: 'live',
+    badge: 'Live Control & TikTok Live',
+    title: 'How to connect your TikTok Live to Roblox',
+    subtitle:
+      'Follow these steps before going live so every viewer gift triggers real-time actions inside your Roblox game.',
+    steps: [
+      {
+        title: '1. Verify Your Profile & Active Game',
+        description:
+          'Make sure your exact Roblox username is saved in "My Profile" and choose the interactive game you will stream today.',
+        bullets: [
+          'Your Roblox username determines which player receives boosts and sabotages.',
+          'You can switch the active game anytime from the top selector.',
+        ],
+        highlight: 'If you have not configured your Roblox account yet, open "My Profile" first.',
+      },
+      {
+        title: '2. Go Live on TikTok and Connect Here',
+        description:
+          'Start your live stream on TikTok first (mobile or TikTok LIVE Studio). Then enter your TikTok @username and click "Connect Live".',
+        bullets: [
+          'No need to include the @ symbol; TikSync strips it automatically.',
+          'The status badge turns "Live Connected" and begins displaying viewers and likes.',
+        ],
+      },
+      {
+        title: '3. Control the Flow (Start, Pause, Stop)',
+        description:
+          'You can temporarily pause events during your stream without disconnecting (ideal for breaks or switching maps).',
+        bullets: [
+          'Running: gifts trigger Roblox actions immediately.',
+          'Paused: the feed logs gifts without interrupting your gameplay.',
+        ],
+      },
+      {
+        title: '4. Test Everything Before Going Live',
+        description:
+          'Use the Simulator panel below to fire test gifts and verify they appear inside Roblox.',
+        bullets: [
+          'Join the Roblox game with your linked account.',
+          'Click a quick gift or direct action button to verify the bridge instantly.',
+        ],
+      },
+    ],
+    quickTips: [
+      'Keep this tab open while streaming to monitor the real-time event feed.',
+      'If your TikTok stream drops briefly, TikSync will attempt to reconnect automatically.',
+      'Before each stream, test at least 1 sabotage and 1 boost using the simulator.',
+    ],
+  },
+  games: {
+    section: 'games',
+    badge: 'Available Games & Support',
+    title: 'Explore interactive games & send feedback',
+    subtitle:
+      'Choose which Roblox game to use in your stream, see which plans unlock it, and report bugs or ideas.',
+    steps: [
+      {
+        title: '1. Choose an Unlocked Game',
+        description:
+          'Games included in your active subscription are ready to use with quick buttons to Live Control and Rules.',
+        bullets: [
+          'The BETA badge marks recently launched games receiving rapid updates.',
+          'Locked games show which plan includes them so you can unlock them right away.',
+        ],
+      },
+      {
+        title: '2. Jump Straight to Gift Rules',
+        description:
+          'Clicking "Rules" on any card automatically selects that game and opens its actions configurator.',
+        bullets: [
+          'Each game stores its own rules and team column titles independently.',
+          'Prepare multiple games in advance to switch seamlessly during the same stream.',
+        ],
+      },
+      {
+        title: '3. Report Bugs or Suggest Improvements',
+        description:
+          'Use the "Report / Suggest" button on any unlocked game card if you spot an issue or have a fun idea.',
+        bullets: [
+          'Our admin team receives your ticket linked directly to that game.',
+          'Check fixes and new releases in the "What’s New" feed.',
+        ],
+      },
+    ],
+    quickTips: [
+      'Open the official Roblox game link before connecting your TikTok Live.',
+      'As soon as you activate a free trial or plan, games unlock immediately.',
+    ],
+  },
+  rules: {
+    section: 'rules',
+    badge: 'Rules, Gifts & In-Game Overlay',
+    title: 'Configure your gifts, actions, and visual overlays',
+    subtitle:
+      'Decide which TikTok gift triggers each Boost or Sabotage and customize the team titles shown to viewers in Roblox.',
+    steps: [
+      {
+        title: '1. Customize Team / Overlay Titles',
+        description:
+          'Edit both column headers (e.g. "VILLAINS" and "HEROES" or "SABOTAGES" and "BOOSTS") and click Save Titles.',
+        bullets: [
+          'These titles automatically sync to your in-game Roblox overlay.',
+          'You can even update them mid-stream without restarting the game.',
+        ],
+      },
+      {
+        title: '2. Create Rules in 2 Clicks',
+        description:
+          'Click "+ New Rule" or click directly on any gift in the visual catalog or any game action.',
+        bullets: [
+          'Pick the official TikTok gift with its real image and coin value.',
+          'Select a Boost or Sabotage action; technical parameters are pre-balanced.',
+          'Enable or disable any rule with its toggle switch without deleting it.',
+        ],
+        highlight:
+          'Gifts with synced images automatically appear on your in-game visual overlay in Roblox.',
+      },
+      {
+        title: '3. Keep Your Regional Catalog Synced',
+        description:
+          'If TikTok releases new gifts in your region, click "Sync TikTok" to refresh the official catalog.',
+        bullets: [
+          'Use search and coin range filters (1-10, 11-100, etc.) to find gifts quickly.',
+          'Balance low-coin gifts for frequent interactions and high-coin gifts for epic moments.',
+        ],
+      },
+    ],
+    quickTips: [
+      'Start with 4 to 6 clear rules (e.g. Rose = light sabotage, Heart = light boost) so viewers grasp them fast.',
+      'Temporarily pause any intense rule anytime using the green/gray toggle.',
+    ],
+  },
+  subscriptions: {
+    section: 'subscriptions',
+    badge: 'Subscription & Plans',
+    title: 'Manage your plan, free trials, and upgrades',
+    subtitle:
+      'Start a free trial if eligible, upgrade with automatic prorated credit, or pay with your preferred method.',
+    steps: [
+      {
+        title: '1. Check Your Active Plan & Remaining Days',
+        description:
+          'The top card shows your subscription status, expiration date, and unlocked games.',
+        bullets: [
+          'If a plan offers a Free Trial ($0), activate it in one click with no payment needed.',
+          'You will receive an email reminder before your free trial expires.',
+        ],
+      },
+      {
+        title: '2. Upgrade with Smart Proration',
+        description:
+          'If you already have an active paid plan and upgrade to a higher tier, TikSync automatically credits your unused days.',
+        bullets: [
+          'You only pay the prorated difference and receive a fresh full duration starting today.',
+          'Promotional bonus days are automatically applied if you qualify.',
+        ],
+      },
+      {
+        title: '3. Instant & Manual Payment Methods',
+        description:
+          'Pay instantly with PayPal or Binance Pay (automatic activation), or submit a reference for manual payments.',
+        bullets: [
+          'Instant gateways: activate within seconds upon confirmation.',
+          'Manual payments: enter your receipt reference and an admin will approve it promptly.',
+        ],
+      },
+    ],
+    quickTips: [
+      'Switching or renewing plans never deletes your saved gift rules or custom titles.',
+      'Keep your email up to date to receive invoices and activation notices.',
+    ],
+  },
+  profile: {
+    section: 'profile',
+    badge: 'My Profile & Linking',
+    title: 'Link your TikTok and Roblox accounts properly',
+    subtitle:
+      'This step ensures TikSync reads gifts from the right stream and sends effects exclusively to your Roblox character.',
+    steps: [
+      {
+        title: '1. Set Your TikTok @Username',
+        description:
+          'Enter the exact handle you stream from on TikTok Live (no spaces or full URLs).',
+        bullets: [
+          'Example: if your profile URL is tiktok.com/@alexplays, enter only alexplays.',
+          'Use "Sync gifts from my TikTok account" next to the field to refresh your regional catalog.',
+        ],
+      },
+      {
+        title: '2. Verify Your Exact Roblox Username',
+        description:
+          'Enter your real Roblox username (not your Display Name if different) and click "Verify Roblox".',
+        bullets: [
+          'Verification loads your official Roblox avatar to confirm an exact match.',
+          'Guarantees that on multi-streamer servers, your stream’s gifts affect only you.',
+        ],
+        highlight: 'Remember to click "Save Profile" at the bottom of the form to apply changes.',
+      },
+      {
+        title: '3. Choose Your Country',
+        description:
+          'Your country adjusts the regional list of TikTok Live gifts.',
+        bullets: [
+          'Changing your country updates suggested gifts in your Rules configurator.',
+        ],
+      },
+    ],
+    quickTips: [
+      'If you ever change your TikTok or Roblox username, just update it here and save; your rules stay intact.',
+      'Always verify your Roblox avatar matches your account before your first live stream.',
+    ],
+  },
+  announcements: {
+    section: 'announcements',
+    badge: 'News & Updates',
+    title: 'Stay up to date with new games and features',
+    subtitle:
+      'Check out new releases, gameplay mechanics, bug fixes, and TikSync community events.',
+    steps: [
+      {
+        title: '1. Filter by Category',
+        description:
+          'Use the category pills above to quickly browse New Games, Game Updates, Platform changes, or Events.',
+        bullets: [
+          'Posts from the last 7 days are highlighted with a "NEW" badge.',
+          'Game-specific announcements display the linked game name and version.',
+        ],
+      },
+      {
+        title: '2. Use Newly Added Actions',
+        description:
+          'Game updates often add new Boosts or Sabotages ready to map in Gifts & Rules.',
+        bullets: [
+          'Visit your Rules configurator after an update to try new mechanics in your next stream.',
+        ],
+      },
+    ],
+    quickTips: [
+      'The glowing dot on the "What’s New" button in the topbar notifies you of recent announcements.',
+      'Have an idea? Go to Available Games and click "Report / Suggest" on that game.',
+    ],
+  },
+};
+
+export function getStreamerTutorial(
+  section: StreamerTutorialSection,
+  language: Language,
+): TutorialGuide {
+  return language === 'en' ? STREAMER_TUTORIALS_EN[section] : STREAMER_TUTORIALS[section];
+}
