@@ -478,7 +478,7 @@ export const api = {
 
   async adminUpdateGame(gameId: string, input: UpdateGameInput): Promise<Game> {
     const res = await request<{ game: Game }>(`/api/admin/games/${gameId}`, {
-      method: 'PATCH',
+      method: 'PUT',
       body: JSON.stringify(input),
     });
     return res.game;

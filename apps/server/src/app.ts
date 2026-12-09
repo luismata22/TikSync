@@ -30,7 +30,7 @@ export function createApp(): Express {
   app.options('*', cors(corsOptions));
   app.use(
     express.json({
-      limit: '1mb',
+      limit: '3mb',
       verify: (req, _res, buf) => {
         (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
       },

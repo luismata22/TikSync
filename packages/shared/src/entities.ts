@@ -268,12 +268,55 @@ export type Game = z.infer<typeof GameSchema>;
 export const PublicGameSchema = GameSchema.omit({ apiKey: true });
 export type PublicGame = z.infer<typeof PublicGameSchema>;
 
+const MAX_COVER_IMAGE_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MB
+const COVER_IMAGE_DATA_URL_REGEX =
+  /^data:(image\/(?:webp|jpeg|jpg|png|gif|avif));base64,([A-Za-z0-9+/=\s]+)$/i;
+
+function estimateBase64ByteLength(base64: string): number {
+  const clean = base64.replace(/\s+/g, '');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+}
+
+export const CoverImageDataSchema = z
+  .string()
+  .trim()
+  .superRefine((val, ctx) => {
+    const match = COVER_IMAGE_DATA_URL_REGEX.exec(val);
+    if (!match || !match[2]) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          'La imagen de portada debe ser un Data URL válido en formato WebP, JPEG, PNG, GIF o AVIF.',
+      });
+      return;
+    }
+
+    const bytes = estimateBase64ByteLength(match[2]);
+    if (bytes <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La imagen de portada está vacía o dañada.',
+      });
+      return;
+    }
+    if (bytes > MAX_COVER_IMAGE_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La imagen de portada supera el límite máximo permitido de 1.5 MB.',
+      });
+    }
+  })
+  .nullable()
+  .optional();
+
 export const CreateGameSchema = z.object({
   name: z.string().trim().min(1, 'El nombre del juego es obligatorio').max(100),
   slug: SlugSchema,
   description: z.string().trim().max(500).nullable().optional(),
   thumbnailUrl: z.string().trim().url('URL de miniatura inválida').nullable().optional(),
   imageUrl: z.string().trim().url('URL de portada inválida').nullable().optional(),
+  coverImageData: CoverImageDataSchema,
   isBeta: z.boolean().default(false),
   robloxUniverseId: z.string().trim().max(64).nullable().optional(),
   robloxPlaceId: z.string().trim().max(64).nullable().optional(),
