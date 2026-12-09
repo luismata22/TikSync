@@ -32,7 +32,7 @@ export function createApp(): Express {
   );
   app.use(
     express.json({
-      limit: '1mb',
+      limit: '3mb',
       verify: (req, _res, buf) => {
         (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
       },

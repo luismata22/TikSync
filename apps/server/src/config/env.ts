@@ -15,6 +15,7 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   FRONTEND_URL: z.string().optional().default(''),
+  PUBLIC_API_URL: z.string().optional().default(''),
   OAUTH_CALLBACK_BASE_URL: z.string().optional().default(''),
   DATABASE_URL: z.string().min(1).default('file:./dev.db'),
   JWT_SECRET: z
@@ -71,6 +72,11 @@ export const env = {
   ),
   oauthCallbackBaseUrl: (
     parsedEnv.data.OAUTH_CALLBACK_BASE_URL || `http://localhost:${parsedEnv.data.PORT}`
+  ).replace(/\/+$/, ''),
+  publicApiUrl: (
+    parsedEnv.data.PUBLIC_API_URL ||
+    parsedEnv.data.OAUTH_CALLBACK_BASE_URL ||
+    `http://localhost:${parsedEnv.data.PORT}`
   ).replace(/\/+$/, ''),
   isGoogleOAuthConfigured:
     parsedEnv.data.GOOGLE_CLIENT_ID.trim().length > 0 &&

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { parseActionParamsJson, type DeliveryMode, type GameAction } from '@tiksync/shared';
 import {
   Check,
@@ -11,15 +11,22 @@ import {
   Gamepad2,
   Image as ImageIcon,
   KeyRound,
+  Link2,
   Loader2,
   Plus,
   RefreshCw,
   Shield,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useTranslation } from '../i18n';
 import { api, type AdminGameDetail, type AdminGameSummary } from '../lib/api';
+import {
+  formatFileSizeKb,
+  optimizeGameCoverImage,
+  type OptimizedCoverImage,
+} from '../lib/imageOptimizer';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { ConfirmModal } from './ConfirmModal';
 import { ParamEditor } from './ParamEditor';
@@ -30,6 +37,7 @@ interface GameFormState {
   slug: string;
   description: string;
   imageUrl: string;
+  coverImageData?: string | null;
   isBeta: boolean;
   robloxPlaceId: string;
   robloxUniverseId: string;
@@ -53,6 +61,7 @@ const EMPTY_GAME_FORM: GameFormState = {
   slug: '',
   description: '',
   imageUrl: '',
+  coverImageData: undefined,
   isBeta: false,
   robloxPlaceId: '',
   robloxUniverseId: '',
@@ -103,6 +112,12 @@ export function AdminGamesPanel() {
   const [gameModalOpen, setGameModalOpen] = useState(false);
   const [gameForm, setGameForm] = useState<GameFormState>(EMPTY_GAME_FORM);
   const [isSavingGame, setIsSavingGame] = useState(false);
+  const [coverMeta, setCoverMeta] = useState<Omit<OptimizedCoverImage, 'dataUrl'> | null>(null);
+  const [previousImageUrl, setPreviousImageUrl] = useState('');
+  const [isOptimizingCover, setIsOptimizingCover] = useState(false);
+  const [isDraggingCover, setIsDraggingCover] = useState(false);
+  const [coverPreviewError, setCoverPreviewError] = useState(false);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [actionModalOpen, setActionModalOpen] = useState(false);
   const [actionForm, setActionForm] = useState<ActionFormState>(EMPTY_ACTION_FORM);
@@ -223,15 +238,138 @@ export function AdminGamesPanel() {
     }
   };
 
+  const resetCoverUploadState = (initialUrl = ''): void => {
+    setCoverMeta(null);
+    setPreviousImageUrl(initialUrl);
+    setIsOptimizingCover(false);
+    setIsDraggingCover(false);
+    setCoverPreviewError(false);
+    if (coverFileInputRef.current) {
+      coverFileInputRef.current.value = '';
+    }
+  };
+
+  const openCreateGameModal = (): void => {
+    setGameForm(EMPTY_GAME_FORM);
+    resetCoverUploadState('');
+    setGameModalOpen(true);
+  };
+
+  const openEditGameModal = (detail: AdminGameDetail): void => {
+    const initialUrl = detail.imageUrl ?? '';
+    setGameForm({
+      id: detail.id,
+      name: detail.name,
+      slug: detail.slug,
+      description: detail.description ?? '',
+      imageUrl: initialUrl,
+      coverImageData: undefined,
+      isBeta: detail.isBeta,
+      robloxPlaceId: detail.robloxPlaceId ?? '',
+      robloxUniverseId: detail.robloxUniverseId ?? '',
+      robloxUrl: detail.robloxUrl ?? '',
+      deliveryMode: detail.deliveryMode,
+      isActive: detail.isActive,
+    });
+    resetCoverUploadState(initialUrl);
+    setGameModalOpen(true);
+  };
+
+  const processSelectedCoverFile = async (file: File | null): Promise<void> => {
+    if (!file) return;
+    setIsOptimizingCover(true);
+    setCoverPreviewError(false);
+    try {
+      const optimized = await optimizeGameCoverImage(file, {
+        maxWidth: 1280,
+        quality: 0.85,
+      });
+      setGameForm((prev) => {
+        if (!prev.coverImageData && prev.imageUrl.trim()) {
+          setPreviousImageUrl(prev.imageUrl.trim());
+        }
+        return {
+          ...prev,
+          coverImageData: optimized.dataUrl,
+          imageUrl: '',
+        };
+      });
+      setCoverMeta({
+        mime: optimized.mime,
+        width: optimized.width,
+        height: optimized.height,
+        sizeBytes: optimized.sizeBytes,
+        fileName: optimized.fileName,
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tr('No se pudo procesar la imagen seleccionada.', 'Could not process the selected image.');
+      pushToast('error', msg);
+    } finally {
+      setIsOptimizingCover(false);
+      if (coverFileInputRef.current) {
+        coverFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleCoverInputChange = (e: ChangeEvent<HTMLInputElement>): void => {
+    const file = e.target.files?.[0] ?? null;
+    void processSelectedCoverFile(file);
+  };
+
+  const handleCoverDrop = (e: DragEvent<HTMLDivElement>): void => {
+    e.preventDefault();
+    setIsDraggingCover(false);
+    const file = e.dataTransfer.files?.[0] ?? null;
+    void processSelectedCoverFile(file);
+  };
+
+  const handleClearUploadedCover = (): void => {
+    setCoverMeta(null);
+    setCoverPreviewError(false);
+    if (coverFileInputRef.current) {
+      coverFileInputRef.current.value = '';
+    }
+    setGameForm((prev) => ({
+      ...prev,
+      coverImageData: undefined,
+      imageUrl: previousImageUrl,
+    }));
+  };
+
+  const handleRemoveAllCover = (): void => {
+    setCoverMeta(null);
+    setPreviousImageUrl('');
+    setCoverPreviewError(false);
+    if (coverFileInputRef.current) {
+      coverFileInputRef.current.value = '';
+    }
+    setGameForm((prev) => ({
+      ...prev,
+      imageUrl: '',
+      coverImageData: prev.id ? null : undefined,
+    }));
+  };
+
   const handleSaveGame = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setIsSavingGame(true);
     try {
+      const trimmedImageUrl = gameForm.imageUrl.trim();
+      const hasUploadedCover =
+        typeof gameForm.coverImageData === 'string' && gameForm.coverImageData.length > 0;
+
       const payload = {
         name: gameForm.name.trim(),
         slug: gameForm.slug.trim(),
         description: gameForm.description.trim() || null,
-        imageUrl: gameForm.imageUrl.trim() || null,
+        imageUrl: hasUploadedCover ? null : trimmedImageUrl || null,
+        ...(gameForm.coverImageData !== undefined
+          ? { coverImageData: gameForm.coverImageData }
+          : {}),
         isBeta: gameForm.isBeta,
         robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
         robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
@@ -247,6 +385,7 @@ export function AdminGamesPanel() {
           tr('Juego actualizado correctamente.', 'Game updated successfully.'),
         );
         setGameModalOpen(false);
+        resetCoverUploadState('');
         await loadGames(gameForm.id);
       } else {
         const created = await api.adminCreateGame(payload);
@@ -255,6 +394,7 @@ export function AdminGamesPanel() {
           tr(`Juego "${created.name}" creado.`, `Game "${created.name}" created.`),
         );
         setGameModalOpen(false);
+        resetCoverUploadState('');
         await loadGames(created.id);
       }
     } catch (err: unknown) {
@@ -385,10 +525,7 @@ export function AdminGamesPanel() {
 
         <button
           type="button"
-          onClick={() => {
-            setGameForm(EMPTY_GAME_FORM);
-            setGameModalOpen(true);
-          }}
+          onClick={openCreateGameModal}
           className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid transition hover:bg-fuchsia-500"
         >
           <Plus className="h-4 w-4" />
@@ -507,22 +644,7 @@ export function AdminGamesPanel() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setGameForm({
-                            id: selectedDetail.id,
-                            name: selectedDetail.name,
-                            slug: selectedDetail.slug,
-                            description: selectedDetail.description ?? '',
-                            imageUrl: selectedDetail.imageUrl ?? '',
-                            isBeta: selectedDetail.isBeta,
-                            robloxPlaceId: selectedDetail.robloxPlaceId ?? '',
-                            robloxUniverseId: selectedDetail.robloxUniverseId ?? '',
-                            robloxUrl: selectedDetail.robloxUrl ?? '',
-                            deliveryMode: selectedDetail.deliveryMode,
-                            isActive: selectedDetail.isActive,
-                          });
-                          setGameModalOpen(true);
-                        }}
+                        onClick={() => openEditGameModal(selectedDetail)}
                         className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
@@ -771,36 +893,168 @@ export function AdminGamesPanel() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                  <ImageIcon className="h-3.5 w-3.5 text-cyan-400" />
-                  {tr(
-                    'Imagen / Portada (`imageUrl`, opcional)',
-                    'Cover Image (`imageUrl`, optional)',
+              <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                    <ImageIcon className="h-3.5 w-3.5 text-cyan-400" />
+                    {tr('Imagen de Portada (opcional)', 'Cover Image (optional)')}
+                  </label>
+                  {(gameForm.coverImageData || gameForm.imageUrl.trim()) && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAllCover}
+                      className="text-[11px] font-medium text-rose-400 transition hover:text-rose-300"
+                    >
+                      {tr('Quitar portada', 'Remove cover')}
+                    </button>
                   )}
-                </label>
-                <input
-                  type="url"
-                  value={gameForm.imageUrl}
-                  onChange={(e) => setGameForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                  placeholder={tr(
-                    'https://cdn.ejemplo.com/portada-juego.jpg',
-                    'https://cdn.example.com/game-cover.jpg',
+                </div>
+
+                {/* Área de subida directa con compresión WebP en navegador */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingCover(true);
+                  }}
+                  onDragLeave={() => setIsDraggingCover(false)}
+                  onDrop={handleCoverDrop}
+                  onClick={() => coverFileInputRef.current?.click()}
+                  className={`group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-4 text-center transition ${
+                    isDraggingCover
+                      ? 'border-fuchsia-400 bg-fuchsia-500/10'
+                      : 'border-zinc-700 bg-zinc-950 hover:border-cyan-500/60 hover:bg-zinc-900/70'
+                  }`}
+                >
+                  <input
+                    ref={coverFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleCoverInputChange}
+                    className="hidden"
+                  />
+                  {isOptimizingCover ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin text-fuchsia-400" />
+                      <p className="text-xs font-medium text-zinc-300">
+                        {tr('Optimizando portada a WebP...', 'Optimizing cover to WebP...')}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-cyan-400 transition group-hover:border-cyan-500/40 group-hover:text-cyan-300">
+                        <Upload className="h-4 w-4" />
+                      </div>
+                      <p className="text-xs font-medium text-zinc-200">
+                        {tr(
+                          'Haz clic o arrastra una imagen aquí para subirla',
+                          'Click or drag an image here to upload',
+                        )}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {tr(
+                          'PNG, JPG o WebP · Se redimensiona a máx. 1280px y comprime a WebP (85%)',
+                          'PNG, JPG or WebP · Auto-resized to max 1280px and compressed to WebP (85%)',
+                        )}
+                      </p>
+                    </>
                   )}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
-                />
-                {gameForm.imageUrl.trim() && (
-                  <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
-                    <img
-                      src={gameForm.imageUrl.trim()}
-                      alt={tr('Vista previa de portada', 'Cover preview')}
-                      className="h-24 w-full object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  </div>
-                )}
+                </div>
+
+                {/* Vista previa inmediata (archivo subido o URL externa) */}
+                {(() => {
+                  const previewSrc = gameForm.coverImageData || gameForm.imageUrl.trim();
+                  if (!previewSrc) return null;
+                  return (
+                    <div className="space-y-2">
+                      <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                        {!coverPreviewError ? (
+                          <img
+                            key={previewSrc}
+                            src={previewSrc}
+                            alt={tr('Vista previa de portada', 'Cover preview')}
+                            className="h-32 w-full object-cover"
+                            onError={() => setCoverPreviewError(true)}
+                          />
+                        ) : (
+                          <div className="flex h-24 items-center justify-center text-xs text-zinc-500">
+                            {tr(
+                              'No se pudo cargar la vista previa de esta URL.',
+                              'Could not load preview for this URL.',
+                            )}
+                          </div>
+                        )}
+                        {gameForm.coverImageData && (
+                          <span className="absolute top-2 left-2 rounded-full border border-emerald-400/40 bg-zinc-950/85 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 backdrop-blur-sm">
+                            {tr('Lista para subir', 'Ready to upload')}
+                          </span>
+                        )}
+                      </div>
+
+                      {coverMeta && gameForm.coverImageData && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-[11px]">
+                          <span className="truncate text-zinc-300">
+                            <span className="font-medium text-white">{coverMeta.fileName}</span>
+                            {' · '}
+                            <span className="font-mono text-cyan-300">
+                              {coverMeta.width}×{coverMeta.height}
+                            </span>
+                            {' · '}
+                            <span className="font-mono text-emerald-300">
+                              {coverMeta.mime === 'image/webp' ? 'WebP' : 'JPEG'}{' '}
+                              {formatFileSizeKb(coverMeta.sizeBytes)}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleClearUploadedCover}
+                            className="shrink-0 font-medium text-zinc-400 hover:text-white"
+                          >
+                            {previousImageUrl
+                              ? tr('Restaurar URL anterior', 'Restore previous URL')
+                              : tr('Descartar archivo', 'Discard file')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* URL externa opcional sincronizada con la subida */}
+                <div className="space-y-1 pt-0.5">
+                  <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                    <Link2 className="h-3 w-3 text-zinc-500" />
+                    {tr('O pega una URL externa (`imageUrl`)', 'Or paste an external URL (`imageUrl`)')}
+                  </label>
+                  <input
+                    type="url"
+                    value={gameForm.imageUrl}
+                    onChange={(e) => {
+                      const nextUrl = e.target.value;
+                      setCoverPreviewError(false);
+                      setCoverMeta(null);
+                      if (coverFileInputRef.current) {
+                        coverFileInputRef.current.value = '';
+                      }
+                      setGameForm((p) => ({
+                        ...p,
+                        imageUrl: nextUrl,
+                        coverImageData: p.id ? null : undefined,
+                      }));
+                    }}
+                    placeholder={
+                      gameForm.coverImageData
+                        ? tr(
+                            'Se generará automáticamente al guardar la imagen subida (o pega una URL para reemplazarla)',
+                            'Will be auto-generated when saving uploaded image (or paste a URL to override)',
+                          )
+                        : tr(
+                            'https://cdn.ejemplo.com/portada-juego.jpg',
+                            'https://cdn.example.com/game-cover.jpg',
+                          )
+                    }
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -897,7 +1151,7 @@ export function AdminGamesPanel() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSavingGame}
+                  disabled={isSavingGame || isOptimizingCover}
                   className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-xs font-semibold text-white tiksync-on-solid hover:bg-fuchsia-500 disabled:opacity-50"
                 >
                   {isSavingGame && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

@@ -14,7 +14,56 @@ import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const gamesRouter = Router();
 
-// Todas las rutas de juegos del Streamer requieren autenticación
+const DATA_URL_EXTRACT_REGEX = /^data:([^;]+);base64,(.+)$/i;
+
+/**
+ * GET /api/games/:id/cover
+ * Endpoint público con caché HTTP que sirve la imagen de portada almacenada en la base de datos.
+ */
+gamesRouter.get(
+  '/:id/cover',
+  asyncHandler(async (req, res) => {
+    const id = requireRouteParam(req.params['id'], 'id');
+
+    const game = await prisma.game.findUnique({
+      where: { id },
+      select: {
+        coverImageData: true,
+        coverImageMime: true,
+      },
+    });
+
+    if (!game?.coverImageData) {
+      res.status(404).json({
+        error: 'Portada no encontrada para este juego.',
+        code: 'GAME_COVER_NOT_FOUND',
+      });
+      return;
+    }
+
+    const raw = game.coverImageData.trim();
+    const match = DATA_URL_EXTRACT_REGEX.exec(raw);
+    const extractedMime = match?.[1]?.toLowerCase() ?? null;
+    const base64Payload = (match?.[2] ?? raw).replace(/\s+/g, '');
+    const buffer = Buffer.from(base64Payload, 'base64');
+
+    if (buffer.length === 0) {
+      res.status(404).json({
+        error: 'Portada no disponible para este juego.',
+        code: 'GAME_COVER_NOT_FOUND',
+      });
+      return;
+    }
+
+    const contentType = game.coverImageMime || extractedMime || 'image/webp';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Content-Length', String(buffer.length));
+    res.send(buffer);
+  }),
+);
+
+// Todas las rutas restantes de juegos del Streamer requieren autenticación
 gamesRouter.use(requireAuth);
 
 /**

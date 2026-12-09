@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { Router, type Request } from 'express';
 import {
   CreateGameActionSchema,
   CreateGameSchema,
@@ -17,12 +18,101 @@ import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const adminGamesRouter = Router();
 
+const MAX_COVER_IMAGE_BYTES = Math.floor(1.5 * 1024 * 1024); // 1.5 MB
+const COVER_IMAGE_DATA_URL_REGEX =
+  /^data:(image\/(?:webp|jpeg|jpg|png|gif|avif));base64,([A-Za-z0-9+/=\s]+)$/i;
+
+/**
+ * Selección explícita de campos de Game para mantener las respuestas de API ligeras
+ * (excluye `coverImageData` y `coverImageMime`).
+ */
+const ADMIN_GAME_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  description: true,
+  thumbnailUrl: true,
+  imageUrl: true,
+  isBeta: true,
+  robloxUniverseId: true,
+  robloxPlaceId: true,
+  robloxUrl: true,
+  apiKey: true,
+  isActive: true,
+  deliveryMode: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+function parseCoverImageData(dataUrl: string): { normalizedDataUrl: string; mime: string } {
+  const trimmed = dataUrl.trim();
+  const match = COVER_IMAGE_DATA_URL_REGEX.exec(trimmed);
+  if (!match || !match[1] || !match[2]) {
+    throw new AppError(
+      400,
+      'La imagen de portada debe ser un Data URL válido (WebP, JPEG, PNG, GIF o AVIF).',
+      'INVALID_COVER_IMAGE',
+    );
+  }
+
+  const rawMime = match[1].toLowerCase();
+  const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+  const cleanBase64 = match[2].replace(/\s+/g, '');
+
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    throw new AppError(
+      400,
+      'El contenido Base64 de la imagen de portada es inválido.',
+      'INVALID_COVER_IMAGE',
+    );
+  }
+
+  const buffer = Buffer.from(cleanBase64, 'base64');
+  if (buffer.length === 0) {
+    throw new AppError(400, 'La imagen de portada está vacía.', 'INVALID_COVER_IMAGE');
+  }
+  if (buffer.length > MAX_COVER_IMAGE_BYTES) {
+    throw new AppError(
+      400,
+      'La imagen de portada supera el límite máximo permitido de 1.5 MB.',
+      'COVER_IMAGE_TOO_LARGE',
+    );
+  }
+
+  return {
+    mime,
+    normalizedDataUrl: `data:${mime};base64,${cleanBase64}`,
+  };
+}
+
+function resolvePublicApiUrl(req: Request): string {
+  if (env.PUBLIC_API_URL.trim().length > 0) {
+    return env.PUBLIC_API_URL.trim().replace(/\/+$/, '');
+  }
+  if (env.OAUTH_CALLBACK_BASE_URL.trim().length > 0) {
+    return env.OAUTH_CALLBACK_BASE_URL.trim().replace(/\/+$/, '');
+  }
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || req.get('host');
+  if (host) {
+    const proto = forwardedProto || req.protocol || 'http';
+    return `${proto}://${host}`.replace(/\/+$/, '');
+  }
+  return env.publicApiUrl;
+}
+
+function buildGameCoverUrl(req: Request, gameId: string): string {
+  return `${resolvePublicApiUrl(req)}/api/games/${gameId}/cover?v=${Date.now()}`;
+}
+
 adminGamesRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
     const games = await prisma.game.findMany({
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        ...ADMIN_GAME_SELECT,
         _count: {
           select: {
             actions: true,
@@ -49,7 +139,8 @@ adminGamesRouter.get(
 
     const game = await prisma.game.findUnique({
       where: { id: gameId },
-      include: {
+      select: {
+        ...ADMIN_GAME_SELECT,
         actions: { orderBy: [{ category: 'asc' }, { displayName: 'asc' }] },
         _count: {
           select: {
@@ -78,14 +169,27 @@ adminGamesRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const input = CreateGameSchema.parse(req.body);
+    const gameId = randomUUID();
+
+    const parsedCover =
+      typeof input.coverImageData === 'string' && input.coverImageData.length > 0
+        ? parseCoverImageData(input.coverImageData)
+        : null;
+
+    const resolvedImageUrl = parsedCover
+      ? buildGameCoverUrl(req, gameId)
+      : (input.imageUrl ?? null);
 
     const game = await prisma.game.create({
       data: {
+        id: gameId,
         name: input.name,
         slug: input.slug,
         description: input.description ?? null,
         thumbnailUrl: input.thumbnailUrl ?? null,
-        imageUrl: input.imageUrl ?? null,
+        imageUrl: resolvedImageUrl,
+        coverImageData: parsedCover?.normalizedDataUrl ?? null,
+        coverImageMime: parsedCover?.mime ?? null,
         isBeta: input.isBeta,
         robloxUniverseId: input.robloxUniverseId ?? null,
         robloxPlaceId: input.robloxPlaceId ?? null,
@@ -94,52 +198,87 @@ adminGamesRouter.post(
         isActive: input.isActive,
         deliveryMode: input.deliveryMode,
       },
+      select: ADMIN_GAME_SELECT,
     });
 
     res.status(201).json({ game });
   }),
 );
 
-adminGamesRouter.patch(
-  '/:gameId',
-  asyncHandler(async (req, res) => {
-    const gameId = requireRouteParam(req.params['gameId'], 'gameId');
-    const input = UpdateGameSchema.parse(req.body);
+const updateGameHandler = asyncHandler(async (req, res) => {
+  const gameId = requireRouteParam(req.params['gameId'], 'gameId');
+  const input = UpdateGameSchema.parse(req.body);
 
-    const existing = await prisma.game.findUnique({ where: { id: gameId } });
-    if (!existing) {
-      throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
-    }
+  const existing = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: { id: true, imageUrl: true },
+  });
+  if (!existing) {
+    throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
+  }
 
-    const game = await prisma.game.update({
-      where: { id: gameId },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.slug !== undefined ? { slug: input.slug } : {}),
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl } : {}),
-        ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
-        ...(input.isBeta !== undefined ? { isBeta: input.isBeta } : {}),
-        ...(input.robloxUniverseId !== undefined
-          ? { robloxUniverseId: input.robloxUniverseId }
-          : {}),
-        ...(input.robloxPlaceId !== undefined ? { robloxPlaceId: input.robloxPlaceId } : {}),
-        ...(input.robloxUrl !== undefined ? { robloxUrl: input.robloxUrl } : {}),
-        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-        ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
-      },
-    });
+  let coverUpdateData: {
+    imageUrl?: string | null;
+    coverImageData?: string | null;
+    coverImageMime?: string | null;
+  } = {};
 
-    res.json({ game });
-  }),
-);
+  if (typeof input.coverImageData === 'string' && input.coverImageData.length > 0) {
+    const parsedCover = parseCoverImageData(input.coverImageData);
+    coverUpdateData = {
+      coverImageData: parsedCover.normalizedDataUrl,
+      coverImageMime: parsedCover.mime,
+      imageUrl: buildGameCoverUrl(req, gameId),
+    };
+  } else if (input.coverImageData === null) {
+    coverUpdateData = {
+      coverImageData: null,
+      coverImageMime: null,
+      imageUrl: input.imageUrl !== undefined ? input.imageUrl : null,
+    };
+  } else if (input.imageUrl !== undefined) {
+    const isReplacingStoredCover =
+      input.imageUrl !== existing.imageUrl &&
+      (!input.imageUrl || !input.imageUrl.includes(`/api/games/${gameId}/cover`));
+    coverUpdateData = {
+      imageUrl: input.imageUrl,
+      ...(isReplacingStoredCover ? { coverImageData: null, coverImageMime: null } : {}),
+    };
+  }
+
+  const game = await prisma.game.update({
+    where: { id: gameId },
+    data: {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.slug !== undefined ? { slug: input.slug } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl } : {}),
+      ...coverUpdateData,
+      ...(input.isBeta !== undefined ? { isBeta: input.isBeta } : {}),
+      ...(input.robloxUniverseId !== undefined ? { robloxUniverseId: input.robloxUniverseId } : {}),
+      ...(input.robloxPlaceId !== undefined ? { robloxPlaceId: input.robloxPlaceId } : {}),
+      ...(input.robloxUrl !== undefined ? { robloxUrl: input.robloxUrl } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
+    },
+    select: ADMIN_GAME_SELECT,
+  });
+
+  res.json({ game });
+});
+
+adminGamesRouter.put('/:gameId', updateGameHandler);
+adminGamesRouter.patch('/:gameId', updateGameHandler);
 
 adminGamesRouter.delete(
   '/:gameId',
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
-    const existing = await prisma.game.findUnique({ where: { id: gameId } });
+    const existing = await prisma.game.findUnique({
+      where: { id: gameId },
+      select: { id: true },
+    });
     if (!existing) {
       throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
     }
@@ -157,7 +296,10 @@ adminGamesRouter.post(
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
-    const existing = await prisma.game.findUnique({ where: { id: gameId } });
+    const existing = await prisma.game.findUnique({
+      where: { id: gameId },
+      select: { id: true },
+    });
     if (!existing) {
       throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
     }
@@ -165,6 +307,7 @@ adminGamesRouter.post(
     const game = await prisma.game.update({
       where: { id: gameId },
       data: { apiKey: generateGameApiKey() },
+      select: ADMIN_GAME_SELECT,
     });
 
     res.json({ game });
@@ -176,7 +319,16 @@ adminGamesRouter.get(
   asyncHandler(async (req, res) => {
     const gameId = requireRouteParam(req.params['gameId'], 'gameId');
 
-    const game = await prisma.game.findUnique({ where: { id: gameId } });
+    const game = await prisma.game.findUnique({
+      where: { id: gameId },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        apiKey: true,
+        deliveryMode: true,
+      },
+    });
     if (!game) {
       throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
     }
@@ -213,7 +365,8 @@ adminGamesRouter.get(
 
     const game = await prisma.game.findUnique({
       where: { id: gameId },
-      include: {
+      select: {
+        ...ADMIN_GAME_SELECT,
         actions: { orderBy: { actionKey: 'asc' } },
         mappings: {
           where: { userId: adminUser.id },
@@ -343,7 +496,8 @@ adminGamesRouter.post(
 
       return tx.game.findUniqueOrThrow({
         where: { id: game.id },
-        include: {
+        select: {
+          ...ADMIN_GAME_SELECT,
           actions: { orderBy: { actionKey: 'asc' } },
         },
       });
