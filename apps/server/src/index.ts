@@ -26,7 +26,12 @@ async function bootstrap(): Promise<void> {
       const current = sessionStateService.getState(userId);
       if (!current.activeGameId) {
         sessionStateService.setActiveGameId(userId, gameId);
+      } else {
+        sessionStateService.notifyWebGameConnectionChanged(userId, gameId);
       }
+    },
+    (userId, gameId) => {
+      sessionStateService.notifyWebGameConnectionChanged(userId, gameId);
     },
   );
 

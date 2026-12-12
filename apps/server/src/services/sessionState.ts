@@ -6,7 +6,10 @@ import type {
 import { realtimeHub } from '../realtime/socket.js';
 import { eventQueueService } from './eventQueue.js';
 
-type InternalUserSession = Omit<LiveSessionState, 'queueSize' | 'userId'> & {
+type InternalUserSession = Omit<
+  LiveSessionState,
+  'queueSize' | 'userId' | 'webGameConnected' | 'webGameConnectedCount'
+> & {
   sessionEventsCount: number;
   connectedSince: string | null;
 };
@@ -56,6 +59,9 @@ export class SessionStateService {
   public getState(userId: string): LiveSessionState {
     const state = this.getOrCreate(userId);
     const queueSize = eventQueueService.getSizeForUser(userId, state.activeGameId);
+    const webGameConnectedCount = state.activeGameId
+      ? realtimeHub.getConnectedWebGameCount(userId, state.activeGameId)
+      : 0;
 
     return {
       userId,
@@ -68,6 +74,8 @@ export class SessionStateService {
       totalLikes: state.totalLikes,
       lastError: state.lastError,
       queueSize,
+      webGameConnected: webGameConnectedCount > 0,
+      webGameConnectedCount,
     };
   }
 
@@ -147,6 +155,13 @@ export class SessionStateService {
     realtimeHub.emitQueueUpdated(userId, gameId, size);
     const state = this.getOrCreate(userId);
     if (state.activeGameId === gameId || state.activeGameId === null) {
+      this.broadcast(userId);
+    }
+  }
+
+  public notifyWebGameConnectionChanged(userId: string, gameId: string): void {
+    const state = this.getOrCreate(userId);
+    if (!state.activeGameId || state.activeGameId === gameId) {
       this.broadcast(userId);
     }
   }

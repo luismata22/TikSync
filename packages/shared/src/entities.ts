@@ -5,6 +5,7 @@ import {
   DeliveryModeSchema,
   EventLogStatusSchema,
   EventTypeSchema,
+  GamePlatformSchema,
   MenuKeySchema,
   StreakModeSchema,
   SubscriptionStatusSchema,
@@ -242,7 +243,7 @@ export const RobloxUserLookupSchema = z.object({
 export type RobloxUserLookup = z.infer<typeof RobloxUserLookupSchema>;
 
 // ============================================================================
-// 1. Game (Juego de Roblox registrado en la plataforma)
+// 1. Game (Juego interactivo registrado en la plataforma: WEB | ROBLOX)
 // ============================================================================
 
 export const GameSchema = z.object({
@@ -253,6 +254,7 @@ export const GameSchema = z.object({
   thumbnailUrl: z.string().url().nullable(),
   imageUrl: z.string().nullable(),
   isBeta: z.boolean(),
+  platform: GamePlatformSchema.default('ROBLOX'),
   robloxUniverseId: z.string().max(64).nullable(),
   robloxPlaceId: z.string().max(64).nullable(),
   robloxUrl: z.string().nullable(),
@@ -319,6 +321,7 @@ export const CreateGameSchema = z.object({
   imageUrl: z.string().trim().url('URL de portada inválida').nullable().optional(),
   coverImageData: CoverImageDataSchema,
   isBeta: z.boolean().default(false),
+  platform: GamePlatformSchema.default('ROBLOX'),
   robloxUniverseId: z.string().trim().max(64).nullable().optional(),
   robloxPlaceId: z.string().trim().max(64).nullable().optional(),
   robloxUrl: z

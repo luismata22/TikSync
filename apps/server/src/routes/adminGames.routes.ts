@@ -34,6 +34,7 @@ const ADMIN_GAME_SELECT = {
   thumbnailUrl: true,
   imageUrl: true,
   isBeta: true,
+  platform: true,
   robloxUniverseId: true,
   robloxPlaceId: true,
   robloxUrl: true,
@@ -181,6 +182,9 @@ adminGamesRouter.post(
       ? buildGameCoverUrl(req, gameId)
       : (input.imageUrl ?? null);
 
+    const platform = input.platform ?? (input.playUrl ? 'WEB' : 'ROBLOX');
+    const isWeb = platform === 'WEB';
+
     const game = await prisma.game.create({
       data: {
         id: gameId,
@@ -192,13 +196,14 @@ adminGamesRouter.post(
         coverImageData: parsedCover?.normalizedDataUrl ?? null,
         coverImageMime: parsedCover?.mime ?? null,
         isBeta: input.isBeta,
-        robloxUniverseId: input.robloxUniverseId ?? null,
-        robloxPlaceId: input.robloxPlaceId ?? null,
-        robloxUrl: input.robloxUrl ?? null,
-        playUrl: input.playUrl ?? null,
+        platform,
+        robloxUniverseId: isWeb ? null : (input.robloxUniverseId ?? null),
+        robloxPlaceId: isWeb ? null : (input.robloxPlaceId ?? null),
+        robloxUrl: isWeb ? null : (input.robloxUrl ?? null),
+        playUrl: isWeb ? (input.playUrl ?? null) : null,
         apiKey: generateGameApiKey(),
         isActive: input.isActive,
-        deliveryMode: input.deliveryMode,
+        deliveryMode: isWeb ? 'POLLING' : input.deliveryMode,
       },
       select: ADMIN_GAME_SELECT,
     });
@@ -213,7 +218,7 @@ const updateGameHandler = asyncHandler(async (req, res) => {
 
   const existing = await prisma.game.findUnique({
     where: { id: gameId },
-    select: { id: true, imageUrl: true },
+    select: { id: true, imageUrl: true, platform: true },
   });
   if (!existing) {
     throw new AppError(404, 'Juego no encontrado.', 'GAME_NOT_FOUND');
@@ -248,6 +253,10 @@ const updateGameHandler = asyncHandler(async (req, res) => {
     };
   }
 
+  const nextPlatform = input.platform ?? existing.platform;
+  const platformChanged = input.platform !== undefined && input.platform !== existing.platform;
+  const isWeb = nextPlatform === 'WEB';
+
   const game = await prisma.game.update({
     where: { id: gameId },
     data: {
@@ -257,12 +266,29 @@ const updateGameHandler = asyncHandler(async (req, res) => {
       ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl } : {}),
       ...coverUpdateData,
       ...(input.isBeta !== undefined ? { isBeta: input.isBeta } : {}),
-      ...(input.robloxUniverseId !== undefined ? { robloxUniverseId: input.robloxUniverseId } : {}),
-      ...(input.robloxPlaceId !== undefined ? { robloxPlaceId: input.robloxPlaceId } : {}),
-      ...(input.robloxUrl !== undefined ? { robloxUrl: input.robloxUrl } : {}),
-      ...(input.playUrl !== undefined ? { playUrl: input.playUrl } : {}),
+      ...(input.platform !== undefined ? { platform: input.platform } : {}),
+      ...(isWeb
+        ? {
+            ...(input.playUrl !== undefined ? { playUrl: input.playUrl } : {}),
+            ...(platformChanged || input.platform === 'WEB'
+              ? {
+                  robloxUniverseId: null,
+                  robloxPlaceId: null,
+                  robloxUrl: null,
+                  deliveryMode: 'POLLING' as const,
+                }
+              : {}),
+          }
+        : {
+            ...(input.robloxUniverseId !== undefined
+              ? { robloxUniverseId: input.robloxUniverseId }
+              : {}),
+            ...(input.robloxPlaceId !== undefined ? { robloxPlaceId: input.robloxPlaceId } : {}),
+            ...(input.robloxUrl !== undefined ? { robloxUrl: input.robloxUrl } : {}),
+            ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
+            ...(platformChanged || input.platform === 'ROBLOX' ? { playUrl: null } : {}),
+          }),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-      ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
     },
     select: ADMIN_GAME_SELECT,
   });
@@ -393,6 +419,7 @@ adminGamesRouter.get(
         thumbnailUrl: game.thumbnailUrl,
         imageUrl: game.imageUrl,
         isBeta: game.isBeta,
+        platform: game.platform,
         robloxUniverseId: game.robloxUniverseId,
         robloxPlaceId: game.robloxPlaceId,
         robloxUrl: game.robloxUrl,
@@ -443,10 +470,23 @@ adminGamesRouter.post(
           thumbnailUrl: payload.game.thumbnailUrl ?? null,
           imageUrl: payload.game.imageUrl ?? null,
           isBeta: payload.game.isBeta ?? false,
-          robloxUniverseId: payload.game.robloxUniverseId ?? null,
-          robloxPlaceId: payload.game.robloxPlaceId ?? null,
-          robloxUrl: payload.game.robloxUrl ?? null,
-          playUrl: payload.game.playUrl ?? null,
+          platform: payload.game.platform ?? (payload.game.playUrl ? 'WEB' : 'ROBLOX'),
+          robloxUniverseId:
+            (payload.game.platform ?? (payload.game.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB'
+              ? null
+              : (payload.game.robloxUniverseId ?? null),
+          robloxPlaceId:
+            (payload.game.platform ?? (payload.game.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB'
+              ? null
+              : (payload.game.robloxPlaceId ?? null),
+          robloxUrl:
+            (payload.game.platform ?? (payload.game.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB'
+              ? null
+              : (payload.game.robloxUrl ?? null),
+          playUrl:
+            (payload.game.platform ?? (payload.game.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB'
+              ? (payload.game.playUrl ?? null)
+              : null,
           apiKey: generateGameApiKey(),
           isActive: payload.game.isActive,
           deliveryMode: payload.game.deliveryMode,

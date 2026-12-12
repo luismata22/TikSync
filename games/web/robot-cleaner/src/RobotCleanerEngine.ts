@@ -159,7 +159,7 @@ export class RobotCleanerEngine {
     this.canvas = options.canvas;
     const context = this.canvas.getContext('2d');
     if (!context) {
-      throw new Error('No se pudo obtener CanvasRenderingContext2D para Robot Cleaner.');
+      throw new Error('No se pudo obtener CanvasRenderingContext2D para Robot Cleaner 2D.');
     }
     this.ctx = context;
     this.sound = options.sound;
@@ -310,7 +310,7 @@ export class RobotCleanerEngine {
   }
 
   /**
-   * Despacha cualquiera de las 10 acciones interactivas de Robot Cleaner.
+   * Despacha cualquiera de las 10 acciones interactivas de Robot Cleaner 2D.
    */
   public executeAction(
     rawActionKey: string,

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Juego web interactivo 9:16 Robot Cleaner conectado en tiempo real a TikTok Live mediante TikSync",
+  "description": "Juego web interactivo 9:16 Robot Cleaner 2D conectado en tiempo real a TikTok Live mediante TikSync",
   "scripts": {
     "dev": "vite --port 5174",
     "build": "tsc --noEmit && vite build",

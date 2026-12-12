@@ -9,6 +9,14 @@ export const UserRoleSchema = z.enum(['ADMIN', 'STREAMER']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 /**
+ * Plataforma de ejecución del juego registrado en TikSync:
+ * - WEB: Juego web interactivo (HTML5/Canvas/Browser) conectado en tiempo real por Socket.IO.
+ * - ROBLOX: Experiencia de Roblox conectada mediante HTTP Batch Polling o Roblox Open Cloud.
+ */
+export const GamePlatformSchema = z.enum(['WEB', 'ROBLOX']);
+export type GamePlatform = z.infer<typeof GamePlatformSchema>;
+
+/**
  * Modo de entrega de eventos hacia Roblox:
  * - POLLING: El juego consulta periódicamente GET /api/roblox/poll.
  * - OPEN_CLOUD: El backend publica directamente a MessagingService vía Open Cloud API.

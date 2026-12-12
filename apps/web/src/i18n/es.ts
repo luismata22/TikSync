@@ -1,6 +1,6 @@
 export const es = {
   // Meta & App
-  'app.title': 'TikSync — Plataforma Interactiva TikTok Live ↔ Roblox',
+  'app.title': 'TikSync — Plataforma Interactiva de Juegos con TikTok Live',
   'app.verifyingSession': 'Verificando sesión de TikSync...',
   'app.logoAria': 'Logo de TikSync',
 
@@ -84,13 +84,13 @@ export const es = {
   'nav.streamer.dashboard': 'Control en Vivo',
   'nav.streamer.dashboardDesc': 'Conectar TikTok y feed en vivo',
   'nav.streamer.games': 'Juegos Disponibles',
-  'nav.streamer.gamesDesc': 'Catálogo oficial de Roblox',
+  'nav.streamer.gamesDesc': 'Juegos Web y experiencias Roblox',
   'nav.streamer.configurator': 'Regalos y Reglas',
   'nav.streamer.configuratorDesc': 'Configurar sabotajes y ayudas',
   'nav.streamer.subscriptions': 'Suscripción',
   'nav.streamer.subscriptionsDesc': 'Planes, pruebas y pagos',
   'nav.streamer.profile': 'Mi Perfil',
-  'nav.streamer.profileDesc': 'TikTok, Roblox y país',
+  'nav.streamer.profileDesc': 'TikTok, país y vinculaciones',
 
   // Admin Sidebar
   'nav.adminSection': 'Administración SaaS',
@@ -128,9 +128,10 @@ export const es = {
   'country.notFound': 'No se encontraron países para "{{query}}".',
 
   // Auth: Login
-  'auth.taglinePrefix': 'Sincroniza',
-  'auth.taglineMiddle': 'con tus juegos de',
-  'auth.taglineSuffix': 'en tiempo real',
+  'auth.taglinePrefix': 'Conecta',
+  'auth.taglineMiddle': 'con',
+  'auth.taglineHighlight': 'juegos interactivos',
+  'auth.taglineSuffix': 'en tiempo real (Web y Roblox)',
   'auth.loginTitle': 'Iniciar Sesión',
   'auth.loginSubtitle': 'Accede con tu cuenta de Streamer o Administrador',
   'auth.orWithEmail': 'o con tu correo',
@@ -158,7 +159,7 @@ export const es = {
   // Auth: Register
   'auth.registerTitle': 'Crear Cuenta de Streamer',
   'auth.registerSubtitle':
-    'Regístrate en segundos. Podrás vincular tu TikTok Live y Roblox luego desde tu Perfil.',
+    'Regístrate en segundos. Conecta tu TikTok Live con juegos web instantáneos y experiencias de Roblox.',
   'auth.orRegisterWithEmail': 'o regístrate con correo',
   'auth.usernameLabel': 'Alias / Usuario único',
   'auth.usernamePlaceholder': 'ej: AlexPlays',
@@ -267,7 +268,7 @@ export const es = {
 
   // LiveDashboard
   'live.title': 'Control en Vivo de TikTok Live',
-  'live.subtitle': 'Conecta tu transmisión, controla la cola de eventos y dispara acciones en Roblox en tiempo real.',
+  'live.subtitle': 'Conecta tu transmisión, controla la cola de eventos y dispara acciones interactivas en tiempo real.',
   'live.noActiveGame': 'Sin juego activo seleccionado',
   'live.selectGameHint': 'Selecciona un juego en "Juegos Disponibles" o en el selector de abajo.',
   'live.activeGame': 'Juego activo',
@@ -293,12 +294,14 @@ export const es = {
   'live.eventsProcessed': 'Procesados',
   'live.likesTotal': 'Likes',
   'live.robloxTarget': 'Destino Roblox',
+  'live.webGameConnected': 'Juego Web Conectado',
+  'live.webGameWaiting': 'Juego Web en espera',
   'live.notLinked': 'Sin vincular',
   'live.linkInProfile': 'Vincular en Perfil',
   'live.needSubscription': 'Suscripción requerida para este juego',
   'live.goToSubscriptions': 'Ver planes de suscripción',
   'live.simulatorTitle': 'Simulador Directo de Acciones',
-  'live.simulatorSubtitle': 'Prueba cualquier acción en tu servidor de Roblox sin esperar regalos de TikTok.',
+  'live.simulatorSubtitle': 'Prueba cualquier acción en tu juego activo sin esperar regalos de TikTok.',
   'live.simulatorUser': 'Usuario simulado',
   'live.simulatorTrigger': 'Probar',
   'live.sabotages': 'Sabotajes',
@@ -308,7 +311,7 @@ export const es = {
   'live.feedClear': 'Limpiar vista',
   'live.confirmClearQueueTitle': '¿Limpiar cola de eventos pendientes?',
   'live.confirmClearQueueDesc':
-    'Se descartarán todos los eventos en espera antes de que Roblox los ejecute. Esta acción no afecta el historial.',
+    'Se descartarán todos los eventos en espera antes de que el juego los ejecute. Esta acción no afecta el historial.',
   'live.enterTiktokError': 'Ingresa un usuario de TikTok válido (o guárdalo en Mi Perfil).',
   'live.selectGameWarning': 'Selecciona un juego activo primero.',
   'live.simulatedSuccess': 'Acción "{{action}}" enviada al simulador.',
@@ -319,15 +322,19 @@ export const es = {
 
   // GamesCatalogView
   'games.title': 'Juegos Disponibles',
-  'games.subtitle': 'Explora los juegos oficiales de Roblox y Juegos Web integrados con TikSync y gestiona tu acceso.',
+  'games.subtitle': 'Explora nuestros juegos interactivos con TikTok Live: juegos web instantáneos y experiencias de Roblox.',
+  'games.tabAll': 'Todos',
+  'games.tabWeb': 'Juegos Web',
+  'games.tabRoblox': 'Juegos Roblox',
   'games.empty': 'Aún no hay juegos activos publicados en la plataforma.',
+  'games.emptyTab': 'No hay juegos publicados en esta categoría todavía.',
   'games.unlocked': 'Acceso activo',
   'games.locked': 'Requiere suscripción',
   'games.activeNow': 'Juego Activo',
   'games.selectAndPlay': 'Seleccionar y Controlar',
   'games.configureRules': 'Configurar Reglas',
   'games.openInRoblox': 'Ver en Roblox',
-  'games.playWebGame': 'Jugar / Abrir Juego',
+  'games.playWebGame': 'Abrir Juego',
   'games.reportOrSuggest': 'Reportar / Sugerir',
   'games.unlockWithPlan': 'Desbloquear con un Plan',
   'games.includedIn': 'Incluido en:',
@@ -364,7 +371,7 @@ export const es = {
   'mappings.selectGame': 'Juego seleccionado',
   'mappings.noGamesAccess': 'No tienes juegos desbloqueados actualmente.',
   'mappings.goToPlans': 'Ver planes disponibles',
-  'mappings.columnTitles': 'Títulos de Columnas en Roblox (Overlay)',
+  'mappings.columnTitles': 'Títulos de Columnas en Juego (Overlay)',
   'mappings.sabotageTitleLabel': 'Título columna Sabotajes',
   'mappings.helpTitleLabel': 'Título columna Ayudas',
   'mappings.saveTitles': 'Guardar Títulos',
@@ -405,7 +412,7 @@ export const es = {
   'mappings.ruleUpdated': 'Regla actualizada.',
   'mappings.ruleDeleted': 'Regla eliminada.',
   'mappings.ruleDeleteTitle': '¿Eliminar esta regla?',
-  'mappings.ruleDeleteDesc': 'El regalo o evento dejará de disparar esta acción en Roblox.',
+  'mappings.ruleDeleteDesc': 'El regalo o evento dejará de disparar esta acción en el juego.',
   'mappings.selectGiftError': 'Debes seleccionar un regalo oficial de TikTok.',
   'mappings.selectActionError': 'Debes seleccionar una acción del juego.',
   'mappings.saveRuleError': 'No se pudo guardar la regla.',
@@ -421,18 +428,19 @@ export const es = {
 
   // ProfileView
   'profile.title': 'Mi Perfil y Vinculaciones',
-  'profile.subtitle': 'Configura tu alias, cuenta de TikTok Live, usuario de Roblox y región de regalos.',
+  'profile.subtitle': 'Configura tu alias, cuenta de TikTok Live, región de regalos y vinculaciones opcionales.',
   'profile.identitySection': 'Identidad de la Cuenta',
   'profile.usernameLabel': 'Alias único (@usuario)',
   'profile.nameLabel': 'Nombre visible',
   'profile.emailLabel': 'Correo electrónico',
   'profile.countryLabel': 'País / Región del Catálogo de Regalos',
-  'profile.streamingSection': 'Vinculación TikTok Live ↔ Roblox',
+  'profile.streamingSection': 'Vinculación de TikTok Live y Juegos',
   'profile.tiktokLabel': 'Usuario de TikTok (@sin arroba)',
   'profile.tiktokPlaceholder': 'ej: mi_canal_tiktok',
   'profile.syncGiftsBtn': 'Sincronizar regalos de mi cuenta TikTok',
   'profile.syncingGifts': 'Sincronizando regalos...',
   'profile.robloxLabel': 'Usuario de Roblox',
+  'profile.robloxOptionalNote': '(Opcional — Solo necesario para juegos de Roblox)',
   'profile.robloxPlaceholder': 'ej: Builderman',
   'profile.verifyRoblox': 'Verificar Roblox',
   'profile.verifyingRoblox': 'Verificando...',
@@ -457,7 +465,7 @@ export const es = {
 
   // SubscriptionsView
   'subs.title': 'Mi Suscripción y Planes',
-  'subs.subtitle': 'Desbloquea juegos oficiales de Roblox, prueba gratis o mejora tu plan con prorrateo automático.',
+  'subs.subtitle': 'Desbloquea juegos interactivos (Web y Roblox), inicia una prueba gratis o mejora tu plan con prorrateo automático.',
   'subs.currentPlan': 'Tu Plan Actual',
   'subs.noActivePlan': 'Actualmente estás en el Plan Free',
   'subs.noActivePlanDesc': 'Elige un plan o inicia una prueba gratuita para desbloquear los juegos.',
@@ -504,7 +512,7 @@ export const es = {
 
   // AnnouncementsPage
   'announcements.title': 'Novedades y Actualizaciones',
-  'announcements.subtitle': 'Descubre nuevos juegos de Roblox, mejoras de la plataforma y eventos de la comunidad TikSync.',
+  'announcements.subtitle': 'Descubre nuevos juegos interactivos, mejoras de la plataforma y eventos de la comunidad TikSync.',
   'announcements.backToPanel': 'Volver al Panel',
   'announcements.empty': 'Aún no hay novedades publicadas en esta categoría.',
   'announcements.category.ALL': 'Todas',
@@ -551,7 +559,7 @@ export const es = {
   'admin.roles.title': 'Roles y Permisos Granulares',
   'admin.roles.subtitle': 'Administra el rol de cada usuario y exactamente qué secciones del panel puede ver.',
   'admin.games.title': 'Juegos y Acciones Globales',
-  'admin.games.subtitle': 'Gestiona juegos de Roblox, claves API, parámetros técnicos de acciones y modo Beta.',
+  'admin.games.subtitle': 'Gestiona juegos interactivos (Web y Roblox), claves API, parámetros técnicos de acciones y modo Beta.',
   'admin.games.newGame': 'Nuevo Juego',
   'admin.gifts.title': 'Catálogo Regional de Regalos TikTok',
   'admin.gifts.subtitle': 'Sincroniza regalos por país, monitorea la subida automática a Roblox Open Cloud y edita Asset IDs.',

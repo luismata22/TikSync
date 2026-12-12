@@ -405,8 +405,8 @@ export function AdminDashboardPanel({
                 </h3>
                 <p className="text-[11px] text-zinc-400">
                   {tr(
-                    'Sesiones activas de TikTok Live conectadas a Roblox en este instante.',
-                    'Active TikTok Live sessions connected to Roblox right now.',
+                    'Sesiones activas de TikTok Live conectadas a juegos interactivos en este instante.',
+                    'Active TikTok Live sessions connected to interactive games right now.',
                   )}
                 </p>
               </div>
@@ -642,7 +642,7 @@ export function AdminDashboardPanel({
 
           {stats.activity.topActions.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-800 py-8 text-center text-xs text-zinc-500">
-              {tr('Aún no se han ejecutado acciones en Roblox.', 'No actions executed in Roblox yet.')}
+              {tr('Aún no se han ejecutado acciones en los juegos.', 'No in-game actions executed yet.')}
             </p>
           ) : (
             <div className="space-y-3">

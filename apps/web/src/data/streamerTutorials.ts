@@ -28,19 +28,20 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
   live: {
     section: 'live',
     badge: 'Control en Vivo & TikTok Live',
-    title: 'Cómo conectar tu TikTok Live con Roblox',
+    title: 'Cómo conectar tu TikTok Live con tus juegos interactivos',
     subtitle:
-      'Sigue estos pasos antes de iniciar transmisión para que cada regalo del público dispare acciones en tiempo real dentro de tu partida.',
+      'Sigue estos pasos antes de iniciar transmisión para que cada regalo del público dispare acciones en tiempo real dentro de tu juego Web o de Roblox.',
     steps: [
       {
-        title: '1. Verifica tu Perfil y Juego Activo',
+        title: '1. Selecciona tu Juego Activo y abre la partida',
         description:
-          'Asegúrate de tener guardado tu usuario exacto de Roblox en "Mi Perfil" y selecciona el juego interactivo que vas a jugar hoy.',
+          'Elige el juego interactivo que vas a transmitir hoy desde el selector superior (Juego Web instantáneo o experiencia de Roblox).',
         bullets: [
-          'Tu usuario de Roblox determina a qué jugador le llegan las ayudas y sabotajes.',
-          'Puedes cambiar de juego activo en cualquier momento desde el selector superior.',
+          'Si eliges un Juego Web, haz clic en "Abrir Juego" para abrirlo sincronizado en tiempo real (no requiere cuenta de Roblox).',
+          'Si eliges un juego de Roblox, asegúrate de haber vinculado tu usuario exacto de Roblox en "Mi Perfil".',
         ],
-        highlight: 'Si aún no configuraste tu cuenta de Roblox, haz clic en "Mi Perfil" primero.',
+        highlight:
+          'Puedes alternar entre Juegos Web y experiencias de Roblox en cualquier momento desde el selector superior.',
       },
       {
         title: '2. Inicia tu Live en TikTok y Conecta aquí',
@@ -54,18 +55,18 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
       {
         title: '3. Controla el Flujo (Play, Pausa y Detener)',
         description:
-          'Durante tu directo puedes pausar momentáneamente los eventos sin desconectar el live (ideal para descansos o cambiar de mapa).',
+          'Durante tu directo puedes pausar momentáneamente los eventos sin desconectar el live (ideal para descansos o cambiar de juego).',
         bullets: [
-          'En ejecución: los regalos activan acciones en Roblox inmediatamente.',
+          'En ejecución: los regalos activan acciones en el juego inmediatamente.',
           'Pausado: el feed sigue registrando regalos pero no interrumpe tu partida.',
         ],
       },
       {
         title: '4. Prueba todo antes de salir en vivo',
         description:
-          'Usa el Simulador de Eventos en la parte inferior para lanzar regalos de prueba y comprobar que aparecen dentro de Roblox.',
+          'Usa el Simulador de Eventos en la parte inferior para lanzar regalos de prueba y comprobar que reaccionan al instante en tu juego.',
         bullets: [
-          'Entra al juego de Roblox con tu cuenta vinculada.',
+          'Abre tu Juego Web o entra al servidor de Roblox correspondiente.',
           'Pulsa un regalo rápido o envía una simulación para validar la conexión al instante.',
         ],
       },
@@ -81,21 +82,22 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
     badge: 'Juegos Disponibles & Soporte',
     title: 'Explora juegos interactivos y envía reportes',
     subtitle:
-      'Desde aquí eliges qué juego de Roblox usar en tu transmisión, revisas qué planes lo desbloquean y reportas errores o ideas.',
+      'Desde aquí filtras entre Juegos Web instantáneos y experiencias de Roblox, revisas qué planes los desbloquean y reportas errores o ideas.',
     steps: [
       {
-        title: '1. Elige un Juego Desbloqueado',
+        title: '1. Filtra por Plataforma y Elige un Juego Desbloqueado',
         description:
-          'Los juegos incluidos en tu suscripción activa aparecen listos para usar con botones directos a Control en Vivo y Reglas.',
+          'Usa las pestañas superiores (Todos, Juegos Web, Juegos Roblox) para encontrar rápidamente el juego que deseas usar en tu directo.',
         bullets: [
+          'Los Juegos Web se abren directo en el navegador con el botón "Abrir Juego", listos para OBS y sin instalar nada.',
+          'Los juegos de Roblox muestran su enlace oficial "Ver en Roblox" cuando tienes suscripción activa.',
           'La etiqueta BETA indica juegos recientes en constante mejora.',
-          'Los juegos con candado muestran qué plan los incluye para desbloquearlos al instante.',
         ],
       },
       {
         title: '2. Pasa directo a configurar tus regalos',
         description:
-          'Al pulsar "Configurar Reglas" en cualquier tarjeta, TikSync selecciona ese juego automáticamente y te lleva a sus acciones.',
+          'Al pulsar "Reglas" en cualquier tarjeta, TikSync selecciona ese juego automáticamente y te lleva a sus acciones.',
         bullets: [
           'Cada juego guarda sus propias reglas y títulos de bandos de forma independiente.',
           'Puedes tener configuraciones distintas listas para alternar juegos en el mismo stream.',
@@ -104,7 +106,7 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
       {
         title: '3. Reporta Errores o Sugiere Mejoras',
         description:
-          'Usa el botón de "Reportar Error / Mejora" en la tarjeta de cualquier juego si notas algún fallo o tienes una idea divertida.',
+          'Usa el botón de "Reportar / Sugerir" en la tarjeta de cualquier juego si notas algún fallo o tienes una idea divertida.',
         bullets: [
           'El equipo administrador recibe tu ticket con el juego exacto asociado.',
           'Podrás revisar las novedades y correcciones en la sección de Novedades.',
@@ -112,8 +114,8 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
       },
     ],
     quickTips: [
-      'Asegúrate de entrar al enlace oficial del juego en Roblox antes de conectar TikTok Live.',
-      'Si acabas de activar una prueba gratuita o plan, los juegos se desbloquean inmediatamente.',
+      'Los Juegos Web se conectan automáticamente con tu sesión al abrirlos desde su tarjeta.',
+      'Si acabas de activar una prueba gratuita o plan, los juegos incluidos se desbloquean inmediatamente.',
     ],
   },
   rules: {
@@ -121,14 +123,14 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
     badge: 'Reglas, Regalos y Overlay en Juego',
     title: 'Configura tus regalos, acciones y paneles visuales',
     subtitle:
-      'Define qué regalo de TikTok activa cada Ayuda o Sabotaje y personaliza los títulos de los bandos que verán tus espectadores en Roblox.',
+      'Define qué regalo de TikTok activa cada Ayuda o Sabotaje y personaliza los títulos de los bandos que verán tus espectadores en pantalla.',
     steps: [
       {
         title: '1. Personaliza los Títulos de Bandos / Overlay',
         description:
           'Edita los nombres de las dos columnas (por ejemplo "VILLANOS" y "HÉROES" o "SABOTAJES" y "AYUDAS") y pulsa Guardar Títulos.',
         bullets: [
-          'Estos títulos se sincronizan automáticamente con los paneles/widgets dentro del juego de Roblox.',
+          'Estos títulos se sincronizan automáticamente con los paneles/overlays de tus Juegos Web y de Roblox.',
           'Puedes cambiarlos incluso en medio del directo sin reiniciar el juego.',
         ],
       },
@@ -142,7 +144,7 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
           'Activa o desactiva cualquier regla con su interruptor sin tener que borrarla.',
         ],
         highlight:
-          'Los regalos con imagen lista se mostrarán automáticamente en el tablero visual de tu transmisión dentro de Roblox.',
+          'Tus reglas activas se reflejan automáticamente en el panel visual de regalos del juego para tu audiencia.',
       },
       {
         title: '3. Mantén tu Catálogo Regional Sincronizado',
@@ -155,7 +157,7 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
       },
     ],
     quickTips: [
-      'Empieza con 4 a 6 reglas claras (ej. Rosa = pequeño sabotaje, Corazón = pequeña ayuda) para no abrumar a tu audiencia.',
+      'Empieza con 4 a 6 reglas claras (ej. Rosa = pequeño sabotaje, GG = pequeña ayuda) para no abrumar a tu audiencia.',
       'Puedes desactivar temporalmente una regla muy caótica usando el interruptor verde/gris.',
     ],
   },
@@ -202,9 +204,9 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
   profile: {
     section: 'profile',
     badge: 'Mi Perfil & Vinculación',
-    title: 'Vincula tu cuenta de TikTok y Roblox correctamente',
+    title: 'Vincula tu cuenta de TikTok y tus plataformas de juego',
     subtitle:
-      'Este paso es fundamental para que TikSync sepa de qué transmisión leer regalos y a qué personaje de Roblox enviar los efectos.',
+      'Configura tu cuenta de TikTok Live y tu país para sincronizar regalos. El usuario de Roblox es opcional y solo se necesita si juegas experiencias de Roblox.',
     steps: [
       {
         title: '1. Configura tu @Usuario de TikTok',
@@ -216,14 +218,14 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
         ],
       },
       {
-        title: '2. Verifica tu Usuario Exacto de Roblox',
+        title: '2. Usuario de Roblox (Opcional — Solo para juegos de Roblox)',
         description:
-          'Escribe tu nombre de usuario real de Roblox (no el Display Name si es distinto) y pulsa "Verificar".',
+          'Si planeas jugar experiencias de Roblox, escribe tu nombre de usuario real (no el Display Name) y pulsa "Verificar Roblox". Si solo usarás Juegos Web, puedes dejar este campo vacío.',
         bullets: [
           'Al verificar, verás tu avatar oficial de Roblox confirmando que el nombre es exacto.',
-          'Esto garantiza que en servidores con varios streamers, los regalos de tu live solo te afecten a ti.',
+          'En Juegos Web no necesitas cuenta de Roblox: la conexión se realiza automáticamente con tu sesión de TikSync.',
         ],
-        highlight: 'Recuerda pulsar "Guardar Cambios" al final del formulario para aplicar la vinculación.',
+        highlight: 'Recuerda pulsar "Guardar Perfil" al final del formulario para aplicar los cambios.',
       },
       {
         title: '3. Selecciona tu País',
@@ -236,7 +238,7 @@ export const STREAMER_TUTORIALS: Record<StreamerTutorialSection, TutorialGuide> 
     ],
     quickTips: [
       'Si cambias tu nombre en TikTok o Roblox en el futuro, solo actualízalo aquí y guarda; tus reglas seguirán intactas.',
-      'Verifica siempre que el avatar de Roblox coincida con tu cuenta antes de iniciar tu primer directo.',
+      'Para Juegos Web basta con tener tu @usuario de TikTok configurado.',
     ],
   },
   announcements: {
@@ -275,19 +277,20 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
   live: {
     section: 'live',
     badge: 'Live Control & TikTok Live',
-    title: 'How to connect your TikTok Live to Roblox',
+    title: 'How to connect your TikTok Live to interactive games',
     subtitle:
-      'Follow these steps before going live so every viewer gift triggers real-time actions inside your Roblox game.',
+      'Follow these steps before going live so every viewer gift triggers real-time actions inside your Web Game or Roblox experience.',
     steps: [
       {
-        title: '1. Verify Your Profile & Active Game',
+        title: '1. Pick Your Active Game & Launch It',
         description:
-          'Make sure your exact Roblox username is saved in "My Profile" and choose the interactive game you will stream today.',
+          'Choose the interactive game you want to stream today from the top selector (instant Web Game or Roblox experience).',
         bullets: [
-          'Your Roblox username determines which player receives boosts and sabotages.',
-          'You can switch the active game anytime from the top selector.',
+          'For Web Games, click "Open Game" to launch it synced in real time (no Roblox account needed).',
+          'For Roblox games, make sure your exact Roblox username is saved in "My Profile".',
         ],
-        highlight: 'If you have not configured your Roblox account yet, open "My Profile" first.',
+        highlight:
+          'You can switch between Web Games and Roblox experiences anytime from the top selector.',
       },
       {
         title: '2. Go Live on TikTok and Connect Here',
@@ -301,19 +304,19 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
       {
         title: '3. Control the Flow (Start, Pause, Stop)',
         description:
-          'You can temporarily pause events during your stream without disconnecting (ideal for breaks or switching maps).',
+          'You can temporarily pause events during your stream without disconnecting (ideal for breaks or switching games).',
         bullets: [
-          'Running: gifts trigger Roblox actions immediately.',
+          'Running: gifts trigger in-game actions immediately.',
           'Paused: the feed logs gifts without interrupting your gameplay.',
         ],
       },
       {
         title: '4. Test Everything Before Going Live',
         description:
-          'Use the Simulator panel below to fire test gifts and verify they appear inside Roblox.',
+          'Use the Simulator panel below to fire test gifts and verify they react immediately inside your game.',
         bullets: [
-          'Join the Roblox game with your linked account.',
-          'Click a quick gift or direct action button to verify the bridge instantly.',
+          'Open your Web Game tab or join your Roblox game server.',
+          'Click a quick gift or direct action button to verify the connection instantly.',
         ],
       },
     ],
@@ -328,15 +331,16 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
     badge: 'Available Games & Support',
     title: 'Explore interactive games & send feedback',
     subtitle:
-      'Choose which Roblox game to use in your stream, see which plans unlock it, and report bugs or ideas.',
+      'Filter between instant Web Games and Roblox experiences, see which plans unlock them, and report bugs or ideas.',
     steps: [
       {
-        title: '1. Choose an Unlocked Game',
+        title: '1. Filter by Platform & Pick an Unlocked Game',
         description:
-          'Games included in your active subscription are ready to use with quick buttons to Live Control and Rules.',
+          'Use the top tabs (All, Web Games, Roblox Games) to quickly find the interactive experience you want to stream.',
         bullets: [
+          'Web Games open directly in your browser via "Open Game", OBS-ready with zero installation.',
+          'Roblox games display their official "View on Roblox" link when included in your plan.',
           'The BETA badge marks recently launched games receiving rapid updates.',
-          'Locked games show which plan includes them so you can unlock them right away.',
         ],
       },
       {
@@ -359,8 +363,8 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
       },
     ],
     quickTips: [
-      'Open the official Roblox game link before connecting your TikTok Live.',
-      'As soon as you activate a free trial or plan, games unlock immediately.',
+      'Web Games auto-authenticate and sync with your session when opened from their card.',
+      'As soon as you activate a free trial or plan, included games unlock immediately.',
     ],
   },
   rules: {
@@ -368,14 +372,14 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
     badge: 'Rules, Gifts & In-Game Overlay',
     title: 'Configure your gifts, actions, and visual overlays',
     subtitle:
-      'Decide which TikTok gift triggers each Boost or Sabotage and customize the team titles shown to viewers in Roblox.',
+      'Decide which TikTok gift triggers each Boost or Sabotage and customize the team titles shown to viewers on screen.',
     steps: [
       {
         title: '1. Customize Team / Overlay Titles',
         description:
           'Edit both column headers (e.g. "VILLAINS" and "HEROES" or "SABOTAGES" and "BOOSTS") and click Save Titles.',
         bullets: [
-          'These titles automatically sync to your in-game Roblox overlay.',
+          'These titles automatically sync to your Web Game and Roblox overlays.',
           'You can even update them mid-stream without restarting the game.',
         ],
       },
@@ -389,7 +393,7 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
           'Enable or disable any rule with its toggle switch without deleting it.',
         ],
         highlight:
-          'Gifts with synced images automatically appear on your in-game visual overlay in Roblox.',
+          'Your enabled rules automatically sync to the in-game visual gift legend for your viewers.',
       },
       {
         title: '3. Keep Your Regional Catalog Synced',
@@ -402,7 +406,7 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
       },
     ],
     quickTips: [
-      'Start with 4 to 6 clear rules (e.g. Rose = light sabotage, Heart = light boost) so viewers grasp them fast.',
+      'Start with 4 to 6 clear rules (e.g. Rose = light sabotage, GG = light boost) so viewers grasp them fast.',
       'Temporarily pause any intense rule anytime using the green/gray toggle.',
     ],
   },
@@ -449,9 +453,9 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
   profile: {
     section: 'profile',
     badge: 'My Profile & Linking',
-    title: 'Link your TikTok and Roblox accounts properly',
+    title: 'Link your TikTok account and game platforms',
     subtitle:
-      'This step ensures TikSync reads gifts from the right stream and sends effects exclusively to your Roblox character.',
+      'Configure your TikTok Live handle and country for gift syncing. Your Roblox username is optional and only needed if you stream Roblox games.',
     steps: [
       {
         title: '1. Set Your TikTok @Username',
@@ -463,12 +467,12 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
         ],
       },
       {
-        title: '2. Verify Your Exact Roblox Username',
+        title: '2. Roblox Username (Optional — Only for Roblox Games)',
         description:
-          'Enter your real Roblox username (not your Display Name if different) and click "Verify Roblox".',
+          'If you plan to play Roblox games, enter your real Roblox username (not Display Name) and click "Verify Roblox". If you only use Web Games, leave it blank.',
         bullets: [
           'Verification loads your official Roblox avatar to confirm an exact match.',
-          'Guarantees that on multi-streamer servers, your stream’s gifts affect only you.',
+          'Web Games require no Roblox account—they connect automatically using your TikSync session.',
         ],
         highlight: 'Remember to click "Save Profile" at the bottom of the form to apply changes.',
       },
@@ -483,7 +487,7 @@ export const STREAMER_TUTORIALS_EN: Record<StreamerTutorialSection, TutorialGuid
     ],
     quickTips: [
       'If you ever change your TikTok or Roblox username, just update it here and save; your rules stay intact.',
-      'Always verify your Roblox avatar matches your account before your first live stream.',
+      'For Web Games, setting your TikTok @username is all you need.',
     ],
   },
   announcements: {

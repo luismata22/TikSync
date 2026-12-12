@@ -93,6 +93,8 @@ const DEFAULT_SESSION_STATE: LiveSessionState = {
   viewerCount: 0,
   totalLikes: 0,
   queueSize: 0,
+  webGameConnected: false,
+  webGameConnectedCount: 0,
   lastError: null,
 };
 

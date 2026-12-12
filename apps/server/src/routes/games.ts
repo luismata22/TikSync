@@ -87,6 +87,7 @@ gamesRouter.get(
         thumbnailUrl: true,
         imageUrl: true,
         isBeta: true,
+        platform: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         robloxUrl: true,
@@ -158,9 +159,9 @@ gamesRouter.get(
         );
         return {
           ...game,
-          robloxUrl: hasAccess ? game.robloxUrl : null,
-          playUrl: hasAccess ? game.playUrl : null,
-          isWebGame: Boolean(game.playUrl),
+          robloxUrl: hasAccess && game.platform === 'ROBLOX' ? game.robloxUrl : null,
+          playUrl: hasAccess && game.platform === 'WEB' ? game.playUrl : null,
+          isWebGame: game.platform === 'WEB',
           queueSize: eventQueueService.getSizeForUser(user.id, game.id),
           hasAccess,
           includedInPlans,
@@ -200,6 +201,7 @@ gamesRouter.get(
         thumbnailUrl: true,
         imageUrl: true,
         isBeta: true,
+        platform: true,
         robloxUniverseId: true,
         robloxPlaceId: true,
         robloxUrl: true,

@@ -50,6 +50,7 @@ function bootstrapRobotCleaner(): void {
   const sound = new SoundEngine(prefs.muted);
 
   // Referencias DOM del HUD y paneles
+  const workspaceShell = mustGetElement<HTMLDivElement>('workspace-shell');
   const canvas = mustGetElement<HTMLCanvasElement>('game-canvas');
   const connDot = mustGetElement<HTMLSpanElement>('conn-dot');
   const hudLevelText = mustGetElement<HTMLSpanElement>('hud-level-text');
@@ -272,12 +273,14 @@ function bootstrapRobotCleaner(): void {
   const renderGiftsOverlay = (): void => {
     if (!prefs.showOverlay) {
       giftsOverlay.classList.add('hidden');
+      workspaceShell.classList.remove('has-side-overlay');
       return;
     }
 
     const rules = latestServerConfig?.rules ?? [];
     if (rules.length === 0) {
       giftsOverlay.classList.add('hidden');
+      workspaceShell.classList.remove('has-side-overlay');
       return;
     }
 
@@ -298,6 +301,7 @@ function bootstrapRobotCleaner(): void {
     sabotageGroup.classList.toggle('hidden', sabotageRules.length === 0);
     helpGroup.classList.toggle('hidden', helpRules.length === 0);
     giftsOverlay.classList.remove('hidden');
+    workspaceShell.classList.add('has-side-overlay');
   };
 
   // ==========================================================================
