@@ -934,8 +934,8 @@ export function MappingsView() {
                 </h3>
                 <p className="text-xs text-zinc-400">
                   {tr(
-                    'Elige el regalo o evento de TikTok y selecciona qué ocurrirá en tu partida de Roblox.',
-                    'Choose the TikTok gift or event and pick what happens in your Roblox session.',
+                    'Elige el regalo o evento de TikTok y selecciona qué ocurrirá en tu partida en vivo.',
+                    'Choose the TikTok gift or event and pick what happens in your live game session.',
                   )}
                 </p>
               </div>
@@ -1075,8 +1075,8 @@ export function MappingsView() {
                                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
                                   {action.description ||
                                     tr(
-                                      'Otorga una ventaja al jugador en Roblox.',
-                                      'Grants an advantage to the player in Roblox.',
+                                      'Otorga una ventaja al jugador dentro del juego.',
+                                      'Grants an advantage to the player in-game.',
                                     )}
                                 </p>
                               </div>
@@ -1124,8 +1124,8 @@ export function MappingsView() {
                                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
                                   {action.description ||
                                     tr(
-                                      'Lanza un obstáculo o trampa contra el jugador en Roblox.',
-                                      'Launches an obstacle or trap against the player in Roblox.',
+                                      'Lanza un obstáculo o trampa contra el jugador dentro del juego.',
+                                      'Launches an obstacle or trap against the player in-game.',
                                     )}
                                 </p>
                               </div>

@@ -2,7 +2,7 @@ import type { TranslationKey } from './es';
 
 export const en: Record<TranslationKey, string> = {
   // Meta & App
-  'app.title': 'TikSync — Interactive TikTok Live ↔ Roblox Platform',
+  'app.title': 'TikSync — Interactive TikTok Live Games Platform',
   'app.verifyingSession': 'Verifying TikSync session...',
   'app.logoAria': 'TikSync Logo',
 
@@ -86,13 +86,13 @@ export const en: Record<TranslationKey, string> = {
   'nav.streamer.dashboard': 'Live Control',
   'nav.streamer.dashboardDesc': 'Connect TikTok & live feed',
   'nav.streamer.games': 'Available Games',
-  'nav.streamer.gamesDesc': 'Official Roblox catalog',
+  'nav.streamer.gamesDesc': 'Web Games & Roblox experiences',
   'nav.streamer.configurator': 'Gifts & Rules',
   'nav.streamer.configuratorDesc': 'Configure sabotages & boosts',
   'nav.streamer.subscriptions': 'Subscription',
   'nav.streamer.subscriptionsDesc': 'Plans, trials & payments',
   'nav.streamer.profile': 'My Profile',
-  'nav.streamer.profileDesc': 'TikTok, Roblox & country',
+  'nav.streamer.profileDesc': 'TikTok, country & links',
 
   // Admin Sidebar
   'nav.adminSection': 'SaaS Administration',
@@ -130,9 +130,10 @@ export const en: Record<TranslationKey, string> = {
   'country.notFound': 'No countries found for "{{query}}".',
 
   // Auth: Login
-  'auth.taglinePrefix': 'Sync',
-  'auth.taglineMiddle': 'with your',
-  'auth.taglineSuffix': 'games in real time',
+  'auth.taglinePrefix': 'Connect',
+  'auth.taglineMiddle': 'with',
+  'auth.taglineHighlight': 'interactive games',
+  'auth.taglineSuffix': 'in real time (Web & Roblox)',
   'auth.loginTitle': 'Sign In',
   'auth.loginSubtitle': 'Access your Streamer or Administrator account',
   'auth.orWithEmail': 'or with your email',
@@ -160,7 +161,7 @@ export const en: Record<TranslationKey, string> = {
   // Auth: Register
   'auth.registerTitle': 'Create Streamer Account',
   'auth.registerSubtitle':
-    'Sign up in seconds. You can link your TikTok Live and Roblox account later from your Profile.',
+    'Sign up in seconds. Connect your TikTok Live with instant web games and Roblox experiences.',
   'auth.orRegisterWithEmail': 'or sign up with email',
   'auth.usernameLabel': 'Unique Username / Handle',
   'auth.usernamePlaceholder': 'e.g. AlexPlays',
@@ -268,7 +269,7 @@ export const en: Record<TranslationKey, string> = {
 
   // LiveDashboard
   'live.title': 'TikTok Live Control',
-  'live.subtitle': 'Connect your broadcast, manage the event queue, and trigger Roblox actions in real time.',
+  'live.subtitle': 'Connect your broadcast, manage the event queue, and trigger interactive actions in real time.',
   'live.noActiveGame': 'No active game selected',
   'live.selectGameHint': 'Select a game in "Available Games" or from the selector below.',
   'live.activeGame': 'Active game',
@@ -294,12 +295,14 @@ export const en: Record<TranslationKey, string> = {
   'live.eventsProcessed': 'Processed',
   'live.likesTotal': 'Likes',
   'live.robloxTarget': 'Roblox Target',
+  'live.webGameConnected': 'Web Game Connected',
+  'live.webGameWaiting': 'Waiting for Web Game',
   'live.notLinked': 'Not linked',
   'live.linkInProfile': 'Link in Profile',
   'live.needSubscription': 'Subscription required for this game',
   'live.goToSubscriptions': 'View subscription plans',
   'live.simulatorTitle': 'Direct Action Simulator',
-  'live.simulatorSubtitle': 'Test any action on your Roblox server without waiting for TikTok gifts.',
+  'live.simulatorSubtitle': 'Test any action in your active game without waiting for TikTok gifts.',
   'live.simulatorUser': 'Simulated user',
   'live.simulatorTrigger': 'Test',
   'live.sabotages': 'Sabotages',
@@ -309,7 +312,7 @@ export const en: Record<TranslationKey, string> = {
   'live.feedClear': 'Clear view',
   'live.confirmClearQueueTitle': 'Clear pending event queue?',
   'live.confirmClearQueueDesc':
-    'All waiting events will be discarded before Roblox executes them. This does not affect event history.',
+    'All waiting events will be discarded before the game executes them. This does not affect event history.',
   'live.enterTiktokError': 'Enter a valid TikTok username (or save it in My Profile).',
   'live.selectGameWarning': 'Select an active game first.',
   'live.simulatedSuccess': 'Action "{{action}}" sent to simulator.',
@@ -320,15 +323,19 @@ export const en: Record<TranslationKey, string> = {
 
   // GamesCatalogView
   'games.title': 'Available Games',
-  'games.subtitle': 'Explore official Roblox and interactive Web Games integrated with TikSync and manage your access.',
+  'games.subtitle': 'Explore our interactive games for TikTok Live: instant Web Games and Roblox experiences.',
+  'games.tabAll': 'All',
+  'games.tabWeb': 'Web Games',
+  'games.tabRoblox': 'Roblox Games',
   'games.empty': 'No active games are published on the platform yet.',
+  'games.emptyTab': 'No games are published in this category yet.',
   'games.unlocked': 'Active access',
   'games.locked': 'Subscription required',
   'games.activeNow': 'Active Game',
   'games.selectAndPlay': 'Select & Control',
   'games.configureRules': 'Configure Rules',
   'games.openInRoblox': 'View on Roblox',
-  'games.playWebGame': 'Play / Open Game',
+  'games.playWebGame': 'Open Game',
   'games.reportOrSuggest': 'Report / Suggest',
   'games.unlockWithPlan': 'Unlock with a Plan',
   'games.includedIn': 'Included in:',
@@ -365,7 +372,7 @@ export const en: Record<TranslationKey, string> = {
   'mappings.selectGame': 'Selected game',
   'mappings.noGamesAccess': 'You do not have any unlocked games right now.',
   'mappings.goToPlans': 'View available plans',
-  'mappings.columnTitles': 'Roblox Column Titles (Overlay)',
+  'mappings.columnTitles': 'In-Game Column Titles (Overlay)',
   'mappings.sabotageTitleLabel': 'Sabotages column title',
   'mappings.helpTitleLabel': 'Boosts / Helps column title',
   'mappings.saveTitles': 'Save Titles',
@@ -406,7 +413,7 @@ export const en: Record<TranslationKey, string> = {
   'mappings.ruleUpdated': 'Rule updated.',
   'mappings.ruleDeleted': 'Rule deleted.',
   'mappings.ruleDeleteTitle': 'Delete this rule?',
-  'mappings.ruleDeleteDesc': 'This gift or event will no longer trigger this action in Roblox.',
+  'mappings.ruleDeleteDesc': 'This gift or event will no longer trigger this action in the game.',
   'mappings.selectGiftError': 'You must select an official TikTok gift.',
   'mappings.selectActionError': 'You must select a game action.',
   'mappings.saveRuleError': 'Could not save rule.',
@@ -422,18 +429,19 @@ export const en: Record<TranslationKey, string> = {
 
   // ProfileView
   'profile.title': 'My Profile & Links',
-  'profile.subtitle': 'Configure your username, TikTok Live account, Roblox username, and gift region.',
+  'profile.subtitle': 'Configure your handle, TikTok Live account, gift region, and optional game links.',
   'profile.identitySection': 'Account Identity',
   'profile.usernameLabel': 'Unique handle (@username)',
   'profile.nameLabel': 'Display name',
   'profile.emailLabel': 'Email address',
   'profile.countryLabel': 'Country / Gift Catalog Region',
-  'profile.streamingSection': 'TikTok Live ↔ Roblox Linking',
+  'profile.streamingSection': 'TikTok Live & Games Linking',
   'profile.tiktokLabel': 'TikTok username (without @)',
   'profile.tiktokPlaceholder': 'e.g. my_tiktok_channel',
   'profile.syncGiftsBtn': 'Sync gifts from my TikTok account',
   'profile.syncingGifts': 'Syncing gifts...',
   'profile.robloxLabel': 'Roblox Username',
+  'profile.robloxOptionalNote': '(Optional — Only needed for Roblox games)',
   'profile.robloxPlaceholder': 'e.g. Builderman',
   'profile.verifyRoblox': 'Verify Roblox',
   'profile.verifyingRoblox': 'Verifying...',
@@ -458,7 +466,7 @@ export const en: Record<TranslationKey, string> = {
 
   // SubscriptionsView
   'subs.title': 'My Subscription & Plans',
-  'subs.subtitle': 'Unlock official Roblox games, start a free trial, or upgrade with automatic proration.',
+  'subs.subtitle': 'Unlock interactive games (Web & Roblox), start a free trial, or upgrade with automatic proration.',
   'subs.currentPlan': 'Your Current Plan',
   'subs.noActivePlan': 'You are currently on the Free Plan',
   'subs.noActivePlanDesc': 'Choose a plan or start a free trial to unlock interactive games.',
@@ -505,7 +513,7 @@ export const en: Record<TranslationKey, string> = {
 
   // AnnouncementsPage
   'announcements.title': 'News & Updates',
-  'announcements.subtitle': 'Discover new Roblox games, platform improvements, and TikSync community events.',
+  'announcements.subtitle': 'Discover new interactive games, platform improvements, and TikSync community events.',
   'announcements.backToPanel': 'Back to Panel',
   'announcements.empty': 'No announcements have been published in this category yet.',
   'announcements.category.ALL': 'All',
@@ -552,7 +560,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.roles.title': 'Roles & Granular Permissions',
   'admin.roles.subtitle': 'Manage each user’s role and exactly which panel sections they can access.',
   'admin.games.title': 'Global Games & Actions',
-  'admin.games.subtitle': 'Manage Roblox games, API keys, technical action parameters, and Beta status.',
+  'admin.games.subtitle': 'Manage interactive games (Web & Roblox), API keys, technical action parameters, and Beta status.',
   'admin.games.newGame': 'New Game',
   'admin.gifts.title': 'Regional TikTok Gift Catalog',
   'admin.gifts.subtitle': 'Sync gifts by country, monitor automatic Roblox Open Cloud uploads, and edit Asset IDs.',

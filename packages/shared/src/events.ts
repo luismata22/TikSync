@@ -205,6 +205,8 @@ export const LiveSessionStateSchema = z.object({
   viewerCount: z.number().int().nonnegative(),
   totalLikes: z.number().int().nonnegative(),
   queueSize: z.number().int().nonnegative(),
+  webGameConnected: z.boolean().optional().default(false),
+  webGameConnectedCount: z.number().int().nonnegative().optional().default(0),
   lastError: z.string().nullable(),
 });
 export type LiveSessionState = z.infer<typeof LiveSessionStateSchema>;

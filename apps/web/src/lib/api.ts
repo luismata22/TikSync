@@ -124,6 +124,7 @@ export function buildWebGameLaunchUrl(
   rawPlayUrl: string,
   gameId: string,
   token: string | null,
+  streamerUsername?: string | null,
 ): string {
   let base = rawPlayUrl.trim();
   if (base.startsWith('/')) {
@@ -137,6 +138,9 @@ export function buildWebGameLaunchUrl(
 
   const resolvedUrl = new URL(base, window.location.origin);
   resolvedUrl.searchParams.set('gameId', gameId);
+  if (streamerUsername && streamerUsername.trim().length > 0) {
+    resolvedUrl.searchParams.set('user', streamerUsername.trim().replace(/^@+/, ''));
+  }
   if (API_BASE_URL) {
     resolvedUrl.searchParams.set('apiUrl', API_BASE_URL);
   }

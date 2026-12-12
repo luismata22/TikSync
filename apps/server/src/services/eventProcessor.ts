@@ -165,7 +165,8 @@ export class EventProcessorService {
         isSimulated: true,
       });
 
-      const targetLabel = targetRobloxUsername ? ` → ${targetRobloxUsername}` : '';
+      const targetLabel =
+        game.platform === 'ROBLOX' && targetRobloxUsername ? ` → ${targetRobloxUsername}` : '';
       const summary = `[Prueba] @${input.tiktokUser} disparó "${action.displayName}"${targetLabel}`;
       const result = await robloxDispatcher.dispatch(
         streamer.id,
@@ -749,7 +750,7 @@ export class EventProcessorService {
   ): Promise<void> {
     const eventId = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    const summary = `${this.buildEventDescription(event)} (en pausa — no enviado a Roblox)`;
+    const summary = `${this.buildEventDescription(event)} (en pausa — no enviado al juego)`;
 
     await prisma.eventLog.create({
       data: {

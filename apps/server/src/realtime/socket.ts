@@ -58,6 +58,7 @@ class RealtimeHub {
     corsOrigins: string[],
     getSessionStateForUser: (userId: string) => LiveSessionState,
     onWebGameConnected?: (userId: string, gameId: string) => void,
+    onWebGameDisconnected?: (userId: string, gameId: string) => void,
   ): TypedSocketServer {
     this.io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
       cors: createCorsOptions(corsOrigins),
@@ -162,7 +163,10 @@ class RealtimeHub {
         void socket.join(roomName);
         void socket.join(webGameUserAllRoom(connected.userId));
 
-        onWebGameConnected?.(connected.userId, connected.gameId);
+        // Notificar al dashboard del streamer tras unirse a la sala (queueMicrotask asegura que el room ya refleje el socket)
+        queueMicrotask(() => {
+          onWebGameConnected?.(connected.userId, connected.gameId);
+        });
         socket.emit('game:connected', connected);
 
         const pushFreshConfig = async (): Promise<void> => {
@@ -190,6 +194,12 @@ class RealtimeHub {
             connected.userId,
             ackPayload,
           );
+        });
+
+        socket.on('disconnect', () => {
+          queueMicrotask(() => {
+            onWebGameDisconnected?.(connected.userId, connected.gameId);
+          });
         });
 
         return;

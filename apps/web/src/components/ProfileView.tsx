@@ -285,8 +285,11 @@ export function ProfileView() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-300">
-              {t('profile.robloxLabel')} (<code className="font-mono">robloxUsername</code>)
+            <label className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <span>{t('profile.robloxLabel')}</span>
+              <span className="rounded-md border border-zinc-700/80 bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                {t('profile.robloxOptionalNote')}
+              </span>
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
@@ -318,11 +321,9 @@ export function ProfileView() {
             </div>
             {verifyError && <p className="text-xs text-rose-400">{verifyError}</p>}
             <p className="text-xs text-zinc-500">
-              {tr('Cada regalo o prueba que dispares se etiquetará con', 'Every gift or test you trigger will be tagged with')}{' '}
-              <code className="text-cyan-300">targetRobloxUsername</code>{' '}
               {tr(
-                'para impactar a tu jugador dentro del servidor multi-streamer.',
-                'so actions affect only your character on multi-streamer servers.',
+                'Opcional: solo es necesario si vas a jugar experiencias de Roblox. Si únicamente utilizas Juegos Web, puedes dejar este campo vacío.',
+                'Optional: only required if you play Roblox experiences. If you only use Web Games, you can leave this field empty.',
               )}
             </p>
           </div>
@@ -381,11 +382,14 @@ export function ProfileView() {
             <div className="flex flex-col items-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/60 p-6 text-center">
               <Gamepad2 className="h-10 w-10 text-zinc-600" />
               <p className="mt-3 text-xs text-zinc-400">
-                {tr('Haz clic en', 'Click')}{' '}
+                {tr(
+                  '¿Juegas experiencias de Roblox? Ingresa tu usuario y haz clic en',
+                  'Playing Roblox experiences? Enter your username and click',
+                )}{' '}
                 <strong className="text-cyan-300">{t('profile.verifyRoblox')}</strong>{' '}
                 {tr(
-                  'para confirmar que tu usuario existe y previsualizar tu avatar oficial.',
-                  'to confirm your user exists and preview your official avatar.',
+                  'para previsualizar tu avatar oficial. Para Juegos Web no necesitas cuenta de Roblox.',
+                  'to preview your official avatar. No Roblox account is needed for Web Games.',
                 )}
               </p>
             </div>
@@ -401,9 +405,11 @@ export function ProfileView() {
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">Roblox</span>
+              <span className="text-zinc-500">
+                Roblox <span className="text-[10px] text-zinc-600">{t('common.optional')}</span>
+              </span>
               <span className="font-mono text-cyan-300">
-                {robloxUsername.trim() || tr('Sin configurar', 'Not set')}
+                {robloxUsername.trim() || tr('No requerido (Web)', 'Not required (Web)')}
               </span>
             </div>
             <div className="flex items-center justify-between">

@@ -117,7 +117,8 @@ export function LoginPage() {
           <p className="mt-3 max-w-sm text-sm font-medium text-zinc-300">
             {t('auth.taglinePrefix')}{' '}
             <span className="text-cyan-300">TikTok Live</span> {t('auth.taglineMiddle')}{' '}
-            <span className="text-fuchsia-300">Roblox</span> {t('auth.taglineSuffix')}
+            <span className="text-fuchsia-300">{t('auth.taglineHighlight')}</span>{' '}
+            {t('auth.taglineSuffix')}
           </p>
         </div>
 

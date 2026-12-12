@@ -95,8 +95,7 @@ export class RobloxDispatcher {
     };
 
     const deliveredWebSockets = realtimeHub.emitWebGameEvent(userId, game.id, webGameEvent);
-    const isPureWebGame =
-      Boolean(game.playUrl) && !game.robloxPlaceId && !game.robloxUniverseId && !game.robloxUrl;
+    const isPureWebGame = game.platform === 'WEB';
 
     if (isPureWebGame) {
       const nextStatus: EventLogStatus = deliveredWebSockets > 0 ? 'SENT' : 'QUEUED';

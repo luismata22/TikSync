@@ -7,6 +7,7 @@ import {
   Eye,
   Flame,
   Gamepad2,
+  Globe,
   Heart,
   Layers,
   Loader2,
@@ -89,6 +90,31 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
     }
   }, [sessionState.tiktokUsername, user?.tiktokUsername, tiktokInput]);
 
+  const selectedGameSummary = useMemo(
+    () => games.find((g) => g.id === selectedGameId) ?? null,
+    [games, selectedGameId],
+  );
+
+  const isWebGameSelected = useMemo(() => {
+    const platform = selectedGameDetail?.platform ?? selectedGameSummary?.platform;
+    if (platform === 'WEB' || platform === 'ROBLOX') {
+      return platform === 'WEB';
+    }
+    return Boolean(
+      selectedGameDetail?.playUrl ||
+        selectedGameSummary?.isWebGame ||
+        selectedGameSummary?.playUrl,
+    );
+  }, [selectedGameDetail, selectedGameSummary]);
+
+  const gamePlatformById = useMemo(() => {
+    const map = new Map<string, 'WEB' | 'ROBLOX'>();
+    for (const g of games) {
+      map.set(g.id, g.platform ?? (g.isWebGame || g.playUrl ? 'WEB' : 'ROBLOX'));
+    }
+    return map;
+  }, [games]);
+
   const isConnectedOrConnecting =
     sessionState.connectionStatus === 'CONNECTED' ||
     sessionState.connectionStatus === 'CONNECTING' ||
@@ -161,7 +187,12 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
       await api.setInteractionState(next);
       const label =
         next === 'RUNNING'
-          ? tr('Interacciones iniciadas (enviando a Roblox).', 'Interactions started (sending to Roblox).')
+          ? isWebGameSelected
+            ? tr(
+                'Interacciones iniciadas (enviando al juego web en tiempo real).',
+                'Interactions started (sending to the web game in real time).',
+              )
+            : tr('Interacciones iniciadas (enviando al juego).', 'Interactions started (sending to the game).')
           : next === 'PAUSED'
             ? tr('Interacciones en pausa (solo feed visual).', 'Interactions paused (visual feed only).')
             : tr('Interacciones detenidas.', 'Interactions stopped.');
@@ -217,11 +248,11 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
         repeatCount: 1,
         likeCount: params.likeCount,
         directActionKey: params.directActionKey,
-        targetRobloxUsername: user?.robloxUsername ?? undefined,
+        ...(isWebGameSelected ? {} : { targetRobloxUsername: user?.robloxUsername ?? undefined }),
       });
 
       if (res.dispatched.length > 0) {
-        const target = res.dispatched[0]?.targetRobloxUsername;
+        const target = isWebGameSelected ? null : res.dispatched[0]?.targetRobloxUsername;
         pushToast(
           'success',
           tr(
@@ -262,7 +293,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <TutorialButton section="live" />
-          {selectedGameDetail?.playUrl && (
+          {isWebGameSelected && selectedGameDetail?.playUrl && (
             <button
               type="button"
               onClick={() => {
@@ -270,6 +301,7 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                   selectedGameDetail.playUrl!,
                   selectedGameDetail.id,
                   token,
+                  user?.tiktokUsername ?? user?.username ?? null,
                 );
                 window.open(url, '_blank', 'noopener');
               }}
@@ -279,7 +311,11 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
               {t('games.playWebGame')}
             </button>
           )}
-          <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
+          {isWebGameSelected ? (
+            <Globe className="h-4 w-4 text-emerald-400" />
+          ) : (
+            <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
+          )}
           <select
             value={selectedGameId ?? ''}
             onChange={(e) => void selectGame(e.target.value || null, true)}
@@ -300,14 +336,9 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
         </div>
       </div>
 
-      {/* Aviso si falta vincular Roblox (en juegos de Roblox) o TikTok */}
+      {/* Aviso si falta vincular Roblox (solo en juegos de Roblox) o TikTok */}
       {(() => {
-        const isPureWebSelected = Boolean(
-          selectedGameDetail?.playUrl &&
-            !selectedGameDetail?.robloxPlaceId &&
-            !selectedGameDetail?.robloxUrl,
-        );
-        const needsRoblox = !isPureWebSelected && !user?.robloxUsername;
+        const needsRoblox = Boolean(selectedGameId) && !isWebGameSelected && !user?.robloxUsername;
         const needsTikTok = !user?.tiktokUsername;
         if (!needsRoblox && !needsTikTok) return null;
 
@@ -322,8 +353,8 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                 <p className="text-xs text-amber-200/80">
                   {needsRoblox
                     ? tr(
-                        'Aún no has vinculado tu usuario de Roblox (`robloxUsername`). Configúralo para que las acciones se dirijan a tu jugador.',
-                        'You have not linked your Roblox username yet (`robloxUsername`). Set it up so actions target your player.',
+                        'Para juegos de Roblox, vincula tu usuario de Roblox en Mi Perfil (opcional si solo usas Juegos Web).',
+                        'For Roblox games, link your Roblox username in My Profile (optional if you only use Web Games).',
                       )
                     : tr(
                         'Configura tu @usuario de TikTok en tu perfil para sincronizar regalos y conectar más rápido.',
@@ -395,14 +426,32 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
           onSubmit={(e) => void handleConnect(e)}
           className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">
               {tr('Conexión a TikTok Live', 'TikTok Live Connection')}
             </h3>
-            {user?.robloxUsername && (
-              <span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] text-cyan-300">
-                {t('live.robloxTarget')}: {user.robloxUsername}
-              </span>
+            {isWebGameSelected ? (
+              sessionState.webGameConnected ? (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  <Globe className="h-3 w-3" />
+                  {t('live.webGameConnected')}
+                  {(sessionState.webGameConnectedCount ?? 0) > 1
+                    ? ` (${sessionState.webGameConnectedCount})`
+                    : ''}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+                  <Globe className="h-3 w-3 text-amber-300" />
+                  {t('live.webGameWaiting')}
+                </span>
+              )
+            ) : (
+              user?.robloxUsername && (
+                <span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] text-cyan-300">
+                  {t('live.robloxTarget')}: {user.robloxUsername}
+                </span>
+              )
             )}
           </div>
 
@@ -755,11 +804,13 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
                     <p className="truncate text-xs font-medium text-zinc-100">{item.summary}</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
                       <span>{new Date(item.createdAt).toLocaleTimeString(locale)}</span>
-                      {item.targetRobloxUsername && (
-                        <span className="font-mono text-cyan-400">
-                          Roblox: {item.targetRobloxUsername}
-                        </span>
-                      )}
+                      {item.targetRobloxUsername &&
+                        !isWebGameSelected &&
+                        gamePlatformById.get(item.gameId) !== 'WEB' && (
+                          <span className="font-mono text-cyan-400">
+                            Roblox: {item.targetRobloxUsername}
+                          </span>
+                        )}
                       {item.actionKey && (
                         <span className="font-mono text-zinc-400">{item.actionKey}</span>
                       )}

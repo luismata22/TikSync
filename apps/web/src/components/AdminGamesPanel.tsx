@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
-import { parseActionParamsJson, type DeliveryMode, type GameAction } from '@tiksync/shared';
 import {
+  parseActionParamsJson,
+  type DeliveryMode,
+  type GameAction,
+  type GamePlatform,
+} from '@tiksync/shared';
+import {
+  Box,
   Check,
   Code2,
   Copy,
@@ -45,6 +51,7 @@ interface GameFormState {
   imageUrl: string;
   coverImageData?: string | null;
   isBeta: boolean;
+  platform: GamePlatform;
   robloxPlaceId: string;
   robloxUniverseId: string;
   robloxUrl: string;
@@ -70,6 +77,7 @@ const EMPTY_GAME_FORM: GameFormState = {
   imageUrl: '',
   coverImageData: undefined,
   isBeta: false,
+  platform: 'WEB',
   robloxPlaceId: '',
   robloxUniverseId: '',
   robloxUrl: '',
@@ -265,6 +273,8 @@ export function AdminGamesPanel() {
 
   const openEditGameModal = (detail: AdminGameDetail): void => {
     const initialUrl = detail.imageUrl ?? '';
+    const resolvedPlatform: GamePlatform =
+      detail.platform ?? (detail.playUrl ? 'WEB' : 'ROBLOX');
     setGameForm({
       id: detail.id,
       name: detail.name,
@@ -273,6 +283,7 @@ export function AdminGamesPanel() {
       imageUrl: initialUrl,
       coverImageData: undefined,
       isBeta: detail.isBeta,
+      platform: resolvedPlatform,
       robloxPlaceId: detail.robloxPlaceId ?? '',
       robloxUniverseId: detail.robloxUniverseId ?? '',
       robloxUrl: detail.robloxUrl ?? '',
@@ -371,6 +382,8 @@ export function AdminGamesPanel() {
       const hasUploadedCover =
         typeof gameForm.coverImageData === 'string' && gameForm.coverImageData.length > 0;
 
+      const isWeb = gameForm.platform === 'WEB';
+
       const payload = {
         name: gameForm.name.trim(),
         slug: gameForm.slug.trim(),
@@ -380,11 +393,12 @@ export function AdminGamesPanel() {
           ? { coverImageData: gameForm.coverImageData }
           : {}),
         isBeta: gameForm.isBeta,
-        robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
-        robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
-        robloxUrl: gameForm.robloxUrl.trim() || null,
-        playUrl: gameForm.playUrl.trim() || null,
-        deliveryMode: gameForm.deliveryMode,
+        platform: gameForm.platform,
+        robloxPlaceId: isWeb ? null : gameForm.robloxPlaceId.trim() || null,
+        robloxUniverseId: isWeb ? null : gameForm.robloxUniverseId.trim() || null,
+        robloxUrl: isWeb ? null : gameForm.robloxUrl.trim() || null,
+        playUrl: isWeb ? gameForm.playUrl.trim() || null : null,
+        deliveryMode: isWeb ? ('POLLING' as DeliveryMode) : gameForm.deliveryMode,
         isActive: gameForm.isActive,
       };
 
@@ -527,8 +541,8 @@ export function AdminGamesPanel() {
           </h2>
           <p className="mt-0.5 text-sm text-zinc-400">
             {tr(
-              'Registra juegos de Roblox, activa o desactiva su disponibilidad global para clientes, administra sus acciones y copia el `apiKey` para el servidor del juego.',
-              'Register Roblox games, enable or disable their global availability for streamers, manage their actions, and copy the `apiKey` for the game server.',
+              'Registra juegos Web y juegos de Roblox, activa o desactiva su disponibilidad global para streamers, administra sus acciones y copia el `apiKey` para integrarlos.',
+              'Register Web and Roblox games, enable or disable their global availability for streamers, manage their actions, and copy the `apiKey` for integration.',
             )}
           </p>
         </div>
@@ -567,9 +581,15 @@ export function AdminGamesPanel() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="truncate text-sm font-bold text-white">{g.name}</p>
-                        {g.playUrl && (
-                          <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300 uppercase">
+                        {(g.platform ?? (g.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB' ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300 uppercase">
+                            <Globe className="h-2.5 w-2.5" />
                             WEB
+                          </span>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-violet-300 uppercase">
+                            <Box className="h-2.5 w-2.5" />
+                            ROBLOX
                           </span>
                         )}
                         {g.isBeta && (
@@ -604,7 +624,11 @@ export function AdminGamesPanel() {
                       {g._count.mappings} {tr('reglas', 'rules')}
                     </span>
                     <span>·</span>
-                    <span className="font-mono text-cyan-300">{g.deliveryMode}</span>
+                    <span className="font-mono text-cyan-300">
+                      {(g.platform ?? (g.playUrl ? 'WEB' : 'ROBLOX')) === 'WEB'
+                        ? 'Socket.IO'
+                        : g.deliveryMode}
+                    </span>
                   </div>
                 </div>
               );
@@ -618,9 +642,26 @@ export function AdminGamesPanel() {
                 <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <Gamepad2 className="h-5 w-5 text-fuchsia-400" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(selectedDetail.platform ?? (selectedDetail.playUrl ? 'WEB' : 'ROBLOX')) ===
+                        'WEB' ? (
+                          <Globe className="h-5 w-5 text-emerald-400" />
+                        ) : (
+                          <Gamepad2 className="h-5 w-5 text-fuchsia-400" />
+                        )}
                         <h3 className="text-lg font-bold text-white">{selectedDetail.name}</h3>
+                        {(selectedDetail.platform ?? (selectedDetail.playUrl ? 'WEB' : 'ROBLOX')) ===
+                        'WEB' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300 uppercase">
+                            <Globe className="h-3 w-3" />
+                            WEB
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-extrabold text-violet-300 uppercase">
+                            <Box className="h-3 w-3" />
+                            ROBLOX
+                          </span>
+                        )}
                         {selectedDetail.isBeta && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 uppercase">
                             <FlaskConical className="h-3 w-3" />
@@ -631,34 +672,38 @@ export function AdminGamesPanel() {
                       {selectedDetail.description && (
                         <p className="mt-1 text-xs text-zinc-400">{selectedDetail.description}</p>
                       )}
-                      {selectedDetail.robloxUrl && (
-                        <a
-                          href={selectedDetail.robloxUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 hover:underline"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          {tr('Ver en Roblox', 'View on Roblox')}
-                        </a>
-                      )}
-                      {selectedDetail.playUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const url = buildWebGameLaunchUrl(
-                              selectedDetail.playUrl!,
-                              selectedDetail.id,
-                              null,
-                            );
-                            window.open(url, '_blank', 'noopener');
-                          }}
-                          className="mt-1.5 ml-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-300 hover:text-emerald-200 hover:underline"
-                        >
-                          <Globe className="h-3.5 w-3.5" />
-                          {t('games.playWebGame')}
-                        </button>
-                      )}
+                      {(selectedDetail.platform ?? (selectedDetail.playUrl ? 'WEB' : 'ROBLOX')) ===
+                        'ROBLOX' &&
+                        selectedDetail.robloxUrl && (
+                          <a
+                            href={selectedDetail.robloxUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 hover:underline"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            {tr('Ver en Roblox', 'View on Roblox')}
+                          </a>
+                        )}
+                      {(selectedDetail.platform ?? (selectedDetail.playUrl ? 'WEB' : 'ROBLOX')) ===
+                        'WEB' &&
+                        selectedDetail.playUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const url = buildWebGameLaunchUrl(
+                                selectedDetail.playUrl!,
+                                selectedDetail.id,
+                                null,
+                              );
+                              window.open(url, '_blank', 'noopener');
+                            }}
+                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-300 hover:text-emerald-200 hover:underline"
+                          >
+                            <Globe className="h-3.5 w-3.5" />
+                            {t('games.playWebGame')} ({selectedDetail.playUrl})
+                          </button>
+                        )}
                       {selectedDetail.imageUrl && (
                         <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                           <img
@@ -683,14 +728,17 @@ export function AdminGamesPanel() {
                         {t('common.edit')}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenSnippet(selectedDetail)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
-                      >
-                        <Code2 className="h-3.5 w-3.5" />
-                        Config.luau
-                      </button>
+                      {(selectedDetail.platform ?? (selectedDetail.playUrl ? 'WEB' : 'ROBLOX')) ===
+                        'ROBLOX' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenSnippet(selectedDetail)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25"
+                        >
+                          <Code2 className="h-3.5 w-3.5" />
+                          Config.luau
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -881,6 +929,80 @@ export function AdminGamesPanel() {
               </button>
             </div>
             <form onSubmit={(e) => void handleSaveGame(e)} className="space-y-3.5">
+              {/* Selector de Plataforma (WEB vs ROBLOX) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-zinc-200">
+                  {tr('Plataforma del Juego', 'Game Platform')}
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGameForm((p) => ({
+                        ...p,
+                        platform: 'WEB',
+                      }))
+                    }
+                    className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
+                      gameForm.platform === 'WEB'
+                        ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40'
+                        : 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        gameForm.platform === 'WEB'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-zinc-900 text-zinc-400'
+                      }`}
+                    >
+                      <Globe className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white">
+                        {tr('Juego Web', 'Web Game')}
+                      </p>
+                      <p className="text-[10px] text-zinc-400">
+                        {tr('Navegador · Tiempo real', 'Browser · Real-time')}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGameForm((p) => ({
+                        ...p,
+                        platform: 'ROBLOX',
+                      }))
+                    }
+                    className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
+                      gameForm.platform === 'ROBLOX'
+                        ? 'border-violet-400 bg-violet-500/15 ring-1 ring-violet-400/40'
+                        : 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        gameForm.platform === 'ROBLOX'
+                          ? 'bg-violet-500/20 text-violet-300'
+                          : 'bg-zinc-900 text-zinc-400'
+                      }`}
+                    >
+                      <Box className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white">
+                        {tr('Juego Roblox', 'Roblox Game')}
+                      </p>
+                      <p className="text-[10px] text-zinc-400">
+                        {tr('Polling / Open Cloud', 'Polling / Open Cloud')}
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-300">
@@ -1089,77 +1211,91 @@ export function AdminGamesPanel() {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+              {/* Campos condicionales según plataforma */}
+              {gameForm.platform === 'WEB' ? (
+                <div className="space-y-1.5 rounded-xl border border-emerald-500/25 bg-emerald-950/15 p-3.5">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
                     <Globe className="h-3.5 w-3.5 text-emerald-400" />
-                    {tr('URL del Juego Web (`playUrl`, opc.)', 'Web Game URL (`playUrl`, opt.)')}
+                    {tr('URL del Juego Web (`playUrl`)', 'Web Game URL (`playUrl`)')}
                   </label>
                   <input
                     type="text"
                     value={gameForm.playUrl}
                     onChange={(e) => setGameForm((p) => ({ ...p, playUrl: e.target.value }))}
-                    placeholder="/play/robot-cleaner/"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                    placeholder="https://cleaner2d.apptiksync.com"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                   />
+                  <p className="text-[11px] text-zinc-400">
+                    {tr(
+                      'URL desplegada (ej. https://cleaner2d.apptiksync.com) o ruta interna (ej. /play/robot-cleaner/). Se abre autenticada con el token del streamer.',
+                      'Deployed URL (e.g. https://cleaner2d.apptiksync.com) or relative path (e.g. /play/robot-cleaner/). Opens authenticated with the streamer token.',
+                    )}
+                  </p>
                 </div>
+              ) : (
+                <div className="space-y-3 rounded-xl border border-violet-500/25 bg-violet-950/15 p-3.5">
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-violet-200">
+                      <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
+                      {tr('URL del Juego en Roblox (opcional)', 'Roblox Game URL (optional)')}
+                    </label>
+                    <input
+                      type="url"
+                      value={gameForm.robloxUrl}
+                      onChange={(e) => setGameForm((p) => ({ ...p, robloxUrl: e.target.value }))}
+                      placeholder="https://www.roblox.com/games/..."
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
 
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                    <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
-                    {tr('URL en Roblox (opcional)', 'Roblox Game URL (optional)')}
-                  </label>
-                  <input
-                    type="url"
-                    value={gameForm.robloxUrl}
-                    onChange={(e) => setGameForm((p) => ({ ...p, robloxUrl: e.target.value }))}
-                    placeholder="https://www.roblox.com/games/..."
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
-                  />
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <label className="text-xs text-zinc-300">
+                        {tr('Modo de Entrega', 'Delivery Mode')}
+                      </label>
+                      <select
+                        value={gameForm.deliveryMode}
+                        onChange={(e) =>
+                          setGameForm((p) => ({
+                            ...p,
+                            deliveryMode: e.target.value as DeliveryMode,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                      >
+                        <option value="POLLING">POLLING (Batch)</option>
+                        <option value="OPEN_CLOUD">OPEN_CLOUD</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-zinc-300">
+                        {tr('Place ID (opc.)', 'Place ID (opt.)')}
+                      </label>
+                      <input
+                        type="text"
+                        value={gameForm.robloxPlaceId}
+                        onChange={(e) =>
+                          setGameForm((p) => ({ ...p, robloxPlaceId: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-zinc-300">
+                        {tr('Universe ID (opc.)', 'Universe ID (opt.)')}
+                      </label>
+                      <input
+                        type="text"
+                        value={gameForm.robloxUniverseId}
+                        onChange={(e) =>
+                          setGameForm((p) => ({ ...p, robloxUniverseId: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">
-                    {tr('Modo de Entrega', 'Delivery Mode')}
-                  </label>
-                  <select
-                    value={gameForm.deliveryMode}
-                    onChange={(e) =>
-                      setGameForm((p) => ({ ...p, deliveryMode: e.target.value as DeliveryMode }))
-                    }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                  >
-                    <option value="POLLING">POLLING (Batch)</option>
-                    <option value="OPEN_CLOUD">OPEN_CLOUD</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">
-                    {tr('Place ID (opc.)', 'Place ID (opt.)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={gameForm.robloxPlaceId}
-                    onChange={(e) => setGameForm((p) => ({ ...p, robloxPlaceId: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-zinc-300">
-                    {tr('Universe ID (opc.)', 'Universe ID (opt.)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={gameForm.robloxUniverseId}
-                    onChange={(e) =>
-                      setGameForm((p) => ({ ...p, robloxUniverseId: e.target.value }))
-                    }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                  />
-                </div>
-              </div>
+              )}
 
               <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
                 <label className="flex items-center gap-2 text-xs text-zinc-300">
@@ -1368,10 +1504,16 @@ export function AdminGamesPanel() {
         }
         description={
           pendingConfirm?.kind === 'regenerate-key'
-            ? tr(
-                `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`,
-                `Regenerate the API Key for "${pendingConfirm.game.name}"? The previous key will stop working immediately and you will need to update Config.luau in Roblox Studio.`,
-              )
+            ? (pendingConfirm.game.platform ?? (pendingConfirm.game.playUrl ? 'WEB' : 'ROBLOX')) ===
+              'WEB'
+              ? tr(
+                  `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente en cualquier integración externa que la utilice.`,
+                  `Regenerate the API Key for "${pendingConfirm.game.name}"? The previous key will immediately stop working in any external integration using it.`,
+                )
+              : tr(
+                  `¿Regenerar la API Key de "${pendingConfirm.game.name}"? La clave anterior dejará de funcionar inmediatamente y deberás actualizar Config.luau en Roblox Studio.`,
+                  `Regenerate the API Key for "${pendingConfirm.game.name}"? The previous key will stop working immediately and you will need to update Config.luau in Roblox Studio.`,
+                )
             : pendingConfirm?.kind === 'delete-game'
               ? tr(
                   `¿Eliminar permanentemente el juego "${pendingConfirm.game.name}" junto con todas sus acciones, reglas y registros asociados?`,

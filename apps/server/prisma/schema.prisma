@@ -22,6 +22,11 @@ enum UserRole {
   STREAMER
 }
 
+enum GamePlatform {
+  WEB
+  ROBLOX
+}
+
 enum DeliveryMode {
   POLLING
   OPEN_CLOUD
@@ -190,6 +195,7 @@ model Game {
   coverImageData   String?
   coverImageMime   String?
   isBeta           Boolean      @default(false)
+  platform         GamePlatform @default(ROBLOX)
   robloxUniverseId String?
   robloxPlaceId    String?
   robloxUrl        String?

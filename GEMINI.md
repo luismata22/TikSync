@@ -1,9 +1,9 @@
-# GEMINI.md — Plataforma SaaS Interactiva TikTok Live ↔ Multi-Juego (Roblox y Futuros Motores)
+# GEMINI.md — Plataforma SaaS Interactiva TikTok Live ↔ Multi-Juego (Juegos Web y Roblox)
 
 ## 1. Visión del Proyecto
-Construir una plataforma SaaS completa, escalable y **multi-streamer / multi-juego** para conectar eventos en tiempo real de **TikTok Live** (regalos, likes, compartidos, seguidores, comentarios) con acciones dentro de juegos de **Roblox** (y preparada para futuros motores como Unity, Godot o Web), controlada desde una aplicación web interactiva con roles (`ADMIN` y `STREAMER`).
+Construir una plataforma SaaS completa, escalable y **multi-streamer / multi-juego** para conectar eventos en tiempo real de **TikTok Live** (regalos, likes, compartidos, seguidores, comentarios) con **juegos interactivos** —tanto **Juegos Web instantáneos** en el navegador (listos para OBS y sin instalar nada) como experiencias de **Roblox** (y preparada para futuros motores como Unity o Godot)—, controlada desde una aplicación web interactiva con roles (`ADMIN` y `STREAMER`).
 
-Cada streamer administra su propia vinculación (`@usuario_tiktok` ↔ `robloxUsername`), sus reglas de regalos, parámetros y títulos de bandos personalizados sin interferir con otros streamers, mientras el administrador gestiona usuarios, juegos globales, catálogos de acciones y claves de integración.
+Cada streamer administra su propia vinculación (`@usuario_tiktok` y, opcionalmente para juegos de Roblox, `robloxUsername`), sus reglas de regalos, parámetros y títulos de bandos personalizados sin interferir con otros streamers, mientras el administrador gestiona usuarios, juegos globales (`WEB` y `ROBLOX`), catálogos de acciones y claves de integración.
 
 ## 2. Arquitectura y Stack Tecnológico (Monorepo Escalable)
 El proyecto está estructurado como un monorepo con npm workspaces, separando claramente los **SDKs reutilizables** de cada **juego individual por plataforma**:
@@ -15,11 +15,14 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
     ├── packages/
     │   └── shared/          # Tipos TypeScript compartidos, esquemas Zod, contratos de eventos y catálogo base LATAM/VE
     ├── sdks/
-    │   └── roblox-luau/     # SDK compartido y desacoplado (TikTokBridge.luau + Rojo)
+    │   ├── roblox-luau/     # SDK compartido y desacoplado para Roblox (TikTokBridge.luau + Rojo)
+    │   └── web-js/          # SDK compartido para Juegos Web en tiempo real (@tiksync/web-sdk)
     ├── games/
-    │   └── roblox/
-    │       ├── _template/             # Plantilla base mínima para clonar futuros juegos de Roblox
-    │       └── obby-caotico-tiktok/   # Juego temático "Obby Caótico TikTok" (lógica de Roblox en Fase B)
+    │   ├── roblox/
+    │   │   ├── _template/             # Plantilla base mínima para clonar futuros juegos de Roblox
+    │   │   └── obby-caotico-tiktok/   # Juego temático "Obby Caótico TikTok" (lógica de Roblox en Fase B)
+    │   └── web/
+    │       └── robot-cleaner/         # Juego web interactivo 9:16 "Robot Cleaner 2D" (60 FPS + panel lateral externo)
     └── GEMINI.md
 
 ### Regla de Desacoplamiento de Juegos y SDKs
@@ -55,10 +58,12 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 
 3. **`Game`**:
    - `id` (UUID), `name`, `slug`, `description`, `thumbnailUrl`, `imageUrl` (portada para tarjetas), `isBeta` (boolean — marca juegos en Fase Beta).
-   - `robloxUniverseId` (opcional, para Open Cloud), `robloxPlaceId`, `robloxUrl` (opcional — enlace público del juego en Roblox para el botón **"Ver en Roblox"**).
-   - `apiKey` (secreto único para autenticar las peticiones HTTP del servidor de Roblox).
+   - `platform` (`GamePlatform`: `WEB` | `ROBLOX`, por defecto `ROBLOX` para juegos de Roblox y `WEB` para juegos web interactivos).
+   - `playUrl` (String nullable — URL desplegada o ruta interna `/play/<slug>/` aplicable únicamente cuando `platform === 'WEB'`, ej. `https://cleaner2d.apptiksync.com`).
+   - `robloxUniverseId` (opcional, para Open Cloud), `robloxPlaceId`, `robloxUrl` (opcional — enlace público del juego en Roblox para el botón **"Ver en Roblox"**, aplicable únicamente cuando `platform === 'ROBLOX'`).
+   - `apiKey` (secreto único para autenticar las peticiones HTTP del servidor de Roblox o integraciones dedicadas de Juegos Web).
    - `isActive` (boolean — controla si el juego es visible y utilizable por los streamers).
-   - `deliveryMode` (`POLLING` | `OPEN_CLOUD`).
+   - `deliveryMode` (`POLLING` | `OPEN_CLOUD`, aplicable a `ROBLOX`).
    - Relación muchos-a-muchos `subscriptionPlans` (`@relation("SubscriptionPlanGames")`) con `SubscriptionPlan`.
 
 4. **`GameAction`** (Catálogo global de acciones por juego gestionado por `ADMIN`):
@@ -224,7 +229,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
      - *Usuarios* (`AdminUsersPanel.tsx`): CRUD completo + control de Plan Único (**"Quitar / Cancelar Plan"** / **"Asignar Plan"**).
      - *Roles y Permisos* (`AdminRolesPermissionsPanel.tsx`): Matriz interactiva de roles (`ADMIN` / `STREAMER`) y permisos granulares de menú (`allowedMenus`) + modal `UserMenuPermissionsModal.tsx`.
   3. **Juegos y Regalos**:
-     - *Juegos y Acciones* (`AdminGamesPanel.tsx` + `ParamEditor.tsx`): Catálogo global, interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), campo **URL del Juego en Roblox (`robloxUrl`)**, edición mejorada de **parámetros técnicos globales** por acción (con presets rápidos de `duration`, `intensity`, `speed`, `amount`, `power`, `radius` y badges visuales), `apiKey` y snippet `Config.luau`.
+     - *Juegos y Acciones* (`AdminGamesPanel.tsx` + `ParamEditor.tsx`): Catálogo global multi-plataforma con selector **`Juego Web (WEB)`** vs **`Juego Roblox (ROBLOX)`** y **campos condicionales por plataforma** (en `WEB` muestra únicamente `playUrl` y oculta por completo `robloxUrl`, `robloxPlaceId`, `robloxUniverseId`, `deliveryMode` y `Config.luau`; en `ROBLOX` muestra los campos propios de Roblox y oculta `playUrl`), interruptor **Fase Beta (`isBeta`)**, portada (`imageUrl`), edición de **parámetros técnicos globales** por acción y `apiKey`.
      - *Catálogo de Regalos TikTok* (`AdminGiftsPanel.tsx` + `/api/admin/gifts` + `GET /api/gifts/roblox-upload-status`): Selector de país buscable (`CountrySelector`), sincronización oficial, progreso en tiempo real de subida a Roblox Open Cloud y edición manual de `robloxAssetId`.
   4. **Facturación y Planes**:
      - *Planes de Suscripción* (`AdminPlansPage.tsx`): CRUD con precio, descuento `%` con **condición de descuento (`discountCondition`: `ALWAYS` | `FIRST_TIME_USER` | `DATE_RANGE` + rango de fechas)**, días gratis promocionales, **días de prueba gratuita `$0` (`trialDays` + `trialCondition`)** y juegos incluidos.
@@ -239,12 +244,17 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
      - *Correo (SMTP y Plantillas)*: Credenciales SMTP, `trialWarningDaysBefore`, prueba de envío y `AdminEmailTemplatesSection.tsx` (10 plantillas editables/activables).
      - *Integración Roblox (Open Cloud)*: `robloxOpenCloudKey`, `robloxCreatorType` y `robloxCreatorId`.
      - *Pasarelas y Webhooks*: Credenciales PayPal / Binance Pay + URLs copiables de webhooks (`/api/webhooks/paypal`, `/api/webhooks/binance-pay`).
-- **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus`, con botón discreto **`? Ver Tutorial`** (`TutorialButton.tsx` + `data/streamerTutorials.ts`) en la cabecera de cada sección que abre un panel lateral interactivo paso a paso:
-  - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real, Simulador y tutorial paso a paso.
-  - **`games` (Juegos Disponibles)**: Catálogo interactivo con portada `imageUrl`, badge `BETA`, etiqueta de planes incluidos, botón secundario **"Ver en Roblox"** (`game.robloxUrl` en nueva pestaña, visible únicamente con acceso/suscripción activa), botón **"Reportar / Sugerir"** (`GameFeedbackModal.tsx`), botones de acceso/suscripción y tutorial de sección.
+- **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus`, con posicionamiento multi-juego (`WEB` + `ROBLOX`) en textos, tutoriales y traducciones (`es.ts` / `en.ts`), y botón discreto **`? Ver Tutorial`** (`TutorialButton.tsx` + `data/streamerTutorials.ts`) en la cabecera de cada sección:
+  - **`dashboard` (Control en Vivo)**: Conectar/Desconectar TikTok Live, Play/Pause/Stop, Limpiar Cola propia, Feed en tiempo real, Simulador y tutorial paso a paso. Cuando el juego activo es `WEB`, oculta cualquier aviso, etiqueta o referencia a Roblox y muestra en su lugar el estado de conexión en tiempo real con el juego web (`webGameConnected` / `webGameConnectedCount` vía Socket.IO) y el botón directo **"Abrir Juego"**.
+  - **`games` (Juegos Disponibles)**: Catálogo interactivo con **barra de pestañas de filtro (`Todos` | `Juegos Web` | `Juegos Roblox`)** con contadores, badge discreto por tarjeta (`WEB` / `ROBLOX`), portada `imageUrl`, badge `BETA`, etiqueta de planes incluidos y **botones condicionales por plataforma**: en `WEB` muestra el botón principal **"Abrir Juego"** (`playUrl` en nueva pestaña autenticada con token/usuario) sin ninguna referencia a Roblox; en `ROBLOX` muestra **"Ver en Roblox"** (`game.robloxUrl`) sin botón de juego web; más botón **"Reportar / Sugerir"** (`GameFeedbackModal.tsx`) y tutorial de sección.
   - **`configurator` (Regalos y Reglas)**: Edición en caliente de `sabotageColumnTitle` / `helpColumnTitle`, columnas separadas por bando, catálogo visual y **modal simplificado de Crear / Editar Regla** sin campos técnicos (`Gift ID`, nombre/monedas manuales ni parámetros JSON), con selector visual de regalo oficial (solo lectura), selector visual de acciones agrupado en **Ayudas** y **Sabotajes** (heredando automáticamente los parámetros globales configurados por el Admin), interruptor simple **Activa / Inactiva** y tutorial interactivo.
-  - **`profile` (Mi Perfil)**: Alias único, `@usuario_tiktok` con botón **"Sincronizar regalos de mi cuenta TikTok"**, `robloxUsername` con verificación y avatar oficial, selector de país buscable (`CountrySelector` con `ALL_COUNTRIES`), tutorial de vinculación y Zona de Peligro (**"Eliminar mi cuenta"**).
+  - **`profile` (Mi Perfil)**: Alias único, `@usuario_tiktok` con botón **"Sincronizar regalos de mi cuenta TikTok"**, `robloxUsername` marcado explícitamente como **"(Opcional — Solo necesario para juegos de Roblox)"** con verificación y avatar oficial, selector de país buscable (`CountrySelector` con `ALL_COUNTRIES`), tutorial de vinculación y Zona de Peligro (**"Eliminar mi cuenta"**).
   - **`subscriptions` (Suscripción)**: Plan activo o `PRUEBA GRATUITA`, días de prueba `$0`, precios y descuentos condicionados según elegibilidad real del usuario (`isDiscountEligible` + etiquetas *"Descuento 1ra compra"* / *"Oferta por tiempo limitado"*), upgrades con prorrateo, PayPal, Binance Pay, pagos manuales y tutorial interactivo.
+
+## 5.1 Juegos Web Interactivos (`games/web/*`)
+- **`Robot Cleaner 2D` (`games/web/robot-cleaner/`, slug `robot-cleaner`, `platform: 'WEB'`)**:
+  - Juego web vertical **9:16** a 60 FPS integrado con `@tiksync/web-sdk` y 10 acciones interactivas (5 Sabotajes + 5 Ayudas).
+  - **Layout despejado sin superposiciones sobre el tablero**: el lienzo `9:16` (`#stage-frame`) permanece 100% libre de paneles flotantes encima de las baldosas; el panel sincronizado de **Sabotajes y Ayudas** (`#gifts-overlay`) vive en un **panel lateral externo acoplado** a la derecha del lienzo en escritorio/OBS y se transforma en una **barra inferior compacta** en pantallas estrechas/verticales sin invadir el área de movimiento del robot.
 
 ## 6. Reglas de Desarrollo y Calidad
 - TypeScript estricto (`strict: true`), sin `any` injustificados.

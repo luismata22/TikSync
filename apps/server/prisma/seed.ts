@@ -228,7 +228,7 @@ const LEGACY_ACTION_MIGRATION_MAP: Readonly<Record<string, string>> = {
 };
 
 /**
- * Catálogo oficial de 10 acciones interactivas de "Robot Cleaner" (5 Sabotajes + 5 Ayudas).
+ * Catálogo oficial de 10 acciones interactivas de "Robot Cleaner 2D" (5 Sabotajes + 5 Ayudas).
  */
 const ROBOT_CLEANER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   // --- 5 SABOTAJES ---
@@ -582,7 +582,9 @@ async function main(): Promise<void> {
   const gameSlug = 'obby-caotico-tiktok';
   const game = await prisma.game.upsert({
     where: { slug: gameSlug },
-    update: {},
+    update: {
+      platform: 'ROBLOX',
+    },
     create: {
       name: 'Obby Caótico TikTok',
       slug: gameSlug,
@@ -591,6 +593,7 @@ async function main(): Promise<void> {
       thumbnailUrl: null,
       imageUrl: null,
       isBeta: true,
+      platform: 'ROBLOX',
       robloxUniverseId: null,
       robloxPlaceId: null,
       apiKey: generateGameApiKey(),
@@ -741,7 +744,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // 7.1 Registrar juego web "Robot Cleaner" (idempotente con upsert) + 10 acciones interactivas
+  // 7.1 Registrar juego web "Robot Cleaner 2D" (idempotente con upsert) + 10 acciones interactivas
   const robotCleanerSlug = 'robot-cleaner';
   const defaultRobotPlayUrl =
     process.env['ROBOT_CLEANER_PLAY_URL']?.trim() || '/play/robot-cleaner/';
@@ -753,16 +756,22 @@ async function main(): Promise<void> {
   const robotCleanerGame = await prisma.game.upsert({
     where: { slug: robotCleanerSlug },
     update: {
+      name: 'Robot Cleaner 2D',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
       ...(existingRobotCleaner?.playUrl ? {} : { playUrl: defaultRobotPlayUrl }),
     },
     create: {
-      name: 'Robot Cleaner',
+      name: 'Robot Cleaner 2D',
       slug: robotCleanerSlug,
       description:
         'Juego web vertical 9:16 a 60 FPS para TikTok Live: limpia baldosas llenas de barro con tu Robot Aspiradora mientras el chat lanza sabotajes o invoca escuadrones de mini-robots en tiempo real.',
       thumbnailUrl: null,
       imageUrl: null,
       isBeta: false,
+      platform: 'WEB',
       robloxUniverseId: null,
       robloxPlaceId: null,
       robloxUrl: null,
@@ -803,7 +812,7 @@ async function main(): Promise<void> {
     robotActionMap.set(saved.actionKey, saved.id);
   }
   console.log(
-    `Acciones de Robot Cleaner sincronizadas: ${robotActionMap.size} acciones (5 Sabotajes, 5 Ayudas).`,
+    `Acciones de Robot Cleaner 2D sincronizadas: ${robotActionMap.size} acciones (5 Sabotajes, 5 Ayudas).`,
   );
 
   await prisma.streamerGameConfig.upsert({
@@ -965,7 +974,7 @@ async function main(): Promise<void> {
       });
     }
     console.log(
-      `Mapeos de ejemplo de Robot Cleaner creados para ${streamerUser.email}: ${ROBOT_EXAMPLE_MAPPINGS.length} reglas.`,
+      `Mapeos de ejemplo de Robot Cleaner 2D creados para ${streamerUser.email}: ${ROBOT_EXAMPLE_MAPPINGS.length} reglas.`,
     );
   }
 

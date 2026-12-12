@@ -288,8 +288,8 @@ export function GameFeedbackModal({ open, game, onClose }: GameFeedbackModalProp
                       <p className="text-xs font-bold text-white">{t('feedback.typeBug')}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
                         {tr(
-                          'Fallos en acciones, eventos que no se disparan o bugs en Roblox.',
-                          'Action glitches, events not firing, or bugs inside Roblox.',
+                          'Fallos en acciones, eventos que no se disparan o bugs dentro del juego.',
+                          'Action glitches, events not firing, or bugs inside the game.',
                         )}
                       </p>
                     </div>
