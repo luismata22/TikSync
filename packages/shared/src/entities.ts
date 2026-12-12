@@ -256,6 +256,7 @@ export const GameSchema = z.object({
   robloxUniverseId: z.string().max(64).nullable(),
   robloxPlaceId: z.string().max(64).nullable(),
   robloxUrl: z.string().nullable(),
+  playUrl: z.string().nullable().optional().default(null),
   apiKey: z.string().min(16),
   isActive: z.boolean(),
   deliveryMode: DeliveryModeSchema,
@@ -327,6 +328,29 @@ export const CreateGameSchema = z.object({
     .refine((val) => /^https?:\/\//i.test(val), {
       message: 'La URL del juego en Roblox debe comenzar con http:// o https://',
     })
+    .nullable()
+    .optional(),
+  playUrl: z
+    .string()
+    .trim()
+    .max(500, 'La URL del juego web es demasiado larga')
+    .refine(
+      (val) => {
+        if (val.startsWith('/')) {
+          return val.length > 1 && !val.startsWith('//');
+        }
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      {
+        message:
+          'La URL del juego web debe ser una URL http(s):// válida o una ruta relativa como /play/nombre-juego',
+      },
+    )
     .nullable()
     .optional(),
   isActive: z.boolean().default(true),

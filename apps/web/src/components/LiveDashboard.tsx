@@ -3,6 +3,7 @@ import type { EventLogStatus, InteractionState, TikTokConnectionStatus } from '@
 import {
   Activity,
   AlertTriangle,
+  ExternalLink,
   Eye,
   Flame,
   Gamepad2,
@@ -21,7 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTranslation } from '../i18n';
-import { api } from '../lib/api';
+import { api, buildWebGameLaunchUrl } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GiftAvatar } from './GiftAvatar';
 import { TutorialButton } from './TutorialButton';
@@ -64,6 +65,7 @@ interface LiveDashboardProps {
 export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
   const { t, tr, locale } = useTranslation();
   const user = useTikSyncStore((s) => s.user);
+  const token = useTikSyncStore((s) => s.token);
   const games = useTikSyncStore((s) => s.games);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectedGameDetail = useTikSyncStore((s) => s.selectedGameDetail);
@@ -260,6 +262,23 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <TutorialButton section="live" />
+          {selectedGameDetail?.playUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                const url = buildWebGameLaunchUrl(
+                  selectedGameDetail.playUrl!,
+                  selectedGameDetail.id,
+                  token,
+                );
+                window.open(url, '_blank', 'noopener');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-2 text-xs font-bold text-zinc-950 transition hover:brightness-110"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              {t('games.playWebGame')}
+            </button>
+          )}
           <Gamepad2 className="h-4 w-4 text-fuchsia-400" />
           <select
             value={selectedGameId ?? ''}
@@ -281,38 +300,49 @@ export function LiveDashboard({ onOpenProfile }: LiveDashboardProps) {
         </div>
       </div>
 
-      {/* Aviso si falta vincular Roblox o TikTok */}
-      {(!user?.robloxUsername || !user?.tiktokUsername) && (
-        <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-            <div className="text-sm">
-              <p className="font-semibold text-amber-200">
-                {tr('Completa tu perfil de conexión', 'Complete your connection profile')}
-              </p>
-              <p className="text-xs text-amber-200/80">
-                {!user?.robloxUsername
-                  ? tr(
-                      'Aún no has vinculado tu usuario de Roblox (`robloxUsername`). Configúralo para que las acciones se dirijan a tu jugador.',
-                      'You have not linked your Roblox username yet (`robloxUsername`). Set it up so actions target your player.',
-                    )
-                  : tr(
-                      'Configura tu @usuario de TikTok en tu perfil para sincronizar regalos y conectar más rápido.',
-                      'Set your TikTok @username in your profile to sync gifts and connect faster.',
-                    )}
-              </p>
+      {/* Aviso si falta vincular Roblox (en juegos de Roblox) o TikTok */}
+      {(() => {
+        const isPureWebSelected = Boolean(
+          selectedGameDetail?.playUrl &&
+            !selectedGameDetail?.robloxPlaceId &&
+            !selectedGameDetail?.robloxUrl,
+        );
+        const needsRoblox = !isPureWebSelected && !user?.robloxUsername;
+        const needsTikTok = !user?.tiktokUsername;
+        if (!needsRoblox && !needsTikTok) return null;
+
+        return (
+          <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+              <div className="text-sm">
+                <p className="font-semibold text-amber-200">
+                  {tr('Completa tu perfil de conexión', 'Complete your connection profile')}
+                </p>
+                <p className="text-xs text-amber-200/80">
+                  {needsRoblox
+                    ? tr(
+                        'Aún no has vinculado tu usuario de Roblox (`robloxUsername`). Configúralo para que las acciones se dirijan a tu jugador.',
+                        'You have not linked your Roblox username yet (`robloxUsername`). Set it up so actions target your player.',
+                      )
+                    : tr(
+                        'Configura tu @usuario de TikTok en tu perfil para sincronizar regalos y conectar más rápido.',
+                        'Set your TikTok @username in your profile to sync gifts and connect faster.',
+                      )}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-600 tiksync-on-solid"
+            >
+              <UserCheck className="h-4 w-4" />
+              {tr('Ir a Mi Perfil', 'Go to My Profile')}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-600 tiksync-on-solid"
-          >
-            <UserCheck className="h-4 w-4" />
-            {tr('Ir a Mi Perfil', 'Go to My Profile')}
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Métricas rápidas */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

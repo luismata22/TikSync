@@ -14,6 +14,7 @@ import { prisma } from '../db/prisma.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { sessionStateService } from '../services/sessionState.js';
 import { subscriptionService } from '../services/subscriptionService.js';
+import { buildGameActionShortDetail, resolveGameActionType } from '../services/webGameBridge.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 
 export const robloxRouter = Router();
@@ -238,143 +239,16 @@ robloxRouter.get(
   }),
 );
 
-/**
- * Determina el tipo normalizado de acción ('SABOTAGE' | 'HELP') a partir de la categoría y clave.
- */
 function resolveActionType(category: string, actionKey: string): 'SABOTAGE' | 'HELP' {
-  const catLower = category.toLowerCase();
-  if (catLower.includes('sabot')) {
-    return 'SABOTAGE';
-  }
-  const sabotageKeys = new Set([
-    // Catálogo oficial de 8 Sabotajes (Obby Caótico TikTok)
-    'SUKUNA_SLASH',
-    'FRIEZA_DEATH_BEAM',
-    'MAJIN_EXPLOSION',
-    'MADARA_METEOR',
-    'DEIDARA_BOMBS',
-    'DOUMA_ICE_FLOOR',
-    'AKAZA_GRAVITY',
-    'DEMON_CURSE_SIZE',
-    // Claves legacy retrocompatibles
-    'SPAWN_TNT',
-    'METEOR_SHOWER',
-    'LOW_GRAVITY',
-    'HIGH_GRAVITY',
-    'GIANT_OR_TINY',
-    'SLIPPERY_FLOOR',
-    'PUSH_BACK',
-    'PUSH_PLAYER',
-    'SPAWN_BOULDER',
-  ]);
-  return sabotageKeys.has(actionKey) ? 'SABOTAGE' : 'HELP';
+  return resolveGameActionType(category, actionKey);
 }
 
-/**
- * Construye una etiqueta corta y llamativa con el efecto/valor de la acción para el overlay de Roblox.
- */
 function buildActionShortDetail(
   actionKey: string,
   displayName: string,
   params: ActionParams,
 ): string {
-  const readNum = (key: string): number | null => {
-    const raw = params[key];
-    return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
-  };
-  const readStr = (key: string): string => {
-    const raw = params[key];
-    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  };
-
-  switch (actionKey) {
-    // --- 8 SABOTAJES OFICIALES ---
-    case 'SUKUNA_SLASH': {
-      const rollback = readNum('rollbackStages') ?? 0;
-      return rollback >= 1 ? `Sukuna Corte (-${Math.floor(rollback)})` : 'Corte Sukuna';
-    }
-    case 'FRIEZA_DEATH_BEAM': {
-      const rollback = readNum('rollbackStages') ?? 0;
-      return rollback >= 1 ? `Rayo Frieza (-${Math.floor(rollback)})` : 'Rayo Frieza';
-    }
-    case 'MAJIN_EXPLOSION':
-      return 'Onda Majin Buu';
-    case 'MADARA_METEOR':
-    case 'METEOR_SHOWER': {
-      const count = readNum('meteorCount') ?? 7;
-      return `Meteoros x${Math.max(1, Math.floor(count))}`;
-    }
-    case 'DEIDARA_BOMBS':
-    case 'SPAWN_TNT': {
-      const amount = readNum('amount') ?? 3;
-      return `Bombas x${Math.max(1, Math.floor(amount))}`;
-    }
-    case 'DOUMA_ICE_FLOOR':
-    case 'SLIPPERY_FLOOR': {
-      const dur = readNum('duration') ?? 10;
-      return `Hielo ${Math.floor(dur)}s`;
-    }
-    case 'AKAZA_GRAVITY':
-    case 'LOW_GRAVITY':
-    case 'HIGH_GRAVITY': {
-      const mode = readStr('mode');
-      const dur = readNum('duration') ?? 10;
-      const label = actionKey === 'HIGH_GRAVITY' || mode === 'high' ? 'Grav. Pesada' : 'Grav. Lunar';
-      return `${label} ${Math.floor(dur)}s`;
-    }
-    case 'DEMON_CURSE_SIZE':
-    case 'GIANT_OR_TINY': {
-      const mode = readStr('mode');
-      if (mode === 'giant') return 'Gigante';
-      if (mode === 'tiny') return 'Miniatura';
-      return 'Gigante / Mini';
-    }
-    case 'PUSH_BACK':
-    case 'PUSH_PLAYER': {
-      const char = readStr('character');
-      const rollback = readNum('rollbackStages') ?? 0;
-      const name = char === 'goku' ? 'Kamehameha' : char === 'naruto' ? 'Rasengan' : 'Empujón Anime';
-      return rollback >= 1 ? `${name} (-${Math.floor(rollback)})` : name;
-    }
-
-    // --- 8 AYUDAS OFICIALES ---
-    case 'GOKU_KAMEHAMEHA_BRIDGE':
-    case 'SPAWN_BRIDGE': {
-      const dur = readNum('duration') ?? 14;
-      return `Puente Goku ${Math.floor(dur)}s`;
-    }
-    case 'SUPER_SAIYAN_BOOST':
-    case 'SUPER_SPEED': {
-      const dur = readNum('duration') ?? 12;
-      return `Super Saiyajin ${Math.floor(dur)}s`;
-    }
-    case 'RENGOKU_FLAME_DASH': {
-      const dur = readNum('duration') ?? 10;
-      return `Llama Rengoku ${Math.floor(dur)}s`;
-    }
-    case 'GOJO_INFINITY_SHIELD':
-    case 'GIVE_SHIELD': {
-      const charges = readNum('charges') ?? 2;
-      return `Infinito Gojo x${Math.max(1, Math.floor(charges))}`;
-    }
-    case 'SHINOBU_HEAL_CHECKPOINT':
-    case 'HEAL_AND_CHECKPOINT':
-      return 'Curar + Save';
-    case 'NARUTO_CLONE_RESCUE':
-    case 'SPAWN_PET_HELPER':
-      return 'Rescate Naruto';
-    case 'GYOMEI_STONE_GUARD': {
-      const dur = readNum('duration') ?? 14;
-      return `Roca Gyomei ${Math.floor(dur)}s`;
-    }
-    case 'NIMBUS_SKIP_CHECKPOINT':
-    case 'SKIP_STAGE': {
-      const stages = Math.max(1, Math.floor(readNum('stages') ?? 1));
-      return `+${stages} Checkpoint`;
-    }
-    default:
-      return displayName.length > 22 ? `${displayName.slice(0, 21)}…` : displayName;
-  }
+  return buildGameActionShortDetail(actionKey, displayName, params);
 }
 
 /**

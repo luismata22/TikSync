@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import { createCorsOptions } from './config/cors.js';
@@ -75,6 +78,24 @@ export function createApp(): Express {
 
   // Puente Multi-Streamer para servidores de Roblox (autenticado por x-game-api-key)
   app.use('/api/roblox', robloxRouter);
+
+  // Servidor estático integrado para Juegos Web compilados en games/web/<slug>/dist
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const webGamesRootDir = path.resolve(currentDir, '../../../games/web');
+  if (fs.existsSync(webGamesRootDir)) {
+    for (const entry of fs.readdirSync(webGamesRootDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
+      const distDir = path.join(webGamesRootDir, entry.name, 'dist');
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        const mountPath = `/play/${entry.name}`;
+        app.use(mountPath, express.static(distDir));
+        app.get(`${mountPath}/*`, (_req, res) => {
+          res.sendFile(indexHtml);
+        });
+      }
+    }
+  }
 
   // Manejo de rutas API inexistentes
   app.use('/api', (_req, res) => {

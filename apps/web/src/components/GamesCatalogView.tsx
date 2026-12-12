@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FlaskConical,
   Gamepad2,
+  Globe,
   Layers,
   Lock,
   MessageSquareWarning,
@@ -12,6 +13,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { useTranslation } from '../i18n';
+import { buildWebGameLaunchUrl } from '../lib/api';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { GameFeedbackModal, type FeedbackTargetGame } from './GameFeedbackModal';
 import { TutorialButton } from './TutorialButton';
@@ -34,6 +36,7 @@ export function GamesCatalogView({
 }: GamesCatalogViewProps) {
   const { t, tr } = useTranslation();
   const games = useTikSyncStore((s) => s.games);
+  const token = useTikSyncStore((s) => s.token);
   const selectedGameId = useTikSyncStore((s) => s.selectedGameId);
   const selectGame = useTikSyncStore((s) => s.selectGame);
   const pushToast = useTikSyncStore((s) => s.pushToast);
@@ -52,6 +55,20 @@ export function GamesCatalogView({
       tr(`Juego activo seleccionado: ${gameName}`, `Active game selected: ${gameName}`),
     );
     next?.();
+  };
+
+  const handleOpenWebGame = (gameId: string, gameName: string, playUrl: string): void => {
+    const launchUrl = buildWebGameLaunchUrl(playUrl, gameId, token);
+    // Abrir sincrónicamente en el evento de clic para evitar bloqueo de popups del navegador
+    window.open(launchUrl, '_blank', 'noopener');
+    void selectGame(gameId, true);
+    pushToast(
+      'success',
+      tr(
+        `Abriendo "${gameName}" sincronizado con tu sesión...`,
+        `Opening "${gameName}" synced with your session...`,
+      ),
+    );
   };
 
   return (
@@ -80,7 +97,21 @@ export function GamesCatalogView({
             const isSelected = game.id === selectedGameId && game.hasAccess;
             const showCoverImage = Boolean(game.imageUrl) && !brokenImages[game.id];
 
-            return (
+            const handleOpenWebGame = (gameId: string, gameName: string, playUrl: string): void => {
+    const launchUrl = buildWebGameLaunchUrl(playUrl, gameId, token);
+    // Abrir sincrónicamente en el evento de clic para evitar bloqueo de popups del navegador
+    window.open(launchUrl, '_blank', 'noopener');
+    void selectGame(gameId, true);
+    pushToast(
+      'success',
+      tr(
+        `Abriendo "${gameName}" sincronizado con tu sesión...`,
+        `Opening "${gameName}" synced with your session...`,
+      ),
+    );
+  };
+
+  return (
               <div
                 key={game.id}
                 className={`flex flex-col justify-between overflow-hidden rounded-2xl border transition ${
@@ -144,7 +175,15 @@ export function GamesCatalogView({
                     )}
 
                     <div>
-                      <h3 className="text-base font-bold text-white">{game.name}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-bold text-white">{game.name}</h3>
+                        {(game.isWebGame || Boolean(game.playUrl)) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300 uppercase">
+                            <Globe className="h-2.5 w-2.5" />
+                            WEB
+                          </span>
+                        )}
+                      </div>
                       <p className="font-mono text-[11px] text-zinc-500">{game.slug}</p>
                       <p className="mt-2 text-xs leading-relaxed text-zinc-400">
                         {game.description ||
@@ -192,6 +231,20 @@ export function GamesCatalogView({
                   <div className="mt-5 flex flex-wrap gap-2 border-t border-zinc-800/80 pt-4">
                     {game.hasAccess ? (
                       <>
+                        {game.playUrl && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenWebGame(game.id, game.name, game.playUrl!)}
+                            title={tr(
+                              'Abrir este juego web en una pestaña nueva con tu sesión sincronizada',
+                              'Open this web game in a new tab synced with your session',
+                            )}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-2 text-xs font-bold text-zinc-950 shadow-md shadow-emerald-950/30 transition hover:brightness-110"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            {t('games.playWebGame')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void handleSelectAndGo(game.id, game.name, onOpenLive)}

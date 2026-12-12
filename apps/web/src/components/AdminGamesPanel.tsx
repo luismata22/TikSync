@@ -9,6 +9,7 @@ import {
   Flame,
   FlaskConical,
   Gamepad2,
+  Globe,
   Image as ImageIcon,
   KeyRound,
   Link2,
@@ -21,7 +22,12 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from '../i18n';
-import { api, type AdminGameDetail, type AdminGameSummary } from '../lib/api';
+import {
+  api,
+  buildWebGameLaunchUrl,
+  type AdminGameDetail,
+  type AdminGameSummary,
+} from '../lib/api';
 import {
   formatFileSizeKb,
   optimizeGameCoverImage,
@@ -42,6 +48,7 @@ interface GameFormState {
   robloxPlaceId: string;
   robloxUniverseId: string;
   robloxUrl: string;
+  playUrl: string;
   deliveryMode: DeliveryMode;
   isActive: boolean;
 }
@@ -66,6 +73,7 @@ const EMPTY_GAME_FORM: GameFormState = {
   robloxPlaceId: '',
   robloxUniverseId: '',
   robloxUrl: '',
+  playUrl: '',
   deliveryMode: 'POLLING',
   isActive: true,
 };
@@ -268,6 +276,7 @@ export function AdminGamesPanel() {
       robloxPlaceId: detail.robloxPlaceId ?? '',
       robloxUniverseId: detail.robloxUniverseId ?? '',
       robloxUrl: detail.robloxUrl ?? '',
+      playUrl: detail.playUrl ?? '',
       deliveryMode: detail.deliveryMode,
       isActive: detail.isActive,
     });
@@ -374,6 +383,7 @@ export function AdminGamesPanel() {
         robloxPlaceId: gameForm.robloxPlaceId.trim() || null,
         robloxUniverseId: gameForm.robloxUniverseId.trim() || null,
         robloxUrl: gameForm.robloxUrl.trim() || null,
+        playUrl: gameForm.playUrl.trim() || null,
         deliveryMode: gameForm.deliveryMode,
         isActive: gameForm.isActive,
       };
@@ -557,6 +567,11 @@ export function AdminGamesPanel() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="truncate text-sm font-bold text-white">{g.name}</p>
+                        {g.playUrl && (
+                          <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300 uppercase">
+                            WEB
+                          </span>
+                        )}
                         {g.isBeta && (
                           <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 uppercase">
                             {t('common.beta')}
@@ -626,6 +641,23 @@ export function AdminGamesPanel() {
                           <ExternalLink className="h-3.5 w-3.5" />
                           {tr('Ver en Roblox', 'View on Roblox')}
                         </a>
+                      )}
+                      {selectedDetail.playUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = buildWebGameLaunchUrl(
+                              selectedDetail.playUrl!,
+                              selectedDetail.id,
+                              null,
+                            );
+                            window.open(url, '_blank', 'noopener');
+                          }}
+                          className="mt-1.5 ml-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-300 hover:text-emerald-200 hover:underline"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          {t('games.playWebGame')}
+                        </button>
                       )}
                       {selectedDetail.imageUrl && (
                         <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
@@ -1057,18 +1089,34 @@ export function AdminGamesPanel() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                  <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
-                  {tr('URL del Juego en Roblox (opcional)', 'Roblox Game URL (optional)')}
-                </label>
-                <input
-                  type="url"
-                  value={gameForm.robloxUrl}
-                  onChange={(e) => setGameForm((p) => ({ ...p, robloxUrl: e.target.value }))}
-                  placeholder="https://www.roblox.com/games/..."
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                    <Globe className="h-3.5 w-3.5 text-emerald-400" />
+                    {tr('URL del Juego Web (`playUrl`, opc.)', 'Web Game URL (`playUrl`, opt.)')}
+                  </label>
+                  <input
+                    type="text"
+                    value={gameForm.playUrl}
+                    onChange={(e) => setGameForm((p) => ({ ...p, playUrl: e.target.value }))}
+                    placeholder="/play/robot-cleaner/"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                    <ExternalLink className="h-3.5 w-3.5 text-cyan-400" />
+                    {tr('URL en Roblox (opcional)', 'Roblox Game URL (optional)')}
+                  </label>
+                  <input
+                    type="url"
+                    value={gameForm.robloxUrl}
+                    onChange={(e) => setGameForm((p) => ({ ...p, robloxUrl: e.target.value }))}
+                    placeholder="https://www.roblox.com/games/..."
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                  />
+                </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-3">

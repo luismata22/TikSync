@@ -227,6 +227,95 @@ const LEGACY_ACTION_MIGRATION_MAP: Readonly<Record<string, string>> = {
   SPAWN_PET_HELPER: 'NARUTO_CLONE_RESCUE',
 };
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Robot Cleaner" (5 Sabotajes + 5 Ayudas).
+ */
+const ROBOT_CLEANER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 SABOTAJES ---
+  {
+    actionKey: 'MUD_SPLASH',
+    displayName: '💩 Salpicadura de Barro',
+    description:
+      'Lanza manchas grandes de barro sobre zonas ya limpias aumentando el contador DIRT LEFT.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ splatCount: 3, dirtAmount: 1200 }),
+  },
+  {
+    actionKey: 'SOCK_JAM',
+    displayName: '🧦 Atasco de Calcetín',
+    description:
+      'Lanza un calcetín/cable al robot que atasca los cepillos por 6 segundos reduciendo su velocidad al 15%.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 6 }),
+  },
+  {
+    actionKey: 'TRASH_RAIN',
+    displayName: '🗑️ Lluvia de Basura',
+    description:
+      'Desata una lluvia continua de basura, vasos y papeles por todo el mapa durante 8 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+  {
+    actionKey: 'SHRINK_ROBOT',
+    displayName: '🔽 Mini Robot (50%)',
+    description:
+      'Reduce el tamaño del robot aspiradora y su radio de limpieza a la mitad por 10 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 10 }),
+  },
+  {
+    actionKey: 'REVERSE_CONTROLS',
+    displayName: '💫 Controles Invertidos',
+    description:
+      'Confunde e invierte temporalmente el giro y la dirección del robot aspiradora durante 8 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+
+  // --- 5 AYUDAS ---
+  {
+    actionKey: 'ROBOT_SQUAD',
+    displayName: '🤖 Escuadrón Mini-Robots',
+    description:
+      'Invoca 3 mini-robots autónomos con el avatar y nombre del espectador que ayudan a limpiar por 15 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 3, duration: 15 }),
+  },
+  {
+    actionKey: 'TURBO_BOOST',
+    displayName: '🔥 Turbo Neón x2',
+    description:
+      'Duplica la velocidad y el radio de limpieza con estela de fuego y neón durante 12 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'MOP_MODE',
+    displayName: '🧽 Modo Mopa Gigante',
+    description:
+      'Activa el accesorio de Mopa Gigante (limpia el triple de ancho y deja brillo extra) por 12 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'CLEAN_BOMB',
+    displayName: '🫧 Bomba de Espuma',
+    description:
+      'Detona una bomba de espuma gigante que limpia instantáneamente un área circular enorme (-1,500 de suciedad).',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ cleanAmount: 1500 }),
+  },
+  {
+    actionKey: 'SHIELD_BUBBLE',
+    displayName: '🛡️ Escudo Burbuja',
+    description:
+      'Activa un escudo azul alrededor del robot que bloquea automáticamente los próximos 2 sabotajes del chat.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ charges: 2 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -652,6 +741,234 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.1 Registrar juego web "Robot Cleaner" (idempotente con upsert) + 10 acciones interactivas
+  const robotCleanerSlug = 'robot-cleaner';
+  const defaultRobotPlayUrl =
+    process.env['ROBOT_CLEANER_PLAY_URL']?.trim() || '/play/robot-cleaner/';
+  const existingRobotCleaner = await prisma.game.findUnique({
+    where: { slug: robotCleanerSlug },
+    select: { playUrl: true },
+  });
+
+  const robotCleanerGame = await prisma.game.upsert({
+    where: { slug: robotCleanerSlug },
+    update: {
+      ...(existingRobotCleaner?.playUrl ? {} : { playUrl: defaultRobotPlayUrl }),
+    },
+    create: {
+      name: 'Robot Cleaner',
+      slug: robotCleanerSlug,
+      description:
+        'Juego web vertical 9:16 a 60 FPS para TikTok Live: limpia baldosas llenas de barro con tu Robot Aspiradora mientras el chat lanza sabotajes o invoca escuadrones de mini-robots en tiempo real.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultRobotPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${robotCleanerGame.name} (${robotCleanerGame.slug} -> ${robotCleanerGame.playUrl})`,
+  );
+
+  const robotActionMap = new Map<string, string>();
+  for (const action of ROBOT_CLEANER_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: robotCleanerGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: robotCleanerGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    robotActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Robot Cleaner sincronizadas: ${robotActionMap.size} acciones (5 Sabotajes, 5 Ayudas).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: robotCleanerGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: robotCleanerGame.id,
+      sabotageColumnTitle: 'SABOTAJES',
+      helpColumnTitle: 'AYUDAS',
+    },
+  });
+
+  const ROBOT_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    {
+      actionKey: 'MUD_SPLASH',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 800,
+      priority: 15,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TURBO_BOOST',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 15,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'REVERSE_CONTROLS',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 20,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SOCK_JAM',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 35,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'MOP_MODE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SHIELD_BUBBLE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 3000,
+      priority: 45,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TRASH_RAIN',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 70,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'ROBOT_SQUAD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 85,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'CLEAN_BOMB',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SHRINK_ROBOT',
+      eventType: 'LIKE_THRESHOLD',
+      threshold: 100,
+      cooldownMs: 4000,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingRobotMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: robotCleanerGame.id,
+    },
+  });
+
+  if (existingRobotMappings === 0) {
+    for (const mapping of ROBOT_EXAMPLE_MAPPINGS) {
+      const gameActionId = robotActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: robotCleanerGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Robot Cleaner creados para ${streamerUser.email}: ${ROBOT_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -687,7 +1004,7 @@ async function main(): Promise<void> {
     where: { name: 'Plan Básico' },
     update: {
       planGames: {
-        connect: [{ id: game.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
       },
     },
     create: {
@@ -701,7 +1018,7 @@ async function main(): Promise<void> {
       freeDaysCondition: 'NONE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
       },
     },
   });
@@ -710,7 +1027,7 @@ async function main(): Promise<void> {
     where: { name: 'Plan Pro Caos' },
     update: {
       planGames: {
-        connect: [{ id: game.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
       },
     },
     create: {
@@ -724,7 +1041,7 @@ async function main(): Promise<void> {
       freeDaysCondition: 'FIRST_PURCHASE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
       },
     },
   });

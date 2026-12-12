@@ -1,10 +1,16 @@
 import type { Game } from '@prisma/client';
-import type { EventLogStatus, LiveFeedEvent, RobloxQueuedEvent } from '@tiksync/shared';
+import type {
+  EventLogStatus,
+  LiveFeedEvent,
+  RobloxQueuedEvent,
+  WebGameEventPayload,
+} from '@tiksync/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { realtimeHub } from '../realtime/socket.js';
 import { eventQueueService } from './eventQueue.js';
 import { sessionStateService } from './sessionState.js';
+import { resolveGameActionType } from './webGameBridge.js';
 
 const OPEN_CLOUD_TOPIC = 'TikTokEvents';
 
@@ -30,6 +36,7 @@ export class RobloxDispatcher {
     queuedEvent: RobloxQueuedEvent,
     actionDisplayName: string,
     summary: string,
+    actionCategory = 'General',
   ): Promise<DispatchResult> {
     // 1. Crear registro de auditoría en EventLog con el mismo UUID del evento
     await prisma.eventLog.create({
@@ -47,11 +54,75 @@ export class RobloxDispatcher {
     });
     sessionStateService.incrementSessionEvents(userId);
 
+    // 2. Despacho instantáneo vía Socket.IO hacia Juegos Web conectados (sdks/web-js)
+    const webGameEvent: WebGameEventPayload = {
+      eventId: queuedEvent.eventId,
+      gameId: game.id,
+      userId,
+      actionKey: queuedEvent.actionKey,
+      actionDisplayName,
+      actionType: resolveGameActionType(actionCategory, queuedEvent.actionKey),
+      params: queuedEvent.params,
+      priority: queuedEvent.priority,
+      summary,
+      source: {
+        eventType: queuedEvent.source.eventType,
+        tiktokUser: queuedEvent.source.tiktokUser,
+        ...(queuedEvent.source.tiktokDisplayName
+          ? { tiktokDisplayName: queuedEvent.source.tiktokDisplayName }
+          : {}),
+        ...(queuedEvent.source.tiktokAvatarUrl !== undefined
+          ? { avatarUrl: queuedEvent.source.tiktokAvatarUrl }
+          : {}),
+        ...(queuedEvent.source.giftId !== undefined ? { giftId: queuedEvent.source.giftId } : {}),
+        ...(queuedEvent.source.giftName ? { giftName: queuedEvent.source.giftName } : {}),
+        ...(queuedEvent.source.giftImageUrl !== undefined
+          ? { giftImageUrl: queuedEvent.source.giftImageUrl }
+          : {}),
+        ...(queuedEvent.source.repeatCount !== undefined
+          ? { repeatCount: queuedEvent.source.repeatCount }
+          : {}),
+        ...(queuedEvent.source.coinValue !== undefined
+          ? { coinValue: queuedEvent.source.coinValue }
+          : {}),
+        ...(queuedEvent.source.comment ? { comment: queuedEvent.source.comment } : {}),
+        ...(queuedEvent.source.likeCount !== undefined
+          ? { likeCount: queuedEvent.source.likeCount }
+          : {}),
+        isSimulated: queuedEvent.source.isSimulated,
+      },
+      createdAt: queuedEvent.createdAt,
+    };
+
+    const deliveredWebSockets = realtimeHub.emitWebGameEvent(userId, game.id, webGameEvent);
+    const isPureWebGame =
+      Boolean(game.playUrl) && !game.robloxPlaceId && !game.robloxUniverseId && !game.robloxUrl;
+
+    if (isPureWebGame) {
+      const nextStatus: EventLogStatus = deliveredWebSockets > 0 ? 'SENT' : 'QUEUED';
+      if (nextStatus === 'SENT') {
+        await prisma.eventLog.update({
+          where: { id: queuedEvent.eventId },
+          data: { status: 'SENT' },
+        });
+      }
+      const userQueueSize = eventQueueService.getSizeForUser(userId, game.id);
+      this.emitFeed(userId, game.id, queuedEvent, actionDisplayName, summary, nextStatus);
+
+      return {
+        eventId: queuedEvent.eventId,
+        status: nextStatus,
+        deliveryMode: game.deliveryMode,
+        queueSize: userQueueSize,
+        targetRobloxUsername: queuedEvent.targetRobloxUsername,
+      };
+    }
+
     if (game.deliveryMode === 'OPEN_CLOUD') {
       return this.dispatchViaOpenCloud(userId, game, queuedEvent, actionDisplayName, summary);
     }
 
-    // Modo POLLING (estrategia principal por lotes)
+    // Modo POLLING (estrategia principal por lotes para Roblox)
     eventQueueService.enqueue(queuedEvent);
     const userQueueSize = eventQueueService.getSizeForUser(userId, game.id);
     sessionStateService.notifyQueueChanged(userId, game.id);

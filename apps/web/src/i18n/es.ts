@@ -319,7 +319,7 @@ export const es = {
 
   // GamesCatalogView
   'games.title': 'Juegos Disponibles',
-  'games.subtitle': 'Explora los juegos oficiales de Roblox integrados con TikSync y gestiona tu acceso.',
+  'games.subtitle': 'Explora los juegos oficiales de Roblox y Juegos Web integrados con TikSync y gestiona tu acceso.',
   'games.empty': 'Aún no hay juegos activos publicados en la plataforma.',
   'games.unlocked': 'Acceso activo',
   'games.locked': 'Requiere suscripción',
@@ -327,6 +327,7 @@ export const es = {
   'games.selectAndPlay': 'Seleccionar y Controlar',
   'games.configureRules': 'Configurar Reglas',
   'games.openInRoblox': 'Ver en Roblox',
+  'games.playWebGame': 'Jugar / Abrir Juego',
   'games.reportOrSuggest': 'Reportar / Sugerir',
   'games.unlockWithPlan': 'Desbloquear con un Plan',
   'games.includedIn': 'Incluido en:',

@@ -25,6 +25,7 @@ export interface IncomingTikTokEvent {
   eventType: EventType;
   tiktokUser: string;
   tiktokDisplayName?: string;
+  tiktokAvatarUrl?: string | null;
   tiktokGiftId?: number;
   tiktokGiftName?: string;
   giftImageUrl?: string | null;
@@ -44,6 +45,7 @@ export interface IncomingTikTokGiftPayload {
   senderUserId: string;
   tiktokUser: string;
   tiktokDisplayName?: string;
+  tiktokAvatarUrl?: string | null;
   giftId: number;
   giftName: string;
   giftImageUrl?: string | null;
@@ -60,6 +62,7 @@ export interface IncomingTikTokLikePayload {
   gameId: string;
   tiktokUser: string;
   tiktokDisplayName?: string;
+  tiktokAvatarUrl?: string | null;
   likeCount: number;
   totalRoomLikes?: number;
 }
@@ -170,6 +173,7 @@ export class EventProcessorService {
         queuedEvent,
         action.displayName,
         summary,
+        action.category,
       );
 
       return {
@@ -239,6 +243,7 @@ export class EventProcessorService {
       eventType: 'GIFT',
       tiktokUser: payload.tiktokUser,
       tiktokDisplayName: payload.tiktokDisplayName,
+      tiktokAvatarUrl: payload.tiktokAvatarUrl,
       tiktokGiftId: payload.giftId,
       tiktokGiftName: payload.giftName,
       giftImageUrl: payload.giftImageUrl,
@@ -322,6 +327,7 @@ export class EventProcessorService {
           eventType: 'GIFT',
           tiktokUser: payload.tiktokUser,
           tiktokDisplayName: payload.tiktokDisplayName,
+          tiktokAvatarUrl: payload.tiktokAvatarUrl,
           giftId: payload.giftId,
           giftName: payload.giftName,
           giftImageUrl: payload.giftImageUrl ?? mapping.giftImageUrl,
@@ -341,6 +347,7 @@ export class EventProcessorService {
           queuedEvent,
           mapping.gameAction.displayName,
           summary,
+          mapping.gameAction.category,
         );
         dispatched.push(result);
       }
@@ -429,6 +436,7 @@ export class EventProcessorService {
         eventType: 'LIKE_THRESHOLD',
         tiktokUser: payload.tiktokUser,
         tiktokDisplayName: payload.tiktokDisplayName,
+        tiktokAvatarUrl: payload.tiktokAvatarUrl,
         likeCount: mapping.threshold,
         isSimulated: false,
       };
@@ -465,6 +473,7 @@ export class EventProcessorService {
           eventType: 'LIKE_THRESHOLD',
           tiktokUser: payload.tiktokUser,
           tiktokDisplayName: payload.tiktokDisplayName,
+          tiktokAvatarUrl: payload.tiktokAvatarUrl,
           likeCount: mapping.threshold,
           isSimulated: false,
         });
@@ -476,6 +485,7 @@ export class EventProcessorService {
           queuedEvent,
           mapping.gameAction.displayName,
           summary,
+          mapping.gameAction.category,
         );
         dispatched.push(result);
       }
@@ -583,6 +593,7 @@ export class EventProcessorService {
         eventType: event.eventType,
         tiktokUser: event.tiktokUser,
         tiktokDisplayName: event.tiktokDisplayName,
+        tiktokAvatarUrl: event.tiktokAvatarUrl,
         giftId: event.tiktokGiftId ?? mapping.tiktokGiftId ?? undefined,
         giftName: event.tiktokGiftName ?? mapping.tiktokGiftName ?? undefined,
         giftImageUrl: event.giftImageUrl ?? mapping.giftImageUrl,
@@ -601,6 +612,7 @@ export class EventProcessorService {
         queuedEvent,
         mapping.gameAction.displayName,
         summary,
+        mapping.gameAction.category,
       );
       dispatched.push(result);
     }
@@ -672,6 +684,7 @@ export class EventProcessorService {
     eventType: EventType;
     tiktokUser: string;
     tiktokDisplayName?: string;
+    tiktokAvatarUrl?: string | null;
     giftId?: number;
     giftName?: string;
     giftImageUrl?: string | null;
@@ -693,6 +706,9 @@ export class EventProcessorService {
         eventType: params.eventType,
         tiktokUser: params.tiktokUser,
         ...(params.tiktokDisplayName ? { tiktokDisplayName: params.tiktokDisplayName } : {}),
+        ...(params.tiktokAvatarUrl !== undefined
+          ? { tiktokAvatarUrl: params.tiktokAvatarUrl }
+          : {}),
         ...(params.giftId !== undefined ? { giftId: params.giftId } : {}),
         ...(params.giftName ? { giftName: params.giftName } : {}),
         ...(params.giftImageUrl !== undefined ? { giftImageUrl: params.giftImageUrl } : {}),
