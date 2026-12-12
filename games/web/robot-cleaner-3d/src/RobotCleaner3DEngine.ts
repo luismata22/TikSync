@@ -173,6 +173,8 @@ export class RobotCleaner3DEngine {
   // Cámara, temblor y bucle 60 FPS
   private readonly cameraTargetPos = new THREE.Vector3();
   private readonly cameraLookTarget = new THREE.Vector3();
+  private readonly cameraLookDesired = new THREE.Vector3();
+  private viewportAspect = 16 / 9;
   private shakeIntensity = 0;
   private elapsedTime = 0;
   private cleanPopCooldown = 0;
@@ -203,7 +205,7 @@ export class RobotCleaner3DEngine {
     this.targetWins = Math.max(1, options.targetWins);
     this.autoMode = options.autoMode;
 
-    // 1. Renderer WebGL optimizado para 60 FPS en 9:16
+    // 1. Renderer WebGL optimizado para 60 FPS a pantalla completa dinámica (landscape y portrait)
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
@@ -215,14 +217,20 @@ export class RobotCleaner3DEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
 
-    // 2. Escena y Cámara 3D arcade en tercera persona inclinada
+    // 2. Escena y Cámara 3D arcade adaptable (panorámica en horizontal / centrada en vertical)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0f172a);
-    this.scene.fog = new THREE.Fog(0xdbeafe, 24, 52);
+    this.scene.fog = new THREE.Fog(0xdbeafe, 28, 64);
 
-    this.camera = new THREE.PerspectiveCamera(52, 9 / 16, 0.2, 100);
-    this.camera.position.set(0, 7.6, 11.2);
-    this.cameraLookTarget.set(0, 0.5, 0);
+    const initialRect = this.canvas.getBoundingClientRect();
+    const initialW = Math.max(1, initialRect.width || window.innerWidth || 1280);
+    const initialH = Math.max(1, initialRect.height || window.innerHeight || 720);
+    this.viewportAspect = initialW / initialH;
+    const initialProfile = this.getCameraProfile(this.viewportAspect);
+
+    this.camera = new THREE.PerspectiveCamera(initialProfile.fov, this.viewportAspect, 0.2, 120);
+    this.camera.position.set(0, initialProfile.camY, 7.2 + initialProfile.camZOffset);
+    this.cameraLookTarget.set(0, initialProfile.lookY, 7.2 + initialProfile.lookZOffset);
 
     // 3. Iluminación luminosa vibrante tipo supermercado arcade
     const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x94a3b8, 1.05);
@@ -304,10 +312,12 @@ export class RobotCleaner3DEngine {
 
   public handleResize(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
+    const width = Math.max(1, Math.floor(rect.width || window.innerWidth));
+    const height = Math.max(1, Math.floor(rect.height || window.innerHeight));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
+    this.viewportAspect = width / height;
+    this.camera.aspect = this.viewportAspect;
     this.camera.updateProjectionMatrix();
   }
 
@@ -612,10 +622,32 @@ export class RobotCleaner3DEngine {
   }
 
   private snapCameraImmediate(): void {
-    const dirX = -Math.sin(this.robotYaw);
-    const dirZ = -Math.cos(this.robotYaw);
-    this.camera.position.set(this.robotX - dirX * 5.2, 6.8, this.robotZ - dirZ * 5.2 + 2.4);
-    this.cameraLookTarget.set(this.robotX + dirX * 2.2, 0.65, this.robotZ + dirZ * 2.2);
+    const profile = this.getCameraProfile(this.viewportAspect);
+    const camX = THREE.MathUtils.clamp(
+      this.robotX * profile.camXFollow,
+      -profile.camXClamp,
+      profile.camXClamp,
+    );
+    const camZ = THREE.MathUtils.clamp(
+      this.robotZ + profile.camZOffset,
+      profile.camZMin,
+      profile.camZMax,
+    );
+    const lookX = THREE.MathUtils.clamp(
+      this.robotX * profile.lookXFollow,
+      -profile.lookXClamp,
+      profile.lookXClamp,
+    );
+    const lookZ = this.robotZ + profile.lookZOffset;
+
+    this.camera.fov = profile.fov + (this.turboRemaining > 0 ? profile.turboFovDelta : 0);
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(
+      camX,
+      profile.camY + (this.turboRemaining > 0 ? profile.turboCamYDelta : 0),
+      camZ,
+    );
+    this.cameraLookTarget.set(lookX, profile.lookY, lookZ);
     this.camera.lookAt(this.cameraLookTarget);
   }
 
@@ -1273,21 +1305,90 @@ export class RobotCleaner3DEngine {
   }
 
   // ============================================================================
-  // CÁMARA EN TERCERA PERSONA / PERSPECTIVA INCLINADA
+  // CÁMARA EN TERCERA PERSONA / PERSPECTIVA INCLINADA ADAPTABLE (16:9 <-> 9:16)
   // ============================================================================
 
+  private getCameraProfile(aspect: number): {
+    fov: number;
+    turboFovDelta: number;
+    camY: number;
+    turboCamYDelta: number;
+    camZOffset: number;
+    camZMin: number;
+    camZMax: number;
+    camXFollow: number;
+    camXClamp: number;
+    lookXFollow: number;
+    lookXClamp: number;
+    lookY: number;
+    lookZOffset: number;
+  } {
+    if (aspect >= 1) {
+      // Modo Horizontal / Panorámico (16:9, escritorio, OBS horizontal):
+      // amplía la perspectiva de pasillos y estanterías dejando el corredor central despejado.
+      const wideT = THREE.MathUtils.clamp((aspect - 1.0) / 0.85, 0, 1.25);
+      const wideCapped = Math.min(1, wideT);
+      return {
+        fov: 55 - wideCapped * 3.0,
+        turboFovDelta: 4.5,
+        camY: 7.4 + Math.min(1.1, wideT) * 0.95,
+        turboCamYDelta: 0.5,
+        camZOffset: 7.4 + Math.min(1.1, wideT) * 1.4,
+        camZMin: -3.8,
+        camZMax: 20.8,
+        camXFollow: 0.82 - wideCapped * 0.26,
+        camXClamp: 8.2 - wideCapped * 2.4,
+        lookXFollow: 0.88 - wideCapped * 0.22,
+        lookXClamp: 8.8 - wideCapped * 1.8,
+        lookY: 0.78,
+        lookZOffset: -2.5 - wideCapped * 0.45,
+      };
+    }
+
+    // Modo Vertical (9:16, celular, OBS vertical):
+    // aleja y eleva gradualmente la cámara + amplía el FOV para centrar al robot
+    // y mantener visibles los pasillos y estanterías laterales sin recortar bordes.
+    const portraitT = THREE.MathUtils.clamp((1.0 - aspect) / (1.0 - 9 / 16), 0, 1.3);
+    const portraitCapped = Math.min(1, portraitT);
+    return {
+      fov: 55 + portraitT * 7.0,
+      turboFovDelta: 4.0,
+      camY: 7.4 + portraitT * 1.25,
+      turboCamYDelta: 0.45,
+      camZOffset: 7.4 + portraitT * 1.6,
+      camZMin: -3.8,
+      camZMax: 21.2,
+      camXFollow: 0.82 + portraitCapped * 0.1,
+      camXClamp: 8.2 + portraitCapped * 1.0,
+      lookXFollow: 0.88 + portraitCapped * 0.08,
+      lookXClamp: 8.8 + portraitCapped * 0.9,
+      lookY: 0.78 - portraitCapped * 0.18,
+      lookZOffset: -2.5 + portraitCapped * 0.75,
+    };
+  }
+
   private updateFollowCamera(dt: number): void {
-    // Vista inclinada estilo arcade que sigue al robot por los pasillos del supermercado
-    // manteniendo visibilidad constante de las estanterías coloridas a izquierda/derecha y los ventanales al fondo
-    const desiredCamX = THREE.MathUtils.clamp(this.robotX * 0.88, -8.8, 8.8);
-    const desiredCamZ = THREE.MathUtils.clamp(this.robotZ + 6.9, -4.5, 19.2);
-    const desiredCamY = this.turboRemaining > 0 ? 7.45 : 7.0;
+    // Vista inclinada estilo arcade adaptable a la orientación del viewport
+    const profile = this.getCameraProfile(this.viewportAspect);
+    const isTurbo = this.turboRemaining > 0;
+
+    const desiredCamX = THREE.MathUtils.clamp(
+      this.robotX * profile.camXFollow,
+      -profile.camXClamp,
+      profile.camXClamp,
+    );
+    const desiredCamZ = THREE.MathUtils.clamp(
+      this.robotZ + profile.camZOffset,
+      profile.camZMin,
+      profile.camZMax,
+    );
+    const desiredCamY = profile.camY + (isTurbo ? profile.turboCamYDelta : 0);
 
     this.cameraTargetPos.set(desiredCamX, desiredCamY, desiredCamZ);
     this.camera.position.lerp(this.cameraTargetPos, Math.min(1, dt * 4.5));
 
-    // FOV dinámico suave en Turbo
-    const targetFov = this.turboRemaining > 0 ? 57 : 52;
+    // FOV dinámico suave según orientación + impulso Turbo
+    const targetFov = profile.fov + (isTurbo ? profile.turboFovDelta : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 6);
       this.camera.updateProjectionMatrix();
@@ -1300,9 +1401,14 @@ export class RobotCleaner3DEngine {
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
     }
 
-    const lookAheadX = THREE.MathUtils.clamp(this.robotX * 0.94, -9.5, 9.5);
-    const lookAheadZ = this.robotZ - 2.4;
-    this.cameraLookTarget.lerp(new THREE.Vector3(lookAheadX, 0.75, lookAheadZ), Math.min(1, dt * 6.5));
+    const lookAheadX = THREE.MathUtils.clamp(
+      this.robotX * profile.lookXFollow,
+      -profile.lookXClamp,
+      profile.lookXClamp,
+    );
+    const lookAheadZ = this.robotZ + profile.lookZOffset;
+    this.cameraLookDesired.set(lookAheadX, profile.lookY, lookAheadZ);
+    this.cameraLookTarget.lerp(this.cameraLookDesired, Math.min(1, dt * 6.5));
     this.camera.lookAt(this.cameraLookTarget);
   }
 

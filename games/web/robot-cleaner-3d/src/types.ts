@@ -17,6 +17,7 @@ export interface StreamerGamePreferences {
   maxLevels: number;
   infiniteLevels: boolean;
   showOverlay: boolean;
+  overlayScale: number;
   hideCornerControls: boolean;
   customSabotageTitle: string;
   customHelpTitle: string;

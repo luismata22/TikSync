@@ -105,6 +105,9 @@ function bootstrapRobotCleaner3D(): void {
   const chkAutoMode = mustGetElement<HTMLInputElement>('chk-auto-mode');
   const chkSoundEnabled = mustGetElement<HTMLInputElement>('chk-sound-enabled');
   const chkShowOverlay = mustGetElement<HTMLInputElement>('chk-show-overlay');
+  const inputOverlayScale = mustGetElement<HTMLInputElement>('input-overlay-scale');
+  const overlayScaleValue = mustGetElement<HTMLSpanElement>('overlay-scale-value');
+  const btnResetOverlayScale = mustGetElement<HTMLButtonElement>('btn-reset-overlay-scale');
   const inputSabotageTitle = mustGetElement<HTMLInputElement>('input-sabotage-title');
   const inputHelpTitle = mustGetElement<HTMLInputElement>('input-help-title');
   const btnRestartLevel = mustGetElement<HTMLButtonElement>('btn-restart-level');
@@ -221,10 +224,23 @@ function bootstrapRobotCleaner3D(): void {
     onVictory: handleVictory,
   });
 
-  const resizeObserver = new ResizeObserver(() => {
+  const syncViewportLayout = (): void => {
+    const rect = workspaceShell.getBoundingClientRect();
+    const width = Math.max(1, rect.width || window.innerWidth);
+    const height = Math.max(1, rect.height || window.innerHeight);
+    const isLandscape = width >= height;
+    workspaceShell.classList.toggle('layout-landscape', isLandscape);
+    workspaceShell.classList.toggle('layout-portrait', !isLandscape);
     engine.handleResize();
+  };
+
+  const resizeObserver = new ResizeObserver(() => {
+    syncViewportLayout();
   });
+  resizeObserver.observe(workspaceShell);
   resizeObserver.observe(canvas);
+  window.addEventListener('resize', syncViewportLayout);
+  window.addEventListener('orientationchange', syncViewportLayout);
 
   // ==========================================================================
   // Panel Lateral Externo Sincronizado (`game:config`)
@@ -513,6 +529,18 @@ function bootstrapRobotCleaner3D(): void {
 
     muteIcon.textContent = sound.isMuted() ? '🔇' : '🔊';
     cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+    workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
+  };
+
+  const applyOverlayScale = (rawScale: number, shouldPersist = true): void => {
+    const clamped = Math.round(Math.max(0.65, Math.min(1.35, rawScale || 1)) * 100) / 100;
+    prefs.overlayScale = clamped;
+    workspaceShell.style.setProperty('--overlay-scale', String(clamped));
+    inputOverlayScale.value = String(clamped);
+    overlayScaleValue.textContent = `${Math.round(clamped * 100)}%`;
+    if (shouldPersist) {
+      persistPrefs();
+    }
   };
 
   const syncStreamerPanelInputs = (): void => {
@@ -524,6 +552,8 @@ function bootstrapRobotCleaner3D(): void {
     chkAutoMode.checked = prefs.autoMode;
     chkSoundEnabled.checked = !prefs.muted;
     chkShowOverlay.checked = prefs.showOverlay;
+    inputOverlayScale.value = String(prefs.overlayScale);
+    overlayScaleValue.textContent = `${Math.round(prefs.overlayScale * 100)}%`;
     inputSabotageTitle.value = prefs.customSabotageTitle;
     inputHelpTitle.value = prefs.customHelpTitle;
   };
@@ -630,6 +660,14 @@ function bootstrapRobotCleaner3D(): void {
     renderGiftsOverlay();
   });
 
+  inputOverlayScale.addEventListener('input', () => {
+    applyOverlayScale(Number.parseFloat(inputOverlayScale.value));
+  });
+
+  btnResetOverlayScale.addEventListener('click', () => {
+    applyOverlayScale(1);
+  });
+
   inputSabotageTitle.addEventListener('input', () => {
     prefs.customSabotageTitle = inputSabotageTitle.value.slice(0, 24);
     persistPrefs();
@@ -711,9 +749,11 @@ function bootstrapRobotCleaner3D(): void {
     }
   });
 
+  applyOverlayScale(prefs.overlayScale, false);
   syncCornerButtonsUi();
   syncStreamerPanelInputs();
   renderGiftsOverlay();
+  syncViewportLayout();
   engine.start();
 }
 

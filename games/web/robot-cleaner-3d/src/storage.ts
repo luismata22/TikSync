@@ -9,6 +9,7 @@ export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   maxLevels: 10,
   infiniteLevels: false,
   showOverlay: true,
+  overlayScale: 1,
   hideCornerControls: false,
   customSabotageTitle: '',
   customHelpTitle: '',
@@ -19,6 +20,19 @@ export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function clampFloat(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+  precision = 2,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const clamped = Math.max(min, Math.min(max, value));
+  const factor = 10 ** precision;
+  return Math.round(clamped * factor) / factor;
 }
 
 export function loadStreamerPreferences(): StreamerGamePreferences {
@@ -39,6 +53,12 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
         typeof parsed.showOverlay === 'boolean'
           ? parsed.showOverlay
           : DEFAULT_PREFERENCES.showOverlay,
+      overlayScale: clampFloat(
+        parsed.overlayScale,
+        0.65,
+        1.35,
+        DEFAULT_PREFERENCES.overlayScale,
+      ),
       hideCornerControls:
         typeof parsed.hideCornerControls === 'boolean'
           ? parsed.hideCornerControls
