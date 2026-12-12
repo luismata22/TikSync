@@ -115,6 +115,44 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+/**
+ * Construye la URL autenticada para abrir un juego web en una nueva pestaña
+ * pasando el `gameId` y el `token` de sesión del streamer para auto-autenticarse
+ * y sincronizarse por Socket.IO sin pedir login nuevamente.
+ */
+export function buildWebGameLaunchUrl(
+  rawPlayUrl: string,
+  gameId: string,
+  token: string | null,
+): string {
+  let base = rawPlayUrl.trim();
+  if (base.startsWith('/')) {
+    // Asegurar barra final en rutas estáticas `/play/<slug>/` para resolver assets relativos sin redirect 301
+    if (!base.includes('?') && !base.includes('#') && !base.endsWith('/')) {
+      base = `${base}/`;
+    }
+    const originPrefix = API_BASE_URL || window.location.origin;
+    base = `${originPrefix}${base}`;
+  }
+
+  const resolvedUrl = new URL(base, window.location.origin);
+  resolvedUrl.searchParams.set('gameId', gameId);
+  if (API_BASE_URL) {
+    resolvedUrl.searchParams.set('apiUrl', API_BASE_URL);
+  }
+
+  const activeToken = token || getStoredToken();
+  if (activeToken) {
+    const hashParams = new URLSearchParams(
+      resolvedUrl.hash.startsWith('#') ? resolvedUrl.hash.slice(1) : resolvedUrl.hash,
+    );
+    hashParams.set('token', activeToken);
+    resolvedUrl.hash = hashParams.toString();
+  }
+
+  return resolvedUrl.toString();
+}
+
 let unauthorizedHandler: ((reason: 'expired' | 'disabled') => void) | null = null;
 export function setUnauthorizedHandler(
   handler: ((reason: 'expired' | 'disabled') => void) | null,
@@ -123,6 +161,7 @@ export function setUnauthorizedHandler(
 }
 
 export interface StreamerGameSummary extends PublicGame {
+  isWebGame?: boolean;
   queueSize: number;
   hasAccess: boolean;
   includedInPlans: GamePlanBadge[];

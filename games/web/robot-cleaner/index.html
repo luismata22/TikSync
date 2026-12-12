@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Robot Cleaner — TikSync Live Interactive</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Fondo ambiental adaptable para monitores panorámicos 16:9 -->
+      <div class="ambient-backdrop" aria-hidden="true">
+        <div class="ambient-orb orb-cyan"></div>
+        <div class="ambient-orb orb-magenta"></div>
+        <div class="ambient-grid"></div>
+      </div>
+
+      <!-- Escenario Principal Vertical 9:16 (ideal para TikTok Live y OBS Browser Source) -->
+      <main id="stage-frame" class="stage-frame">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- HUD Superior -->
+        <header class="hud-top">
+          <div class="hud-top-row">
+            <div class="hud-pill level-pill">
+              <span id="conn-dot" class="conn-dot disconnected" title="Estado TikSync"></span>
+              <span id="hud-level-text">LEVEL 1</span>
+            </div>
+
+            <div class="hud-pill wins-pill">
+              <span class="trophy-icon">🏆</span>
+              <span id="hud-wins-text">WINS 0 / 10</span>
+            </div>
+          </div>
+
+          <!-- Contador Gigante Central Verde Neón -->
+          <div class="dirt-counter-card">
+            <div class="dirt-counter-header">
+              <span class="dirt-label">DIRT LEFT:</span>
+              <span id="hud-dirt-value" class="dirt-value">10,000</span>
+            </div>
+            <div class="dirt-progress-track">
+              <div id="hud-dirt-bar" class="dirt-progress-fill" style="width: 100%"></div>
+              <span id="hud-dirt-percent" class="dirt-percent-label">100%</span>
+            </div>
+          </div>
+
+          <!-- Fila dinámica de efectos / estados activos -->
+          <div id="active-effects-bar" class="active-effects-bar"></div>
+        </header>
+
+        <!-- Alertas flotantes de regalos y espectadores de TikTok -->
+        <section id="alerts-stack" class="alerts-stack" aria-live="polite"></section>
+
+        <!-- Banner central de Victoria de Nivel / Meta de Wins Completada -->
+        <div id="celebration-banner" class="celebration-banner hidden">
+          <div class="celebration-badge" id="celebration-badge">¡PISO RELUCIENTE!</div>
+          <h2 id="celebration-title">¡NIVEL COMPLETADO!</h2>
+          <p id="celebration-subtitle">+1 WIN · Preparando siguiente piso...</p>
+        </div>
+
+        <!-- Overlay Lateral Derecho Sincronizado (Leyenda de Regalos de TikTok) -->
+        <aside id="gifts-overlay" class="gifts-overlay">
+          <div id="gifts-sabotage-group" class="gifts-group sabotage-group">
+            <div class="gifts-group-title">
+              <span>🔥</span>
+              <span id="overlay-sabotage-title">SABOTAJES</span>
+            </div>
+            <div id="overlay-sabotage-list" class="gifts-list"></div>
+          </div>
+
+          <div id="gifts-help-group" class="gifts-group help-group">
+            <div class="gifts-group-title">
+              <span>⚡</span>
+              <span id="overlay-help-title">AYUDAS</span>
+            </div>
+            <div id="overlay-help-list" class="gifts-list"></div>
+          </div>
+        </aside>
+
+        <!-- Controles discretos en esquina inferior izquierda (ocultables con tecla H) -->
+        <div id="corner-controls" class="corner-controls">
+          <button
+            id="btn-open-panel"
+            type="button"
+            class="corner-btn"
+            title="Abrir Panel Streamer (Tecla P)"
+          >
+            <span>⚙️</span>
+            <span class="corner-btn-label">Panel Streamer</span>
+          </button>
+
+          <button
+            id="btn-toggle-auto"
+            type="button"
+            class="corner-btn active-cyan"
+            title="Alternar Piloto Automático / Control Manual (WASD, Flechas o Ratón)"
+          >
+            <span id="auto-icon">🤖</span>
+            <span id="auto-label" class="corner-btn-label">Auto</span>
+          </button>
+
+          <button
+            id="btn-toggle-mute"
+            type="button"
+            class="corner-btn"
+            title="Silenciar / Activar Efectos de Sonido (Tecla M)"
+          >
+            <span id="mute-icon">🔊</span>
+          </button>
+        </div>
+
+        <!-- Modal Flotante: Panel de Configuración del Streamer -->
+        <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+          <div class="streamer-panel" role="dialog" aria-labelledby="panel-title">
+            <div class="panel-header">
+              <div>
+                <h3 id="panel-title">⚙️ Panel Streamer</h3>
+                <p id="panel-conn-summary" class="panel-subtitle">Sincronización TikSync</p>
+              </div>
+              <button id="btn-close-panel" type="button" class="panel-close-btn" title="Cerrar (Esc)">
+                ✕
+              </button>
+            </div>
+
+            <div class="panel-body">
+              <!-- Meta de Wins -->
+              <div class="panel-section">
+                <label class="panel-label">🏆 Meta de Wins (<code>targetWins</code>)</label>
+                <div class="stepper-row">
+                  <button id="btn-wins-dec" type="button" class="stepper-btn">−</button>
+                  <input
+                    id="input-target-wins"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value="10"
+                    class="panel-number-input"
+                  />
+                  <button id="btn-wins-inc" type="button" class="stepper-btn">+</button>
+                </div>
+                <span class="panel-hint">Al alcanzar la meta se dispara una celebración especial en pantalla.</span>
+              </div>
+
+              <!-- Configuración de Niveles -->
+              <div class="panel-section">
+                <label class="panel-label">📈 Configuración de Niveles</label>
+                <div class="panel-grid-2">
+                  <div>
+                    <span class="mini-label">Nivel Actual / Inicial</span>
+                    <div class="stepper-row compact">
+                      <button id="btn-level-dec" type="button" class="stepper-btn">−</button>
+                      <input
+                        id="input-current-level"
+                        type="number"
+                        min="1"
+                        max="999"
+                        value="1"
+                        class="panel-number-input"
+                      />
+                      <button id="btn-level-inc" type="button" class="stepper-btn">+</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span class="mini-label">Total Niveles (<code>maxLevels</code>)</span>
+                    <input
+                      id="input-max-levels"
+                      type="number"
+                      min="1"
+                      max="999"
+                      value="10"
+                      class="panel-number-input"
+                    />
+                  </div>
+                </div>
+
+                <label class="panel-toggle-row">
+                  <input id="chk-infinite-levels" type="checkbox" />
+                  <span>Modo Infinito (∞ niveles con dificultad progresiva)</span>
+                </label>
+              </div>
+
+              <!-- Títulos y Visibilidad del Overlay -->
+              <div class="panel-section">
+                <label class="panel-label">🎁 Overlay y Títulos de Columnas</label>
+                <label class="panel-toggle-row">
+                  <input id="chk-show-overlay" type="checkbox" checked />
+                  <span>Mostrar leyenda sincronizada de regalos en pantalla</span>
+                </label>
+
+                <div class="panel-grid-2">
+                  <div>
+                    <span class="mini-label">Título Sabotajes</span>
+                    <input
+                      id="input-sabotage-title"
+                      type="text"
+                      maxlength="24"
+                      placeholder="SABOTAJES"
+                      class="panel-text-input"
+                    />
+                  </div>
+                  <div>
+                    <span class="mini-label">Título Ayudas</span>
+                    <input
+                      id="input-help-title"
+                      type="text"
+                      maxlength="24"
+                      placeholder="AYUDAS"
+                      class="panel-text-input"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Acciones Rápidas de Partida y OBS -->
+              <div class="panel-section">
+                <label class="panel-label">⚡ Acciones Rápidas</label>
+                <div class="panel-actions-grid">
+                  <button id="btn-restart-level" type="button" class="action-btn secondary">
+                    🔄 Reiniciar Piso
+                  </button>
+                  <button id="btn-reset-match" type="button" class="action-btn danger">
+                    🧹 Reiniciar Partida / Wins
+                  </button>
+                </div>
+
+                <div class="panel-actions-grid" style="margin-top: 8px">
+                  <button id="btn-sync-rules" type="button" class="action-btn cyan">
+                    📡 Sincronizar Reglas
+                  </button>
+                  <button id="btn-copy-obs" type="button" class="action-btn secondary">
+                    📋 Copiar URL OBS
+                  </button>
+                </div>
+                <span class="panel-hint">
+                  Atajos: <b>WASD / Flechas / Ratón</b> mover · <b>P</b> panel · <b>M</b> mute · <b>H</b> ocultar botones esquina.
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pantalla de Bloqueo cuando el servidor emite `unauthorized` -->
+        <div id="unauthorized-overlay" class="unauthorized-overlay hidden">
+          <div class="unauthorized-card">
+            <div class="lock-badge">🔒</div>
+            <h2>Acceso Bloqueado</h2>
+            <p id="unauthorized-message">
+              Necesitas una suscripción activa en TikSync que incluya Robot Cleaner para jugar.
+            </p>
+            <div class="unauthorized-code" id="unauthorized-code">SUBSCRIPTION_REQUIRED</div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

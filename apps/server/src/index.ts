@@ -18,8 +18,16 @@ async function bootstrap(): Promise<void> {
   const app = createApp();
   const httpServer = http.createServer(app);
 
-  realtimeHub.init(httpServer, env.corsOrigins, (userId) =>
-    sessionStateService.getState(userId),
+  realtimeHub.init(
+    httpServer,
+    env.corsOrigins,
+    (userId) => sessionStateService.getState(userId),
+    (userId, gameId) => {
+      const current = sessionStateService.getState(userId);
+      if (!current.activeGameId) {
+        sessionStateService.setActiveGameId(userId, gameId);
+      }
+    },
   );
 
   httpServer.listen(env.PORT, () => {

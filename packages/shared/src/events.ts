@@ -28,6 +28,7 @@ export const RobloxQueuedEventSchema = z.object({
     eventType: EventTypeSchema,
     tiktokUser: z.string(),
     tiktokDisplayName: z.string().optional(),
+    tiktokAvatarUrl: z.string().nullable().optional(),
     giftId: z.number().int().positive().optional(),
     giftName: z.string().optional(),
     giftImageUrl: z.string().nullable().optional(),
@@ -230,7 +231,112 @@ export const LiveFeedEventSchema = z.object({
 export type LiveFeedEvent = z.infer<typeof LiveFeedEventSchema>;
 
 // ============================================================================
-// Contratos tipados de Socket.IO (Backend <-> Web)
+// Puente Tiempo Real Socket.IO para Juegos Web (Backend <-> sdks/web-js)
+// ============================================================================
+
+export const WebGameUnauthorizedCodeSchema = z.enum([
+  'MISSING_CREDENTIALS',
+  'INVALID_TOKEN',
+  'INVALID_API_KEY',
+  'GAME_NOT_FOUND',
+  'GAME_DISABLED',
+  'USER_NOT_FOUND',
+  'ACCOUNT_DISABLED',
+  'SUBSCRIPTION_REQUIRED',
+]);
+export type WebGameUnauthorizedCode = z.infer<typeof WebGameUnauthorizedCodeSchema>;
+
+export const WebGameUnauthorizedPayloadSchema = z.object({
+  code: WebGameUnauthorizedCodeSchema,
+  message: z.string(),
+  gameId: z.string().nullable(),
+  timestamp: z.string().datetime(),
+});
+export type WebGameUnauthorizedPayload = z.infer<typeof WebGameUnauthorizedPayloadSchema>;
+
+export const WebGameConnectedPayloadSchema = z.object({
+  gameId: z.string().uuid(),
+  gameName: z.string(),
+  gameSlug: z.string(),
+  userId: z.string().uuid(),
+  username: z.string(),
+  displayName: z.string(),
+  tiktokUsername: z.string().nullable(),
+  serverTime: z.string().datetime(),
+});
+export type WebGameConnectedPayload = z.infer<typeof WebGameConnectedPayloadSchema>;
+
+export const WebGameRuleItemSchema = z.object({
+  id: z.string().uuid(),
+  eventType: EventTypeSchema,
+  tiktokGiftId: z.number().int().positive().nullable(),
+  tiktokGiftName: z.string().nullable(),
+  giftCoinValue: z.number().int().nonnegative().nullable(),
+  giftImageUrl: z.string().nullable(),
+  threshold: z.number().int().positive().nullable(),
+  chatKeyword: z.string().nullable(),
+  actionKey: z.string(),
+  actionDisplayName: z.string(),
+  actionType: z.enum(['SABOTAGE', 'HELP']),
+  actionShortDetail: z.string(),
+  category: z.string(),
+  params: ActionParamsSchema,
+});
+export type WebGameRuleItem = z.infer<typeof WebGameRuleItemSchema>;
+
+export const WebGameConfigPayloadSchema = z.object({
+  gameId: z.string().uuid(),
+  gameName: z.string(),
+  gameSlug: z.string(),
+  userId: z.string().uuid(),
+  username: z.string(),
+  tiktokUsername: z.string().nullable(),
+  hasActiveSubscription: z.boolean(),
+  isAuthorized: z.boolean(),
+  sabotageColumnTitle: z.string(),
+  helpColumnTitle: z.string(),
+  rules: z.array(WebGameRuleItemSchema),
+  serverTime: z.string().datetime(),
+});
+export type WebGameConfigPayload = z.infer<typeof WebGameConfigPayloadSchema>;
+
+export const WebGameEventPayloadSchema = z.object({
+  eventId: z.string().uuid(),
+  gameId: z.string().uuid(),
+  userId: z.string().uuid(),
+  actionKey: z.string().min(1),
+  actionDisplayName: z.string(),
+  actionType: z.enum(['SABOTAGE', 'HELP']),
+  params: ActionParamsSchema,
+  priority: z.number().int().min(0).max(100),
+  summary: z.string(),
+  source: z.object({
+    eventType: EventTypeSchema,
+    tiktokUser: z.string(),
+    tiktokDisplayName: z.string().optional(),
+    avatarUrl: z.string().nullable().optional(),
+    giftId: z.number().int().positive().optional(),
+    giftName: z.string().optional(),
+    giftImageUrl: z.string().nullable().optional(),
+    repeatCount: z.number().int().positive().optional(),
+    coinValue: z.number().int().nonnegative().optional(),
+    comment: z.string().optional(),
+    likeCount: z.number().int().nonnegative().optional(),
+    isSimulated: z.boolean().default(false),
+  }),
+  createdAt: z.string().datetime(),
+});
+export type WebGameEventPayload = z.infer<typeof WebGameEventPayloadSchema>;
+
+export const WebGameAckPayloadSchema = z.object({
+  eventId: z.string().uuid(),
+  status: z.enum(['EXECUTED', 'FAILED']),
+  errorMessage: z.string().max(500).optional(),
+});
+export type WebGameAckPayload = z.infer<typeof WebGameAckPayloadSchema>;
+
+// ============================================================================
+// Contratos tipados de Socket.IO (Backend <-> Panel Web y Juegos Web)
 // ============================================================================
 
 export interface ServerToClientEvents {
@@ -238,8 +344,16 @@ export interface ServerToClientEvents {
   'feed:event': (event: LiveFeedEvent) => void;
   'queue:updated': (payload: { gameId: string; queueSize: number }) => void;
   'tiktok:error': (payload: { message: string; timestamp: string }) => void;
+  // Eventos dirigidos a Juegos Web (sdks/web-js)
+  'game:connected': (payload: WebGameConnectedPayload) => void;
+  'game:config': (payload: WebGameConfigPayload) => void;
+  'game:event': (payload: WebGameEventPayload) => void;
+  unauthorized: (payload: WebGameUnauthorizedPayload) => void;
 }
 
 export interface ClientToServerEvents {
   'session:requestState': () => void;
+  // Eventos emitidos por Juegos Web (sdks/web-js)
+  'game:requestConfig': () => void;
+  'game:ack': (payload: WebGameAckPayload) => void;
 }

@@ -1,0 +1,630 @@
+import crypto from 'node:crypto';
+import {
+  mergeActionParams,
+  WebGameAckPayloadSchema,
+  type ActionParams,
+  type WebGameConfigPayload,
+  type WebGameConnectedPayload,
+  type WebGameRuleItem,
+  type WebGameUnauthorizedCode,
+  type WebGameUnauthorizedPayload,
+} from '@tiksync/shared';
+import { prisma } from '../db/prisma.js';
+import { verifyJwtToken } from '../utils/auth.js';
+import { subscriptionService } from './subscriptionService.js';
+
+export interface RawWebGameHandshakeInput {
+  gameId?: string | null;
+  gameSlug?: string | null;
+  apiKey?: string | null;
+  token?: string | null;
+  userId?: string | null;
+  tiktokUsername?: string | null;
+}
+
+export type WebGameHandshakeOutcome =
+  | {
+      authorized: true;
+      connected: WebGameConnectedPayload;
+    }
+  | {
+      authorized: false;
+      unauthorized: WebGameUnauthorizedPayload;
+    };
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function safeApiKeyEquals(expected: string, provided: string): boolean {
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+function buildUnauthorized(
+  code: WebGameUnauthorizedCode,
+  message: string,
+  gameId: string | null = null,
+): WebGameHandshakeOutcome {
+  return {
+    authorized: false,
+    unauthorized: {
+      code,
+      message,
+      gameId,
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * Determina el tipo normalizado de acción ('SABOTAGE' | 'HELP') a partir de la categoría y clave.
+ */
+export function resolveGameActionType(category: string, actionKey: string): 'SABOTAGE' | 'HELP' {
+  const catLower = category.toLowerCase();
+  if (catLower.includes('sabot')) {
+    return 'SABOTAGE';
+  }
+  const sabotageKeys = new Set([
+    // Robot Cleaner (5 Sabotajes)
+    'MUD_SPLASH',
+    'SOCK_JAM',
+    'TRASH_RAIN',
+    'SHRINK_ROBOT',
+    'REVERSE_CONTROLS',
+    // Obby Caótico TikTok (8 Sabotajes)
+    'SUKUNA_SLASH',
+    'FRIEZA_DEATH_BEAM',
+    'MAJIN_EXPLOSION',
+    'MADARA_METEOR',
+    'DEIDARA_BOMBS',
+    'DOUMA_ICE_FLOOR',
+    'AKAZA_GRAVITY',
+    'DEMON_CURSE_SIZE',
+    // Claves legacy retrocompatibles
+    'SPAWN_TNT',
+    'METEOR_SHOWER',
+    'LOW_GRAVITY',
+    'HIGH_GRAVITY',
+    'GIANT_OR_TINY',
+    'SLIPPERY_FLOOR',
+    'PUSH_BACK',
+    'PUSH_PLAYER',
+    'SPAWN_BOULDER',
+  ]);
+  return sabotageKeys.has(actionKey) ? 'SABOTAGE' : 'HELP';
+}
+
+/**
+ * Construye una etiqueta corta y legible con el efecto/valor de la acción
+ * para los overlays en pantalla de Roblox y Juegos Web.
+ */
+export function buildGameActionShortDetail(
+  actionKey: string,
+  displayName: string,
+  params: ActionParams,
+): string {
+  const readNum = (key: string): number | null => {
+    const raw = params[key];
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+  };
+  const readStr = (key: string): string => {
+    const raw = params[key];
+    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  };
+
+  switch (actionKey) {
+    // --- ROBOT CLEANER: 5 SABOTAJES ---
+    case 'MUD_SPLASH': {
+      const dirt = readNum('dirtAmount') ?? 1200;
+      return `Barro +${Math.max(100, Math.floor(dirt)).toLocaleString()}`;
+    }
+    case 'SOCK_JAM': {
+      const dur = readNum('duration') ?? 6;
+      return `Atasco ${Math.floor(dur)}s`;
+    }
+    case 'TRASH_RAIN': {
+      const dur = readNum('duration') ?? 8;
+      return `Basura ${Math.floor(dur)}s`;
+    }
+    case 'SHRINK_ROBOT': {
+      const dur = readNum('duration') ?? 10;
+      return `Mini 50% ${Math.floor(dur)}s`;
+    }
+    case 'REVERSE_CONTROLS': {
+      const dur = readNum('duration') ?? 8;
+      return `Giro Loco ${Math.floor(dur)}s`;
+    }
+
+    // --- ROBOT CLEANER: 5 AYUDAS ---
+    case 'ROBOT_SQUAD': {
+      const count = readNum('count') ?? 3;
+      const dur = readNum('duration') ?? 15;
+      return `${Math.max(1, Math.floor(count))} Mini-Bots ${Math.floor(dur)}s`;
+    }
+    case 'TURBO_BOOST': {
+      const dur = readNum('duration') ?? 12;
+      return `Turbo x2 ${Math.floor(dur)}s`;
+    }
+    case 'MOP_MODE': {
+      const dur = readNum('duration') ?? 12;
+      return `Mopa x3 ${Math.floor(dur)}s`;
+    }
+    case 'CLEAN_BOMB': {
+      const clean = readNum('cleanAmount') ?? 1500;
+      return `Espuma -${Math.max(100, Math.floor(clean)).toLocaleString()}`;
+    }
+    case 'SHIELD_BUBBLE': {
+      const charges = readNum('charges') ?? 2;
+      return `Escudo x${Math.max(1, Math.floor(charges))}`;
+    }
+
+    // --- OBBY CAÓTICO TIKTOK: 8 SABOTAJES ---
+    case 'SUKUNA_SLASH': {
+      const rollback = readNum('rollbackStages') ?? 0;
+      return rollback >= 1 ? `Sukuna Corte (-${Math.floor(rollback)})` : 'Corte Sukuna';
+    }
+    case 'FRIEZA_DEATH_BEAM': {
+      const rollback = readNum('rollbackStages') ?? 0;
+      return rollback >= 1 ? `Rayo Frieza (-${Math.floor(rollback)})` : 'Rayo Frieza';
+    }
+    case 'MAJIN_EXPLOSION':
+      return 'Onda Majin Buu';
+    case 'MADARA_METEOR':
+    case 'METEOR_SHOWER': {
+      const count = readNum('meteorCount') ?? 7;
+      return `Meteoros x${Math.max(1, Math.floor(count))}`;
+    }
+    case 'DEIDARA_BOMBS':
+    case 'SPAWN_TNT': {
+      const amount = readNum('amount') ?? 3;
+      return `Bombas x${Math.max(1, Math.floor(amount))}`;
+    }
+    case 'DOUMA_ICE_FLOOR':
+    case 'SLIPPERY_FLOOR': {
+      const dur = readNum('duration') ?? 10;
+      return `Hielo ${Math.floor(dur)}s`;
+    }
+    case 'AKAZA_GRAVITY':
+    case 'LOW_GRAVITY':
+    case 'HIGH_GRAVITY': {
+      const mode = readStr('mode');
+      const dur = readNum('duration') ?? 10;
+      const label = actionKey === 'HIGH_GRAVITY' || mode === 'high' ? 'Grav. Pesada' : 'Grav. Lunar';
+      return `${label} ${Math.floor(dur)}s`;
+    }
+    case 'DEMON_CURSE_SIZE':
+    case 'GIANT_OR_TINY': {
+      const mode = readStr('mode');
+      if (mode === 'giant') return 'Gigante';
+      if (mode === 'tiny') return 'Miniatura';
+      return 'Gigante / Mini';
+    }
+    case 'PUSH_BACK':
+    case 'PUSH_PLAYER': {
+      const char = readStr('character');
+      const rollback = readNum('rollbackStages') ?? 0;
+      const name = char === 'goku' ? 'Kamehameha' : char === 'naruto' ? 'Rasengan' : 'Empujón Anime';
+      return rollback >= 1 ? `${name} (-${Math.floor(rollback)})` : name;
+    }
+
+    // --- OBBY CAÓTICO TIKTOK: 8 AYUDAS ---
+    case 'GOKU_KAMEHAMEHA_BRIDGE':
+    case 'SPAWN_BRIDGE': {
+      const dur = readNum('duration') ?? 14;
+      return `Puente Goku ${Math.floor(dur)}s`;
+    }
+    case 'SUPER_SAIYAN_BOOST':
+    case 'SUPER_SPEED': {
+      const dur = readNum('duration') ?? 12;
+      return `Super Saiyajin ${Math.floor(dur)}s`;
+    }
+    case 'RENGOKU_FLAME_DASH': {
+      const dur = readNum('duration') ?? 10;
+      return `Llama Rengoku ${Math.floor(dur)}s`;
+    }
+    case 'GOJO_INFINITY_SHIELD':
+    case 'GIVE_SHIELD': {
+      const charges = readNum('charges') ?? 2;
+      return `Infinito Gojo x${Math.max(1, Math.floor(charges))}`;
+    }
+    case 'SHINOBU_HEAL_CHECKPOINT':
+    case 'HEAL_AND_CHECKPOINT':
+      return 'Curar + Save';
+    case 'NARUTO_CLONE_RESCUE':
+    case 'SPAWN_PET_HELPER':
+      return 'Rescate Naruto';
+    case 'GYOMEI_STONE_GUARD': {
+      const dur = readNum('duration') ?? 14;
+      return `Roca Gyomei ${Math.floor(dur)}s`;
+    }
+    case 'NIMBUS_SKIP_CHECKPOINT':
+    case 'SKIP_STAGE': {
+      const stages = Math.max(1, Math.floor(readNum('stages') ?? 1));
+      return `+${stages} Checkpoint`;
+    }
+    default: {
+      const cleanName = displayName.replace(/^[^\p{L}\p{N}]+/u, '').trim() || displayName;
+      return cleanName.length > 22 ? `${cleanName.slice(0, 21)}…` : cleanName;
+    }
+  }
+}
+
+export class WebGameBridgeService {
+  /**
+   * Autentica una conexión Socket.IO entrante de un Juego Web.
+   * Soporta dos flujos complementarios:
+   * 1) Lanzamiento directo desde el Panel SaaS: `token` (JWT del streamer) + `gameId` (o `gameSlug`).
+   * 2) Conexión dedicada / OBS / SDK externo: `gameId` (o `gameSlug`) + `apiKey` + (`userId` | `tiktokUsername`).
+   *
+   * En ambos casos verifica cuenta activa, juego habilitado y suscripción activa para ese `gameId`
+   * (o rol `ADMIN`). Si falla, retorna un payload tipado para emitir el evento `unauthorized`.
+   */
+  public async authenticateHandshake(
+    input: RawWebGameHandshakeInput,
+  ): Promise<WebGameHandshakeOutcome> {
+    const rawGameId = input.gameId?.trim() || '';
+    const rawGameSlug = input.gameSlug?.trim() || '';
+    const rawApiKey = input.apiKey?.trim() || '';
+    const rawToken = input.token?.trim() || '';
+    const rawUserId = input.userId?.trim() || '';
+    const rawTikTok = input.tiktokUsername?.trim().replace(/^@+/, '') || '';
+
+    const gameIdentifier = rawGameId || rawGameSlug;
+    if (!gameIdentifier && !rawApiKey) {
+      return buildUnauthorized(
+        'MISSING_CREDENTIALS',
+        'Debes indicar el juego (gameId o gameSlug) para conectar con TikSync.',
+      );
+    }
+
+    // 1. Resolver el juego por UUID, slug o apiKey
+    const game = gameIdentifier
+      ? UUID_REGEX.test(gameIdentifier)
+        ? await prisma.game.findUnique({ where: { id: gameIdentifier } })
+        : await prisma.game.findUnique({ where: { slug: gameIdentifier.toLowerCase() } })
+      : await prisma.game.findUnique({ where: { apiKey: rawApiKey } });
+
+    if (!game) {
+      return buildUnauthorized(
+        'GAME_NOT_FOUND',
+        'El juego solicitado no existe en TikSync.',
+        rawGameId || null,
+      );
+    }
+
+    if (!game.isActive) {
+      return buildUnauthorized(
+        'GAME_DISABLED',
+        `El juego "${game.name}" está deshabilitado actualmente por el administrador.`,
+        game.id,
+      );
+    }
+
+    // 2. Validar credenciales:
+    //    - Si viene `token` JWT válido (apertura desde "Jugar / Abrir Juego"), resuelve al streamer dueño del token
+    //      (y si además viene `apiKey`, valida que coincida).
+    //    - Si NO viene `token`, exige obligatoriamente `apiKey` válida del juego + (`userId` o `tiktokUsername`).
+    if (rawApiKey.length > 0 && !safeApiKeyEquals(game.apiKey, rawApiKey)) {
+      return buildUnauthorized(
+        'INVALID_API_KEY',
+        'La clave API (apiKey) proporcionada para este juego web es inválida.',
+        game.id,
+      );
+    }
+
+    let resolvedUser: {
+      id: string;
+      username: string;
+      name: string;
+      role: 'ADMIN' | 'STREAMER';
+      isActive: boolean;
+      tiktokUsername: string | null;
+    } | null = null;
+
+    if (rawToken.length > 0) {
+      const jwtPayload = verifyJwtToken(rawToken);
+      if (!jwtPayload) {
+        return buildUnauthorized(
+          'INVALID_TOKEN',
+          'Tu sesión de TikSync expiró o el token es inválido. Vuelve a abrir el juego desde el panel web.',
+          game.id,
+        );
+      }
+      resolvedUser = await prisma.user.findUnique({
+        where: { id: jwtPayload.sub },
+        select: {
+          id: true,
+          username: true,
+          name: true,
+          role: true,
+          isActive: true,
+          tiktokUsername: true,
+        },
+      });
+    } else {
+      if (!rawApiKey) {
+        return buildUnauthorized(
+          'MISSING_CREDENTIALS',
+          'Autenticación requerida: abre el juego desde tu panel de TikSync o proporciona gameId + apiKey + userId/tiktokUsername.',
+          game.id,
+        );
+      }
+
+      if (!rawUserId && !rawTikTok) {
+        return buildUnauthorized(
+          'MISSING_CREDENTIALS',
+          'Falta identificar al streamer (userId o tiktokUsername).',
+          game.id,
+        );
+      }
+
+      if (rawUserId) {
+        resolvedUser = await prisma.user.findUnique({
+          where: { id: rawUserId },
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            role: true,
+            isActive: true,
+            tiktokUsername: true,
+          },
+        });
+      } else if (rawTikTok) {
+        const candidates = await prisma.user.findMany({
+          where: { isActive: true },
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            role: true,
+            isActive: true,
+            tiktokUsername: true,
+          },
+        });
+        const targetLower = rawTikTok.toLowerCase();
+        resolvedUser =
+          candidates.find(
+            (u) => (u.tiktokUsername ?? '').trim().replace(/^@+/, '').toLowerCase() === targetLower,
+          ) ??
+          candidates.find((u) => u.username.trim().toLowerCase() === targetLower) ??
+          null;
+      }
+    }
+
+    if (!resolvedUser) {
+      return buildUnauthorized(
+        'USER_NOT_FOUND',
+        'No se encontró la cuenta del streamer vinculada en TikSync.',
+        game.id,
+      );
+    }
+
+    if (!resolvedUser.isActive) {
+      return buildUnauthorized(
+        'ACCOUNT_DISABLED',
+        'Esta cuenta de TikSync se encuentra inhabilitada.',
+        game.id,
+      );
+    }
+
+    // 3. Validación estricta de suscripción activa (Lazy Expiration incluida) o rol ADMIN
+    const hasAccess = await subscriptionService.userHasGameAccess(
+      { id: resolvedUser.id, role: resolvedUser.role },
+      game.id,
+    );
+
+    if (!hasAccess) {
+      return buildUnauthorized(
+        'SUBSCRIPTION_REQUIRED',
+        `No tienes una suscripción activa para jugar "${game.name}". Activa un plan en TikSync para desbloquearlo.`,
+        game.id,
+      );
+    }
+
+    return {
+      authorized: true,
+      connected: {
+        gameId: game.id,
+        gameName: game.name,
+        gameSlug: game.slug,
+        userId: resolvedUser.id,
+        username: resolvedUser.username,
+        displayName: resolvedUser.name,
+        tiktokUsername: resolvedUser.tiktokUsername,
+        serverTime: new Date().toISOString(),
+      },
+    };
+  }
+
+  /**
+   * Construye la configuración sincronizada de reglas y títulos de columnas del streamer
+   * para emitir `game:config` hacia el juego web. Revalida el acceso en tiempo real.
+   */
+  public async buildConfigPayload(
+    gameId: string,
+    userId: string,
+  ): Promise<
+    | { authorized: true; config: WebGameConfigPayload }
+    | { authorized: false; unauthorized: WebGameUnauthorizedPayload }
+  > {
+    const [game, user] = await Promise.all([
+      prisma.game.findUnique({
+        where: { id: gameId },
+        select: { id: true, name: true, slug: true, isActive: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          username: true,
+          role: true,
+          isActive: true,
+          tiktokUsername: true,
+          countryCode: true,
+        },
+      }),
+    ]);
+
+    if (!game || !game.isActive) {
+      return {
+        authorized: false,
+        unauthorized: {
+          code: !game ? 'GAME_NOT_FOUND' : 'GAME_DISABLED',
+          message: 'El juego ya no se encuentra disponible.',
+          gameId,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (!user || !user.isActive) {
+      return {
+        authorized: false,
+        unauthorized: {
+          code: !user ? 'USER_NOT_FOUND' : 'ACCOUNT_DISABLED',
+          message: 'Tu cuenta no se encuentra activa.',
+          gameId,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    const hasAccess = await subscriptionService.userHasGameAccess(
+      { id: user.id, role: user.role },
+      game.id,
+    );
+
+    if (!hasAccess) {
+      return {
+        authorized: false,
+        unauthorized: {
+          code: 'SUBSCRIPTION_REQUIRED',
+          message: `Tu suscripción para "${game.name}" expiró o no está activa.`,
+          gameId: game.id,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    const [customConfig, mappings, catalogImages] = await Promise.all([
+      prisma.streamerGameConfig.findUnique({
+        where: {
+          userId_gameId: {
+            userId: user.id,
+            gameId: game.id,
+          },
+        },
+      }),
+      prisma.eventMapping.findMany({
+        where: {
+          userId: user.id,
+          gameId: game.id,
+          isEnabled: true,
+        },
+        include: {
+          gameAction: true,
+        },
+        orderBy: [{ priority: 'desc' }, { giftCoinValue: 'asc' }],
+      }),
+      prisma.giftCatalog.findMany({
+        where: {
+          countryCode: (user.countryCode ?? 'VE').trim().toUpperCase(),
+          imageUrl: { not: null },
+        },
+        select: {
+          giftId: true,
+          imageUrl: true,
+        },
+      }),
+    ]);
+
+    const imageByGiftId = new Map<number, string>();
+    for (const item of catalogImages) {
+      if (item.imageUrl && !imageByGiftId.has(item.giftId)) {
+        imageByGiftId.set(item.giftId, item.imageUrl);
+      }
+    }
+
+    const rules: WebGameRuleItem[] = mappings.map((mapping) => {
+      const mergedParams = mergeActionParams(
+        mapping.gameAction.defaultParamsJson,
+        mapping.paramsOverrideJson,
+      );
+      const actionType = resolveGameActionType(
+        mapping.gameAction.category,
+        mapping.gameAction.actionKey,
+      );
+      const actionShortDetail = buildGameActionShortDetail(
+        mapping.gameAction.actionKey,
+        mapping.gameAction.displayName,
+        mergedParams,
+      );
+      const resolvedImageUrl =
+        mapping.giftImageUrl ??
+        (mapping.tiktokGiftId !== null ? (imageByGiftId.get(mapping.tiktokGiftId) ?? null) : null);
+
+      return {
+        id: mapping.id,
+        eventType: mapping.eventType,
+        tiktokGiftId: mapping.tiktokGiftId,
+        tiktokGiftName: mapping.tiktokGiftName,
+        giftCoinValue: mapping.giftCoinValue,
+        giftImageUrl: resolvedImageUrl,
+        threshold: mapping.threshold,
+        chatKeyword: mapping.chatKeyword,
+        actionKey: mapping.gameAction.actionKey,
+        actionDisplayName: mapping.gameAction.displayName,
+        actionType,
+        actionShortDetail,
+        category: mapping.gameAction.category,
+        params: mergedParams,
+      };
+    });
+
+    return {
+      authorized: true,
+      config: {
+        gameId: game.id,
+        gameName: game.name,
+        gameSlug: game.slug,
+        userId: user.id,
+        username: user.username,
+        tiktokUsername: user.tiktokUsername,
+        hasActiveSubscription: true,
+        isAuthorized: true,
+        sabotageColumnTitle: customConfig?.sabotageColumnTitle ?? 'SABOTAJES',
+        helpColumnTitle: customConfig?.helpColumnTitle ?? 'AYUDAS',
+        rules,
+        serverTime: new Date().toISOString(),
+      },
+    };
+  }
+
+  /**
+   * Registra la confirmación de ejecución (`EXECUTED` | `FAILED`) reportada por el SDK Web.
+   */
+  public async acknowledgeEvent(gameId: string, userId: string, rawPayload: unknown): Promise<void> {
+    const parsed = WebGameAckPayloadSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      return;
+    }
+
+    await prisma.eventLog.updateMany({
+      where: {
+        id: parsed.data.eventId,
+        gameId,
+        userId,
+      },
+      data: {
+        status: parsed.data.status,
+      },
+    });
+  }
+}
+
+export const webGameBridgeService = new WebGameBridgeService();

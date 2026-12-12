@@ -99,11 +99,21 @@ function expandOriginVariants(origin: string): string[] {
 const configuredCorsOrigins = splitOrigins(parsedEnv.data.CORS_ORIGIN);
 const configuredFrontendOrigins = splitOrigins(parsedEnv.data.FRONTEND_URL);
 
+const DEV_LOCAL_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5174',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+] as const;
+
 const corsOrigins = Array.from(
   new Set([
     ...configuredFrontendOrigins.flatMap(expandOriginVariants),
     ...PRODUCTION_FRONTEND_ORIGINS,
     ...configuredCorsOrigins.flatMap(expandOriginVariants),
+    ...(parsedEnv.data.NODE_ENV !== 'production' ? DEV_LOCAL_ORIGINS : []),
   ]),
 );
 

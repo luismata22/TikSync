@@ -2,10 +2,12 @@
   "name": "tiksync",
   "version": "0.1.0",
   "private": true,
-  "description": "Plataforma interactiva multi-juego TikTok Live <-> Roblox",
+  "description": "Plataforma interactiva multi-juego TikTok Live <-> Roblox y Juegos Web",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "sdks/web-js",
+    "games/web/*"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -13,8 +15,9 @@
   "scripts": {
     "dev:server": "npm run dev --workspace=@tiksync/server",
     "dev:web": "npm run dev --workspace=@tiksync/web",
-    "build": "npm run build --workspace=@tiksync/shared && npm run build --workspace=@tiksync/server && npm run build --workspace=@tiksync/web",
-    "typecheck": "npm run typecheck --workspace=@tiksync/shared && npm run typecheck --workspace=@tiksync/server && npm run typecheck --workspace=@tiksync/web",
+    "dev:robot-cleaner": "npm run dev --workspace=@tiksync/robot-cleaner",
+    "build": "npm run build --workspace=@tiksync/shared && npm run build --workspace=@tiksync/web-sdk && npm run build --workspace=@tiksync/robot-cleaner && npm run build --workspace=@tiksync/server && npm run build --workspace=@tiksync/web",
+    "typecheck": "npm run typecheck --workspace=@tiksync/shared && npm run typecheck --workspace=@tiksync/web-sdk && npm run typecheck --workspace=@tiksync/robot-cleaner && npm run typecheck --workspace=@tiksync/server && npm run typecheck --workspace=@tiksync/web",
     "clean": "npm run clean --workspaces --if-present",
     "db:generate": "npm run db:generate --workspace=@tiksync/server",
     "db:migrate": "npm run db:migrate --workspace=@tiksync/server",

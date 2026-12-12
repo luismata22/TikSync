@@ -30,6 +30,7 @@ interface ExtractedSender {
   userId: string;
   username: string;
   displayName: string;
+  avatarUrl: string | null;
 }
 
 interface StreamerLiveHandle {
@@ -43,11 +44,30 @@ interface StreamerLiveHandle {
   reconnectTimer: NodeJS.Timeout | null;
 }
 
+function extractAvatarUrl(user: TikTokSender | undefined): string | null {
+  if (!user || typeof user !== 'object') return null;
+  const record = user as unknown as Record<string, unknown>;
+  for (const key of ['avatarThumb', 'avatarMedium', 'profilePicture']) {
+    const candidate = record[key];
+    if (candidate && typeof candidate === 'object') {
+      const imgObj = candidate as { urlList?: unknown; url?: unknown };
+      if (Array.isArray(imgObj.urlList) && typeof imgObj.urlList[0] === 'string') {
+        return imgObj.urlList[0];
+      }
+      if (Array.isArray(imgObj.url) && typeof imgObj.url[0] === 'string') {
+        return imgObj.url[0];
+      }
+    }
+  }
+  return null;
+}
+
 function extractSender(user: TikTokSender | undefined): ExtractedSender {
   const username = user?.displayId?.trim() || user?.nickname?.trim() || 'anonimo';
   const displayName = user?.nickname?.trim() || username;
   const userId = user?.id?.trim() || username;
-  return { userId, username, displayName };
+  const avatarUrl = extractAvatarUrl(user);
+  return { userId, username, displayName, avatarUrl };
 }
 
 function parsePositiveInt(raw: string | number | undefined, fallback = 0): number {
@@ -431,6 +451,7 @@ export class TikTokManager {
         senderUserId: sender.userId,
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,
+        tiktokAvatarUrl: sender.avatarUrl,
         giftId,
         giftName,
         giftImageUrl,
@@ -462,6 +483,7 @@ export class TikTokManager {
         gameId: this.getCurrentGameId(streamerUserId, handle, fallbackGameId),
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,
+        tiktokAvatarUrl: sender.avatarUrl,
         likeCount,
         totalRoomLikes: totalRoomLikes > 0 ? totalRoomLikes : undefined,
       });
@@ -488,6 +510,7 @@ export class TikTokManager {
         eventType: 'CHAT_COMMAND',
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,
+        tiktokAvatarUrl: sender.avatarUrl,
         comment: content,
         isSimulated: false,
       });
@@ -512,6 +535,7 @@ export class TikTokManager {
         eventType,
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,
+        tiktokAvatarUrl: sender.avatarUrl,
         isSimulated: false,
       });
     } catch (error: unknown) {
@@ -534,6 +558,7 @@ export class TikTokManager {
         eventType: 'JOIN',
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,
+        tiktokAvatarUrl: sender.avatarUrl,
         isSimulated: false,
       });
     } catch (error: unknown) {

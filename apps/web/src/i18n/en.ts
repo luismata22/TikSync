@@ -320,7 +320,7 @@ export const en: Record<TranslationKey, string> = {
 
   // GamesCatalogView
   'games.title': 'Available Games',
-  'games.subtitle': 'Explore official Roblox games integrated with TikSync and manage your access.',
+  'games.subtitle': 'Explore official Roblox and interactive Web Games integrated with TikSync and manage your access.',
   'games.empty': 'No active games are published on the platform yet.',
   'games.unlocked': 'Active access',
   'games.locked': 'Subscription required',
@@ -328,6 +328,7 @@ export const en: Record<TranslationKey, string> = {
   'games.selectAndPlay': 'Select & Control',
   'games.configureRules': 'Configure Rules',
   'games.openInRoblox': 'View on Roblox',
+  'games.playWebGame': 'Play / Open Game',
   'games.reportOrSuggest': 'Report / Suggest',
   'games.unlockWithPlan': 'Unlock with a Plan',
   'games.includedIn': 'Included in:',

@@ -7,6 +7,7 @@ import {
 import { prisma } from '../db/prisma.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
+import { realtimeHub } from '../realtime/socket.js';
 import { evaluatePlanDiscount } from '../services/discountService.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { subscriptionService } from '../services/subscriptionService.js';
@@ -89,6 +90,7 @@ gamesRouter.get(
         robloxUniverseId: true,
         robloxPlaceId: true,
         robloxUrl: true,
+        playUrl: true,
         isActive: true,
         deliveryMode: true,
         createdAt: true,
@@ -157,6 +159,8 @@ gamesRouter.get(
         return {
           ...game,
           robloxUrl: hasAccess ? game.robloxUrl : null,
+          playUrl: hasAccess ? game.playUrl : null,
+          isWebGame: Boolean(game.playUrl),
           queueSize: eventQueueService.getSizeForUser(user.id, game.id),
           hasAccess,
           includedInPlans,
@@ -199,6 +203,7 @@ gamesRouter.get(
         robloxUniverseId: true,
         robloxPlaceId: true,
         robloxUrl: true,
+        playUrl: true,
         isActive: true,
         deliveryMode: true,
         createdAt: true,
@@ -288,6 +293,7 @@ gamesRouter.patch(
       },
     });
 
+    void realtimeHub.emitWebGameConfig(user.id, gameId);
     res.json({ config });
   }),
 );
@@ -399,6 +405,7 @@ gamesRouter.post(
       include: { gameAction: true },
     });
 
+    void realtimeHub.emitWebGameConfig(user.id, gameId);
     res.status(201).json({ mapping });
   }),
 );
@@ -499,6 +506,7 @@ gamesRouter.patch(
       include: { gameAction: true },
     });
 
+    void realtimeHub.emitWebGameConfig(user.id, gameId);
     res.json({ mapping });
   }),
 );
@@ -519,6 +527,7 @@ gamesRouter.delete(
     }
 
     await prisma.eventMapping.delete({ where: { id: mappingId } });
+    void realtimeHub.emitWebGameConfig(user.id, gameId);
     res.status(204).send();
   }),
 );
