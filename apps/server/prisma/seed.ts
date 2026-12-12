@@ -316,6 +316,95 @@ const ROBOT_CLEANER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Robot Cleaner 3D" (5 Sabotajes + 5 Ayudas).
+ */
+const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 SABOTAJES ---
+  {
+    actionKey: 'MUD_SPLASH',
+    displayName: '💩 Salpicadura de Barro',
+    description:
+      'Lanza manchas grandes de barro y derrames en los pasillos del supermercado aumentando DIRT LEFT.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ splatCount: 4, dirtAmount: 1200 }),
+  },
+  {
+    actionKey: 'SOCK_JAM',
+    displayName: '🧦 Atasco de Calcetín',
+    description:
+      'Lanza un calcetín/objeto que atasca el cepillo del robot por 6 segundos (SOCK! BRUSH JAMMED!) reduciendo su velocidad al 15%.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 6 }),
+  },
+  {
+    actionKey: 'TRASH_RAIN',
+    displayName: '🗑️ Lluvia de Productos y Basura',
+    description:
+      'Caen cajas, latas y botellas desde las estanterías 3D ensuciando los pasillos durante 8 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+  {
+    actionKey: 'SHRINK_ROBOT',
+    displayName: '🔽 Mini Robot 3D (50%)',
+    description:
+      'Reduce el tamaño del robot 3D y su radio de limpieza a la mitad durante 10 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 10 }),
+  },
+  {
+    actionKey: 'CONFUSE_PATH',
+    displayName: '💫 Ruta Confundida',
+    description:
+      'Altera temporalmente la dirección y navegación del robot por los pasillos durante 8 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+
+  // --- 5 AYUDAS ---
+  {
+    actionKey: 'ROBOT_SQUAD',
+    displayName: '🤖 Escuadrón 3 Mini-Robots 3D',
+    description:
+      'Despliega 3 mini-robots 3D autónomos con la foto de perfil y nombre del espectador encima que limpian los pasillos por 15 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 3, duration: 15 }),
+  },
+  {
+    actionKey: 'TURBO_BOOST',
+    displayName: '🔥 Turbo Neón x2',
+    description:
+      'Duplica la velocidad y el radio de limpieza con estela de neón y fuego por 12 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'MOP_MODE',
+    displayName: '🧽 Modo Mopa 3D Gigante',
+    description:
+      'Acopla una mopa gigante 3D al robot que limpia el triple de ancho y deja el piso reluciente por 12 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'CLEAN_BOMB',
+    displayName: '🫧 Bomba de Espuma',
+    description:
+      'Explosión de espuma limpiadora que despeja al instante un pasillo entero (-1,500 de suciedad).',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ cleanAmount: 1500 }),
+  },
+  {
+    actionKey: 'SHIELD_BUBBLE',
+    displayName: '🛡️ Cúpula Escudo 3D',
+    description:
+      'Activa una cúpula de energía azul 3D alrededor del robot que bloquea los próximos 2 sabotajes.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ charges: 2 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -978,6 +1067,240 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.2 Registrar juego web "Robot Cleaner 3D" (idempotente con upsert) + 10 acciones interactivas
+  const robotCleaner3DSlug = 'robot-cleaner-3d';
+  const defaultRobot3DPlayUrl =
+    process.env['ROBOT_CLEANER_3D_PLAY_URL']?.trim() || '/play/robot-cleaner-3d/';
+  const existingRobotCleaner3D = await prisma.game.findUnique({
+    where: { slug: robotCleaner3DSlug },
+    select: { playUrl: true },
+  });
+
+  const robotCleaner3DGame = await prisma.game.upsert({
+    where: { slug: robotCleaner3DSlug },
+    update: {
+      name: 'Robot Cleaner 3D',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingRobotCleaner3D?.playUrl ? {} : { playUrl: defaultRobot3DPlayUrl }),
+    },
+    create: {
+      name: 'Robot Cleaner 3D',
+      slug: robotCleaner3DSlug,
+      description:
+        'Juego web en 3D real (Three.js) en formato vertical 9:16: recorre los pasillos de un supermercado limpiando barro y derrames con tu Robot Aspiradora 3D mientras TikTok Live lanza sabotajes o despliega escuadrones de mini-robots en tiempo real.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultRobot3DPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web 3D asegurado: ${robotCleaner3DGame.name} (${robotCleaner3DGame.slug} -> ${robotCleaner3DGame.playUrl})`,
+  );
+
+  const robot3DActionMap = new Map<string, string>();
+  for (const action of ROBOT_CLEANER_3D_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: robotCleaner3DGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: robotCleaner3DGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    robot3DActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Robot Cleaner 3D sincronizadas: ${robot3DActionMap.size} acciones (5 Sabotajes, 5 Ayudas).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: robotCleaner3DGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: robotCleaner3DGame.id,
+      sabotageColumnTitle: 'SABOTAJES',
+      helpColumnTitle: 'AYUDAS',
+    },
+  });
+
+  const ROBOT_3D_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    {
+      actionKey: 'MUD_SPLASH',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 800,
+      priority: 15,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TURBO_BOOST',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 15,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'CONFUSE_PATH',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 20,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SOCK_JAM',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 35,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'MOP_MODE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SHIELD_BUBBLE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 3000,
+      priority: 45,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TRASH_RAIN',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 70,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'ROBOT_SQUAD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 85,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'CLEAN_BOMB',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SHRINK_ROBOT',
+      eventType: 'LIKE_THRESHOLD',
+      threshold: 100,
+      cooldownMs: 4000,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingRobot3DMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: robotCleaner3DGame.id,
+    },
+  });
+
+  if (existingRobot3DMappings === 0) {
+    for (const mapping of ROBOT_3D_EXAMPLE_MAPPINGS) {
+      const gameActionId = robot3DActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: robotCleaner3DGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Robot Cleaner 3D creados para ${streamerUser.email}: ${ROBOT_3D_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -1013,7 +1336,7 @@ async function main(): Promise<void> {
     where: { name: 'Plan Básico' },
     update: {
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
       },
     },
     create: {
@@ -1027,7 +1350,7 @@ async function main(): Promise<void> {
       freeDaysCondition: 'NONE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
       },
     },
   });
@@ -1036,7 +1359,7 @@ async function main(): Promise<void> {
     where: { name: 'Plan Pro Caos' },
     update: {
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
       },
     },
     create: {
@@ -1050,7 +1373,7 @@ async function main(): Promise<void> {
       freeDaysCondition: 'FIRST_PURCHASE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }],
+        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
       },
     },
   });

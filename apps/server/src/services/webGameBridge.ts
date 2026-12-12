@@ -69,12 +69,13 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
     return 'SABOTAGE';
   }
   const sabotageKeys = new Set([
-    // Robot Cleaner (5 Sabotajes)
+    // Robot Cleaner 2D / 3D (Sabotajes)
     'MUD_SPLASH',
     'SOCK_JAM',
     'TRASH_RAIN',
     'SHRINK_ROBOT',
     'REVERSE_CONTROLS',
+    'CONFUSE_PATH',
     // Obby Caótico TikTok (8 Sabotajes)
     'SUKUNA_SLASH',
     'FRIEZA_DEATH_BEAM',
@@ -137,6 +138,10 @@ export function buildGameActionShortDetail(
     case 'REVERSE_CONTROLS': {
       const dur = readNum('duration') ?? 8;
       return `Giro Loco ${Math.floor(dur)}s`;
+    }
+    case 'CONFUSE_PATH': {
+      const dur = readNum('duration') ?? 8;
+      return `Ruta Confusa ${Math.floor(dur)}s`;
     }
 
     // --- ROBOT CLEANER: 5 AYUDAS ---

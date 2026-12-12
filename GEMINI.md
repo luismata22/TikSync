@@ -22,7 +22,8 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
     │   │   ├── _template/             # Plantilla base mínima para clonar futuros juegos de Roblox
     │   │   └── obby-caotico-tiktok/   # Juego temático "Obby Caótico TikTok" (lógica de Roblox en Fase B)
     │   └── web/
-    │       └── robot-cleaner/         # Juego web interactivo 9:16 "Robot Cleaner 2D" (60 FPS + panel lateral externo)
+    │       ├── robot-cleaner/         # Juego web interactivo 9:16 "Robot Cleaner 2D" (60 FPS + panel lateral externo)
+    │       └── robot-cleaner-3d/      # Juego web 3D real (Three.js) 9:16 "Robot Cleaner 3D" en supermercado procedural
     └── GEMINI.md
 
 ### Regla de Desacoplamiento de Juegos y SDKs
@@ -255,6 +256,12 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
 - **`Robot Cleaner 2D` (`games/web/robot-cleaner/`, slug `robot-cleaner`, `platform: 'WEB'`)**:
   - Juego web vertical **9:16** a 60 FPS integrado con `@tiksync/web-sdk` y 10 acciones interactivas (5 Sabotajes + 5 Ayudas).
   - **Layout despejado sin superposiciones sobre el tablero**: el lienzo `9:16` (`#stage-frame`) permanece 100% libre de paneles flotantes encima de las baldosas; el panel sincronizado de **Sabotajes y Ayudas** (`#gifts-overlay`) vive en un **panel lateral externo acoplado** a la derecha del lienzo en escritorio/OBS y se transforma en una **barra inferior compacta** en pantallas estrechas/verticales sin invadir el área de movimiento del robot.
+- **`Robot Cleaner 3D` (`games/web/robot-cleaner-3d/`, slug `robot-cleaner-3d`, `platform: 'WEB'`, `playUrl` configurable vía `ROBOT_CLEANER_3D_PLAY_URL` o `/play/robot-cleaner-3d/`)**:
+  - Juego web en **3D real (`Vite + TypeScript + Three.js`)** en formato vertical **9:16** a 60 FPS con cámara en tercera persona inclinada siguiendo al robot por los pasillos de un **supermercado procedural** (piso de baldosas brillantes con reflejos suaves, 4 góndolas centrales de doble cara y estanterías laterales repletas de cientos de productos instanciados con `InstancedMesh`, ventanales panorámicos con vista al estacionamiento, autos y árboles, 3 cajas registradoras y carteles colgantes de pasillo).
+  - **Sistema de Suciedad Dinámica 3D (`DirtSurface3D.ts`)**: manchas de barro y derrames distribuidos únicamente en pasillos caminables que se borran suavemente al paso del robot sincronizando con exactitud el contador gigante verde neón (`DIRT LEFT: 10,000` → `0`) y barra de progreso.
+  - **Robot Aspiradora 3D (`RobotModels.ts`) y Navegación Dual (`RobotCleaner3DEngine.ts`)**: cuerpo cilíndrico brillante, torre LiDAR giratoria, cepillos laterales animados, anillo LED de estado, flecha direccional en el piso, estela de partículas y soporte para **Modo Automático inteligente** por pasillos y **Control Manual** (WASD / Flechas / arrastrar ratón o táctil).
+  - **HUD Limpio, Panel Lateral Externo y Panel Streamer (`localStorage`)**: el lienzo `9:16` muestra únicamente el HUD superior (`LEVEL`, `DIRT LEFT`, `WINS`), alertas centrales rápidas (`SOCK! BRUSH JAMMED!`, etc.) y banners de regalo; la lista sincronizada de regalos vive en el panel lateral externo sin tapar las estanterías. Incluye meta de Wins (`1–100`), nivel inicial/total de niveles (y modo infinito), audio sintetizado (Web Audio API) y URL copiable para OBS.
+  - **10 Acciones Interactivas (`@tiksync/web-sdk` y `apps/server/prisma/seed.ts`)**: 5 Sabotajes (`MUD_SPLASH`, `SOCK_JAM`, `TRASH_RAIN`, `SHRINK_ROBOT`, `CONFUSE_PATH`) y 5 Ayudas (`ROBOT_SQUAD` con 3 mini-robots 3D autónomos con avatar y `@usuario` del espectador flotando en 3D, `TURBO_BOOST`, `MOP_MODE` con mopa gigante 3D acoplable, `CLEAN_BOMB` con explosión de espuma despejando un pasillo entero y `SHIELD_BUBBLE` con cúpula azul 3D bloqueando 2 sabotajes).
 
 ## 6. Reglas de Desarrollo y Calidad
 - TypeScript estricto (`strict: true`), sin `any` injustificados.
