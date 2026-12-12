@@ -4,31 +4,36 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Robot Cleaner 3D — TikSync Live Interactive</title>
   </head>
   <body>
     <div id="app">
-      <!-- Fondo ambiental para monitores panorámicos 16:9 -->
-      <div class="ambient-backdrop" aria-hidden="true">
-        <div class="ambient-orb orb-cyan"></div>
-        <div class="ambient-orb orb-magenta"></div>
-        <div class="ambient-grid"></div>
-      </div>
-
-      <!-- Contenedor Principal: Lienzo 3D 9:16 despejado + Panel Externo de Regalos acoplado -->
-      <div id="workspace-shell" class="workspace-shell">
-        <!-- Escenario Principal Vertical 9:16 (sin lista de regalos tapando las estanterías 3D) -->
+      <!-- Contenedor Full-Viewport 100vw x 100vh adaptable a Horizontal (16:9) y Vertical (9:16) -->
+      <div id="workspace-shell" class="workspace-shell layout-landscape">
+        <!-- Escenario 3D a Pantalla Completa -->
         <main id="stage-frame" class="stage-frame">
           <canvas id="game-canvas"></canvas>
 
-          <!-- HUD Superior Limpio -->
+          <!-- HUD Superior Adaptable (Centrado arriba) -->
           <header class="hud-top">
-            <div class="hud-top-row">
+            <div class="hud-main-grid">
               <div class="hud-pill level-pill">
                 <span id="conn-dot" class="conn-dot disconnected" title="Estado TikSync"></span>
                 <span id="hud-level-text">LEVEL 1 / 10</span>
+              </div>
+
+              <!-- Contador Central Verde Neón -->
+              <div class="dirt-counter-card">
+                <div class="dirt-counter-header">
+                  <span class="dirt-label">DIRT LEFT:</span>
+                  <span id="hud-dirt-value" class="dirt-value">10,000</span>
+                </div>
+                <div class="dirt-progress-track">
+                  <div id="hud-dirt-bar" class="dirt-progress-fill" style="width: 100%"></div>
+                  <span id="hud-dirt-percent" class="dirt-percent-label">100%</span>
+                </div>
               </div>
 
               <div class="hud-pill wins-pill">
@@ -37,21 +42,28 @@
               </div>
             </div>
 
-            <!-- Contador Gigante Central Verde Neón -->
-            <div class="dirt-counter-card">
-              <div class="dirt-counter-header">
-                <span class="dirt-label">DIRT LEFT:</span>
-                <span id="hud-dirt-value" class="dirt-value">10,000</span>
-              </div>
-              <div class="dirt-progress-track">
-                <div id="hud-dirt-bar" class="dirt-progress-fill" style="width: 100%"></div>
-                <span id="hud-dirt-percent" class="dirt-percent-label">100%</span>
-              </div>
-            </div>
-
             <!-- Fila compacta de estados activos -->
             <div id="active-effects-bar" class="active-effects-bar"></div>
           </header>
+
+          <!-- Leyenda Sincronizada de Regalos (Laterales exteriores en Horizontal / Franja inferior compacta en Vertical) -->
+          <aside id="gifts-overlay" class="gifts-overlay hidden" aria-label="Leyenda de Regalos de TikTok">
+            <div id="gifts-sabotage-group" class="gifts-group sabotage-group">
+              <div class="gifts-group-title">
+                <span>🔥</span>
+                <span id="overlay-sabotage-title">SABOTAJES</span>
+              </div>
+              <div id="overlay-sabotage-list" class="gifts-list"></div>
+            </div>
+
+            <div id="gifts-help-group" class="gifts-group help-group">
+              <div class="gifts-group-title">
+                <span>⚡</span>
+                <span id="overlay-help-title">AYUDAS</span>
+              </div>
+              <div id="overlay-help-list" class="gifts-list"></div>
+            </div>
+          </aside>
 
           <!-- Alerta Central Rápida de Acción (ej. SOCK! BRUSH JAMMED! / BOMBA DE ESPUMA) -->
           <div id="center-alert" class="center-alert hidden" role="status" aria-live="assertive">
@@ -69,7 +81,7 @@
             <p id="celebration-subtitle">+1 WIN · Preparando siguiente nivel...</p>
           </div>
 
-          <!-- Controles discretos en esquina inferior izquierda (ocultables con tecla H) -->
+          <!-- Controles discretos inferiores (ocultables con tecla H) -->
           <div id="corner-controls" class="corner-controls">
             <button
               id="btn-open-panel"
@@ -187,13 +199,36 @@
                   </label>
                 </div>
 
-                <!-- Panel Lateral Externo de Regalos -->
+                <!-- Paneles Sincronizados de Regalos y Escala -->
                 <div class="panel-section">
-                  <label class="panel-label">🎁 Panel Lateral de Regalos y Títulos</label>
+                  <label class="panel-label">🎁 Paneles de Regalos y Títulos</label>
                   <label class="panel-toggle-row">
                     <input id="chk-show-overlay" type="checkbox" checked />
-                    <span>Mostrar panel lateral externo sincronizado</span>
+                    <span>Mostrar paneles de regalos sincronizados</span>
                   </label>
+
+                  <div class="scale-control-row">
+                    <div class="scale-control-header">
+                      <span class="mini-label" style="margin-bottom: 0">Escala de paneles</span>
+                      <button
+                        id="btn-reset-overlay-scale"
+                        type="button"
+                        class="scale-value-badge"
+                        title="Clic para restaurar al 100%"
+                      >
+                        <span id="overlay-scale-value">100%</span>
+                      </button>
+                    </div>
+                    <input
+                      id="input-overlay-scale"
+                      type="range"
+                      min="0.65"
+                      max="1.35"
+                      step="0.05"
+                      value="1"
+                      class="panel-range-input"
+                    />
+                  </div>
 
                   <div class="panel-grid-2">
                     <div>
@@ -240,7 +275,7 @@
                     </button>
                   </div>
                   <span class="panel-hint">
-                    Atajos: <b>WASD / Flechas / Arrastrar Ratón</b> mover · <b>P</b> panel · <b>M</b> sonido · <b>H</b> ocultar esquina.
+                    Atajos: <b>WASD / Flechas / Arrastrar Ratón</b> mover · <b>P</b> panel · <b>M</b> sonido · <b>H</b> ocultar controles.
                   </span>
                 </div>
               </div>
@@ -259,35 +294,6 @@
             </div>
           </div>
         </main>
-
-        <!-- Panel Lateral Externo Acoplado (Siempre fuera del lienzo 3D 9:16 para no tapar el supermercado) -->
-        <aside id="gifts-overlay" class="gifts-overlay hidden" aria-label="Leyenda de Regalos de TikTok">
-          <div class="gifts-panel-header">
-            <div class="gifts-panel-brand">
-              <span class="gifts-panel-title">🤖 ROBOT CLEANER 3D</span>
-              <span class="gifts-panel-badge">REGALOS LIVE</span>
-            </div>
-            <p class="gifts-panel-caption">Envía regalos en TikTok Live para sabotear o ayudar</p>
-          </div>
-
-          <div class="gifts-panel-groups">
-            <div id="gifts-sabotage-group" class="gifts-group sabotage-group">
-              <div class="gifts-group-title">
-                <span>🔥</span>
-                <span id="overlay-sabotage-title">SABOTAJES</span>
-              </div>
-              <div id="overlay-sabotage-list" class="gifts-list"></div>
-            </div>
-
-            <div id="gifts-help-group" class="gifts-group help-group">
-              <div class="gifts-group-title">
-                <span>⚡</span>
-                <span id="overlay-help-title">AYUDAS</span>
-              </div>
-              <div id="overlay-help-list" class="gifts-list"></div>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
 
