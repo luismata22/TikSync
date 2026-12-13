@@ -184,9 +184,10 @@ body,
 }
 
 .dirt-label {
-  font-size: clamp(11.5px, 1.85vmin, 16px);
+  font-size: clamp(11px, 1.7vmin, 15px);
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
   color: #bbf7d0;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
@@ -239,16 +240,16 @@ body,
 .workspace-shell.layout-landscape .hud-top {
   top: max(12px, env(safe-area-inset-top));
   width: auto;
-  max-width: min(640px, calc(100vw - 24px));
+  max-width: min(720px, calc(100vw - 24px));
 }
 
 .workspace-shell.layout-landscape.has-side-overlay .hud-top {
-  max-width: min(620px, calc(100vw - clamp(350px, 34vw, 520px)));
+  max-width: min(690px, calc(100vw - clamp(350px, 34vw, 520px)));
 }
 
 @media (min-width: 780px) {
   .workspace-shell.layout-landscape .hud-main-grid {
-    grid-template-columns: auto minmax(205px, 290px) auto;
+    grid-template-columns: auto minmax(245px, 340px) auto;
     gap: 10px;
   }
 
@@ -1121,6 +1122,48 @@ body,
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.sim-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sim-btn {
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    filter 140ms ease,
+    transform 100ms ease;
+}
+
+.sim-btn:hover {
+  filter: brightness(1.16);
+}
+
+.sim-btn:active {
+  transform: scale(0.97);
+}
+
+.sim-btn.sabotage {
+  background: rgba(159, 18, 57, 0.28);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #ffe4e6;
+}
+
+.sim-btn.help {
+  background: rgba(8, 145, 178, 0.24);
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #cffafe;
 }
 
 .action-btn {

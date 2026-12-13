@@ -4,6 +4,12 @@ export type RobotCleaner3DActionKey =
   | 'TRASH_RAIN'
   | 'SHRINK_ROBOT'
   | 'CONFUSE_PATH'
+  | 'MOUSE_INVASION'
+  | 'GARBAGE_TRUCK'
+  | 'MUD_BUCKETS'
+  | 'OIL_SPILL'
+  | 'MISCHIEVOUS_PET'
+  | 'DUST_TORNADO'
   | 'ROBOT_SQUAD'
   | 'TURBO_BOOST'
   | 'MOP_MODE'
@@ -16,6 +22,7 @@ export interface StreamerGamePreferences {
   currentLevel: number;
   maxLevels: number;
   infiniteLevels: boolean;
+  baseDirtCapacity: number;
   showOverlay: boolean;
   overlayScale: number;
   hideCornerControls: boolean;
@@ -68,7 +75,7 @@ export interface VictoryCallbackPayload {
   reachedTargetWins: boolean;
 }
 
-/** Caja delimitadora 2D en el plano XZ para colisiones con góndolas, estantes y cajas registradoras */
+/** Caja delimitadora 2D en el plano XZ para colisiones con góndolas, estantes, cajas y mobiliario */
 export interface AisleObstacle {
   id: string;
   minX: number;
@@ -76,5 +83,5 @@ export interface AisleObstacle {
   minZ: number;
   maxZ: number;
   height: number;
-  kind: 'gondola' | 'wall-shelf' | 'checkout';
+  kind: 'gondola' | 'wall-shelf' | 'checkout' | 'furniture';
 }

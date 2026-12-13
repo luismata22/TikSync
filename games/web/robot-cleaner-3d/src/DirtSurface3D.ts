@@ -1,34 +1,53 @@
 import * as THREE from 'three';
 import { HALF_D, HALF_W, WORLD_DEPTH, WORLD_WIDTH } from './SupermarketScene';
+import { DEFAULT_BASE_DIRT_CAPACITY } from './storage';
 import type { AisleObstacle } from './types';
 
-const GRID_W = 120;
-const GRID_H = 150;
-const CANVAS_W = 768;
-const CANVAS_H = 960;
+const GRID_W = 168;
+const GRID_H = 200;
+const CANVAS_W = 1024;
+const CANVAS_H = 1220;
+
+export type DirtStyle =
+  | 'mud'
+  | 'lime'
+  | 'orange'
+  | 'berry'
+  | 'cola'
+  | 'oil'
+  | 'paint_dark'
+  | 'paint_cyan'
+  | 'paint_magenta'
+  | 'crumbs';
 
 /**
- * Superficie 3D dinámica de suciedad sobre las baldosas del supermercado:
- * - Mantiene una cuadrícula numérica exacta (`120x150`) sincronizada con una textura
- *   de alta resolución (`768x960`) que se borra suavemente al paso del robot y mini-robots.
- * - Excluye estrictamente las huellas de góndolas, estantes y cajas registradoras
- *   para garantizar que el contador `DIRT LEFT` pueda llegar al 0 exacto sin manchas inaccesibles.
+ * Superficie 3D dinámica de suciedad sobre el mapa ampliado (`42 × 50`):
+ * - Cuadrícula numérica exacta (`168×200`) sincronizada con textura de alta resolución (`1024×1220`).
+ * - Usa una máscara precomputada (`walkableMaskCanvas`) para recortar zonas no caminables en O(1)
+ *   y actualización incremental de `totalGridDirt` para mantener 60 FPS incluso con ratones,
+ *   camión de basura, botes rodando, mascota y torbellino ensuciando al mismo tiempo.
  */
 export class DirtSurface3D {
   public readonly mesh: THREE.Mesh;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly walkableMaskCanvas: HTMLCanvasElement;
   private readonly texture: THREE.CanvasTexture;
 
   private readonly walkable: Uint8Array;
+  private readonly walkableIndices: number[] = [];
   private readonly dirtGrid: Float32Array;
 
   private totalGridDirt = 0;
-  private initialDirtScore = 10000;
+  private baseDirtCapacity = DEFAULT_BASE_DIRT_CAPACITY;
+  private initialDirtScore = DEFAULT_BASE_DIRT_CAPACITY;
   private dirtScoreScale = 1;
   private textureDirty = true;
 
-  constructor(obstacles: readonly AisleObstacle[]) {
+  constructor(obstacles: readonly AisleObstacle[], baseDirtCapacity = DEFAULT_BASE_DIRT_CAPACITY) {
+    this.baseDirtCapacity = baseDirtCapacity;
+    this.initialDirtScore = baseDirtCapacity;
+
     this.canvas = document.createElement('canvas');
     this.canvas.width = CANVAS_W;
     this.canvas.height = CANVAS_H;
@@ -38,6 +57,10 @@ export class DirtSurface3D {
     }
     this.ctx = ctx;
 
+    this.walkableMaskCanvas = document.createElement('canvas');
+    this.walkableMaskCanvas.width = CANVAS_W;
+    this.walkableMaskCanvas.height = CANVAS_H;
+
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
@@ -46,8 +69,8 @@ export class DirtSurface3D {
     const mat = new THREE.MeshStandardMaterial({
       map: this.texture,
       transparent: true,
-      roughness: 0.72,
-      metalness: 0.04,
+      roughness: 0.65,
+      metalness: 0.08,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -55,7 +78,7 @@ export class DirtSurface3D {
 
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.rotation.x = -Math.PI / 2;
-    this.mesh.position.y = 0.014;
+    this.mesh.position.y = 0.015;
     this.mesh.receiveShadow = true;
 
     this.walkable = new Uint8Array(GRID_W * GRID_H);
@@ -65,8 +88,16 @@ export class DirtSurface3D {
   }
 
   private buildWalkableMask(obstacles: readonly AisleObstacle[]): void {
-    const wallMargin = 0.45;
+    const wallMargin = 0.52;
     const obstacleMargin = 0.36;
+
+    const mctx = this.walkableMaskCanvas.getContext('2d')!;
+    mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    mctx.fillStyle = '#ffffff';
+    const cellW = CANVAS_W / GRID_W;
+    const cellH = CANVAS_H / GRID_H;
+
+    this.walkableIndices.length = 0;
 
     for (let gy = 0; gy < GRID_H; gy++) {
       const wz = this.gridYToWorldZ(gy + 0.5);
@@ -97,6 +128,10 @@ export class DirtSurface3D {
           }
         }
         this.walkable[idx] = blocked ? 0 : 1;
+        if (!blocked) {
+          this.walkableIndices.push(idx);
+          mctx.fillRect(gx * cellW - 0.4, gy * cellH - 0.4, cellW + 0.8, cellH + 0.8);
+        }
       }
     }
   }
@@ -125,28 +160,77 @@ export class DirtSurface3D {
     return ((wz + HALF_D) / WORLD_DEPTH) * CANVAS_H;
   }
 
+  public isWalkableWorld(wx: number, wz: number): boolean {
+    const gx = Math.floor(this.worldXToGridX(wx));
+    const gy = Math.floor(this.worldZToGridY(wz));
+    if (gx < 0 || gx >= GRID_W || gy < 0 || gy >= GRID_H) return false;
+    return this.walkable[gy * GRID_W + gx] === 1;
+  }
+
+  public getDirtIntensityAt(wx: number, wz: number): number {
+    const gx = Math.floor(this.worldXToGridX(wx));
+    const gy = Math.floor(this.worldZToGridY(wz));
+    if (gx < 0 || gx >= GRID_W || gy < 0 || gy >= GRID_H) return 0;
+    return this.dirtGrid[gy * GRID_W + gx] ?? 0;
+  }
+
   /**
-   * Genera toda la suciedad inicial del nivel distribuida en los pasillos del supermercado.
-   * Nivel 1 = 10,000 puntos; cada nivel incrementa complejidad y suciedad inicial.
+   * Calcula la intensidad promedio de suciedad en un radio alrededor de `(worldX, worldZ)`
+   * para identificar zonas más limpias del mapa al dispersar sabotajes consecutivos.
    */
-  public populateForLevel(level: number): void {
+  public getAverageDirtInRadius(worldX: number, worldZ: number, worldRadius: number): number {
+    const gxCenter = this.worldXToGridX(worldX);
+    const gyCenter = this.worldZToGridY(worldZ);
+    const rx = Math.max(1, (worldRadius / WORLD_WIDTH) * GRID_W);
+    const ry = Math.max(1, (worldRadius / WORLD_DEPTH) * GRID_H);
+
+    const minGx = Math.max(0, Math.floor(gxCenter - rx));
+    const maxGx = Math.min(GRID_W - 1, Math.ceil(gxCenter + rx));
+    const minGy = Math.max(0, Math.floor(gyCenter - ry));
+    const maxGy = Math.min(GRID_H - 1, Math.ceil(gyCenter + ry));
+
+    let sum = 0;
+    let count = 0;
+    for (let gy = minGy; gy <= maxGy; gy += 2) {
+      const dy = (gy + 0.5 - gyCenter) / ry;
+      const dy2 = dy * dy;
+      if (dy2 > 1) continue;
+      for (let gx = minGx; gx <= maxGx; gx += 2) {
+        const dx = (gx + 0.5 - gxCenter) / rx;
+        if (dx * dx + dy2 > 1) continue;
+        const idx = gy * GRID_W + gx;
+        if (this.walkable[idx] === 0) continue;
+        sum += this.dirtGrid[idx] ?? 0;
+        count += 1;
+      }
+    }
+
+    return count > 0 ? sum / count : 1;
+  }
+
+  /**
+   * Genera toda la suciedad inicial del nivel distribuida en los 5 pasillos,
+   * la plaza central y las zonas de descanso del mapa ampliado.
+   */
+  public populateForLevel(level: number, baseCapacity?: number): void {
+    if (typeof baseCapacity === 'number' && Number.isFinite(baseCapacity)) {
+      this.baseDirtCapacity = Math.max(5000, Math.min(100000, Math.round(baseCapacity)));
+    }
+
     this.ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     this.dirtGrid.fill(0);
     this.totalGridDirt = 0;
 
-    this.initialDirtScore = 10000 + Math.max(0, level - 1) * 1500;
+    const levelStep = Math.round(this.baseDirtCapacity * 0.14);
+    this.initialDirtScore = this.baseDirtCapacity + Math.max(0, level - 1) * levelStep;
 
-    // 1. Capa de polvo/barro disperso por todos los pasillos caminables
-    const mudPatchCount = Math.min(260, 145 + level * 14);
-    const spillPatchCount = Math.min(85, 36 + level * 5);
-
-    const walkableIndices: number[] = [];
-    for (let i = 0; i < this.walkable.length; i++) {
-      if (this.walkable[i] === 1) walkableIndices.push(i);
-    }
+    // Mayor densidad de manchas acorde al área ~3x más grande
+    const mudPatchCount = Math.min(540, 320 + level * 26);
+    const spillPatchCount = Math.min(185, 82 + level * 10);
 
     const pickWalkablePoint = (): { x: number; z: number } => {
-      const idx = walkableIndices[Math.floor(Math.random() * walkableIndices.length)] ?? 0;
+      const idx =
+        this.walkableIndices[Math.floor(Math.random() * this.walkableIndices.length)] ?? 0;
       const gx = idx % GRID_W;
       const gy = Math.floor(idx / GRID_W);
       return {
@@ -155,14 +239,12 @@ export class DirtSurface3D {
       };
     };
 
-    // Manchas principales de barro y huellas en pasillos
     for (let i = 0; i < mudPatchCount; i++) {
       const pt = pickWalkablePoint();
-      const radius = 0.65 + Math.random() * 1.15;
-      this.paintDirtBlob(pt.x, pt.z, radius, 'mud', 0.85);
+      const radius = 0.8 + Math.random() * 1.45;
+      this.paintDirtBlob(pt.x, pt.z, radius, 'mud', 0.86);
     }
 
-    // Derrames coloridos de supermercado (jugo, soda verde, jarabe naranja, salsa berry)
     const spillKinds: Array<'lime' | 'orange' | 'berry' | 'cola'> = [
       'lime',
       'orange',
@@ -171,15 +253,13 @@ export class DirtSurface3D {
     ];
     for (let i = 0; i < spillPatchCount; i++) {
       const pt = pickWalkablePoint();
-      const radius = 0.55 + Math.random() * 0.95;
+      const radius = 0.7 + Math.random() * 1.15;
       const kind = spillKinds[i % spillKinds.length]!;
       this.paintDirtBlob(pt.x, pt.z, radius, kind, 0.92);
     }
 
-    // Limpiar visualmente cualquier borde que haya invadido una celda no caminable
     this.maskOutNonWalkableCanvas();
 
-    // Recalcular suma exacta y calibrar escala para empezar exactamente en `initialDirtScore`
     this.recomputeTotalGridDirt();
     this.dirtScoreScale =
       this.totalGridDirt > 0.001 ? this.initialDirtScore / this.totalGridDirt : 1;
@@ -187,33 +267,110 @@ export class DirtSurface3D {
   }
 
   /**
-   * Añade una mancha grande de barro o derrame (sabotajes `MUD_SPLASH` o `TRASH_RAIN`)
-   * incrementando en tiempo real el contador `DIRT LEFT`.
+   * Añade una mancha grande de barro, pintura o derrame (sabotajes)
+   * incrementando en tiempo real el contador de Suciedad Restante.
    */
   public addMudSplat(
     worldX: number,
     worldZ: number,
     radius: number,
-    style: 'mud' | 'lime' | 'orange' | 'berry' | 'cola' = 'mud',
+    style: DirtStyle = 'mud',
   ): number {
     const before = this.totalGridDirt;
     this.paintDirtBlob(worldX, worldZ, radius, style, 0.98);
-    // Salpicaduras secundarias alrededor
     for (let i = 0; i < 4; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = radius * (0.6 + Math.random() * 0.55);
+      const dist = radius * (0.58 + Math.random() * 0.55);
       this.paintDirtBlob(
         worldX + Math.cos(ang) * dist,
         worldZ + Math.sin(ang) * dist,
-        radius * (0.25 + Math.random() * 0.2),
+        radius * (0.24 + Math.random() * 0.22),
         style,
         0.9,
       );
     }
     this.maskOutNonWalkableCanvas();
-    this.recomputeTotalGridDirt();
     this.textureDirty = true;
-    return Math.round((this.totalGridDirt - before) * this.dirtScoreScale);
+    return Math.round(Math.max(0, this.totalGridDirt - before) * this.dirtScoreScale);
+  }
+
+  /**
+   * Añade una mancha ligera o migajas en movimiento continuo (ratones, botes rodando, torbellino).
+   */
+  public addTrailDirt(
+    worldX: number,
+    worldZ: number,
+    radius: number,
+    style: DirtStyle = 'crumbs',
+    intensity = 0.88,
+  ): number {
+    const before = this.totalGridDirt;
+    this.paintDirtBlob(worldX, worldZ, radius, style, intensity);
+    this.maskOutNonWalkableCanvas();
+    this.textureDirty = true;
+    return Math.round(Math.max(0, this.totalGridDirt - before) * this.dirtScoreScale);
+  }
+
+  /**
+   * Pinta un derrame enorme y brillante de aceite en el suelo (`OIL_SPILL`).
+   */
+  public addOilSpill(worldX: number, worldZ: number, radius: number): number {
+    const before = this.totalGridDirt;
+    this.paintDirtBlob(worldX, worldZ, radius, 'oil', 1.0);
+    // Lóbulos gruesos adicionales alrededor del centro
+    for (let i = 0; i < 7; i++) {
+      const ang = (i * Math.PI * 2) / 7 + Math.random() * 0.35;
+      const dist = radius * (0.45 + Math.random() * 0.35);
+      this.paintDirtBlob(
+        worldX + Math.cos(ang) * dist,
+        worldZ + Math.sin(ang) * dist,
+        radius * (0.36 + Math.random() * 0.16),
+        'oil',
+        0.98,
+      );
+    }
+    this.maskOutNonWalkableCanvas();
+    this.textureDirty = true;
+    return Math.round(Math.max(0, this.totalGridDirt - before) * this.dirtScoreScale);
+  }
+
+  /**
+   * Pinta una huella de pata embarrada orientada según la dirección de la mascota (`MISCHIEVOUS_PET`).
+   */
+  public addPawPrint(worldX: number, worldZ: number, yaw: number, radius = 0.62): number {
+    const before = this.totalGridDirt;
+    const cx = this.worldXToCanvasX(worldX);
+    const cy = this.worldZToCanvasY(worldZ);
+    const cr = (radius / WORLD_WIDTH) * CANVAS_W;
+
+    this.ctx.save();
+    this.ctx.translate(cx, cy);
+    this.ctx.rotate(-yaw);
+    this.ctx.fillStyle = 'rgba(72, 40, 18, 0.92)';
+
+    // Almohadilla principal
+    this.ctx.beginPath();
+    this.ctx.ellipse(0, cr * 0.14, cr * 0.48, cr * 0.36, 0, 0, Math.PI * 2);
+    this.ctx.fill();
+
+    // 4 deditos frontales
+    const toes: ReadonlyArray<readonly [number, number]> = [
+      [-0.45, -0.26],
+      [-0.16, -0.45],
+      [0.16, -0.45],
+      [0.45, -0.26],
+    ];
+    for (const [tx, ty] of toes) {
+      this.ctx.beginPath();
+      this.ctx.ellipse(tx * cr, ty * cr, cr * 0.18, cr * 0.22, 0, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+    this.ctx.restore();
+
+    this.addGridDirtDisk(worldX, worldZ, radius * 1.05, 0.95);
+    this.maskOutNonWalkableCanvas();
+    this.textureDirty = true;
+    return Math.round(Math.max(0, this.totalGridDirt - before) * this.dirtScoreScale);
   }
 
   /**
@@ -248,7 +405,7 @@ export class DirtSurface3D {
         if (current <= 0) continue;
 
         const falloff = 1 - Math.sqrt(dist2);
-        const clearFactor = isMop ? Math.min(1, falloff * 3.2) : Math.min(1, falloff * 2.2);
+        const clearFactor = isMop ? Math.min(1, falloff * 3.3) : Math.min(1, falloff * 2.35);
         const nextVal = current * (1 - clearFactor);
         const finalVal = nextVal < 0.08 ? 0 : nextVal;
         removedGridDirt += current - finalVal;
@@ -259,7 +416,6 @@ export class DirtSurface3D {
     if (removedGridDirt > 0) {
       this.totalGridDirt = Math.max(0, this.totalGridDirt - removedGridDirt);
 
-      // Borrado suave con destination-out sobre la textura 3D
       const cx = this.worldXToCanvasX(worldX);
       const cy = this.worldZToCanvasY(worldZ);
       const cr = (worldRadius / WORLD_WIDTH) * CANVAS_W;
@@ -268,7 +424,7 @@ export class DirtSurface3D {
       this.ctx.globalCompositeOperation = 'destination-out';
       const grad = this.ctx.createRadialGradient(cx, cy, cr * (isMop ? 0.55 : 0.35), cx, cy, cr);
       grad.addColorStop(0, 'rgba(0,0,0,1)');
-      grad.addColorStop(0.75, 'rgba(0,0,0,0.88)');
+      grad.addColorStop(0.76, 'rgba(0,0,0,0.88)');
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       this.ctx.fillStyle = grad;
       this.ctx.beginPath();
@@ -283,7 +439,7 @@ export class DirtSurface3D {
   }
 
   /**
-   * Limpia instantáneamente un tramo completo de pasillo (`CLEAN_BOMB` espuma expansiva).
+   * Limpia instantáneamente un tramo amplio de pasillo (`CLEAN_BOMB` espuma expansiva).
    */
   public cleanAisleBlast(worldX: number, worldZ: number, radiusX: number, radiusZ: number): number {
     const gxCenter = this.worldXToGridX(worldX);
@@ -341,8 +497,7 @@ export class DirtSurface3D {
     let bestGx = -1;
     let bestGy = -1;
 
-    // Barrido rápido con stride 2 (y fallback stride 1 si queda poca suciedad)
-    for (const stride of [2, 1]) {
+    for (const stride of [3, 1]) {
       for (let gy = 0; gy < GRID_H; gy += stride) {
         const wz = this.gridYToWorldZ(gy + 0.5);
         const dz = wz - fromZ;
@@ -351,8 +506,7 @@ export class DirtSurface3D {
           if (this.dirtGrid[idx]! < 0.12) continue;
           const wx = this.gridXToWorldX(gx + 0.5);
           const dx = wx - fromX;
-          // Pequeña preferencia por seguir en el mismo pasillo (eje X cercano)
-          const aisleBias = Math.abs(dx) > 3.2 ? 18 : 0;
+          const aisleBias = Math.abs(dx) > 3.6 ? 22 : 0;
           const distSq = dx * dx + dz * dz + aisleBias;
           if (distSq < bestDistSq) {
             bestDistSq = distSq;
@@ -372,26 +526,25 @@ export class DirtSurface3D {
   }
 
   /**
-   * Devuelve una posición aleatoria caminable dentro de los pasillos del supermercado.
+   * Devuelve una posición aleatoria caminable dentro del escenario ampliado.
    */
   public getRandomWalkablePoint(): { x: number; z: number } {
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const gx = Math.floor(Math.random() * GRID_W);
-      const gy = Math.floor(Math.random() * GRID_H);
-      if (this.walkable[gy * GRID_W + gx] === 1) {
-        return {
-          x: this.gridXToWorldX(gx + 0.5),
-          z: this.gridYToWorldZ(gy + 0.5),
-        };
-      }
+    if (this.walkableIndices.length > 0) {
+      const idx =
+        this.walkableIndices[Math.floor(Math.random() * this.walkableIndices.length)] ?? 0;
+      const gx = idx % GRID_W;
+      const gy = Math.floor(idx / GRID_W);
+      return {
+        x: this.gridXToWorldX(gx + 0.5),
+        z: this.gridYToWorldZ(gy + 0.5),
+      };
     }
     return { x: 0, z: 0 };
   }
 
   public getDirtLeft(): number {
     const raw = this.totalGridDirt * this.dirtScoreScale;
-    // Evitar píxeles residuales invisibles que impidan completar el piso
-    if (raw < Math.max(25, this.initialDirtScore * 0.0035)) {
+    if (raw < Math.max(35, this.initialDirtScore * 0.003)) {
       return 0;
     }
     return Math.round(raw);
@@ -414,9 +567,6 @@ export class DirtSurface3D {
     this.textureDirty = true;
   }
 
-  /**
-   * Sube la textura a GPU únicamente si cambió en este fotograma (60 FPS estables).
-   */
   public flushTextureIfDirty(): void {
     if (this.textureDirty) {
       this.texture.needsUpdate = true;
@@ -438,32 +588,44 @@ export class DirtSurface3D {
     worldX: number,
     worldZ: number,
     worldRadius: number,
-    style: 'mud' | 'lime' | 'orange' | 'berry' | 'cola',
+    style: DirtStyle,
     intensity: number,
   ): void {
     const cx = this.worldXToCanvasX(worldX);
     const cy = this.worldZToCanvasY(worldZ);
     const cr = (worldRadius / WORLD_WIDTH) * CANVAS_W;
 
-    const palette: Record<typeof style, [string, string, string]> = {
+    const palette: Record<DirtStyle, [string, string, string]> = {
       mud: ['rgba(76, 46, 24, 0.92)', 'rgba(104, 65, 34, 0.78)', 'rgba(120, 79, 44, 0)'],
       lime: ['rgba(34, 197, 94, 0.85)', 'rgba(74, 222, 128, 0.65)', 'rgba(74, 222, 128, 0)'],
       orange: ['rgba(234, 88, 12, 0.85)', 'rgba(251, 146, 60, 0.65)', 'rgba(251, 146, 60, 0)'],
       berry: ['rgba(190, 24, 93, 0.85)', 'rgba(244, 114, 182, 0.62)', 'rgba(244, 114, 182, 0)'],
       cola: ['rgba(58, 28, 14, 0.88)', 'rgba(92, 49, 24, 0.66)', 'rgba(92, 49, 24, 0)'],
+      oil: ['rgba(12, 14, 24, 0.96)', 'rgba(30, 41, 66, 0.88)', 'rgba(56, 189, 248, 0)'],
+      paint_dark: ['rgba(24, 24, 32, 0.94)', 'rgba(63, 46, 36, 0.82)', 'rgba(63, 46, 36, 0)'],
+      paint_cyan: ['rgba(8, 145, 178, 0.9)', 'rgba(34, 211, 238, 0.72)', 'rgba(34, 211, 238, 0)'],
+      paint_magenta: ['rgba(162, 28, 175, 0.9)', 'rgba(232, 121, 249, 0.72)', 'rgba(232, 121, 249, 0)'],
+      crumbs: ['rgba(120, 82, 42, 0.88)', 'rgba(161, 118, 68, 0.72)', 'rgba(161, 118, 68, 0)'],
     };
     const [inner, mid, outer] = palette[style];
 
     this.ctx.save();
     this.ctx.globalCompositeOperation = 'source-over';
 
-    // Forma orgánica con 3 lóbulos superpuestos
-    for (let lobe = 0; lobe < 3; lobe++) {
+    const lobes = style === 'crumbs' ? 2 : 3;
+    for (let lobe = 0; lobe < lobes; lobe++) {
       const ox = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.7;
       const oy = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.7;
       const lr = cr * (lobe === 0 ? 1 : 0.55 + Math.random() * 0.35);
 
-      const grad = this.ctx.createRadialGradient(cx + ox, cy + oy, lr * 0.12, cx + ox, cy + oy, lr);
+      const grad = this.ctx.createRadialGradient(
+        cx + ox,
+        cy + oy,
+        lr * 0.12,
+        cx + ox,
+        cy + oy,
+        lr,
+      );
       grad.addColorStop(0, inner);
       grad.addColorStop(0.55, mid);
       grad.addColorStop(1, outer);
@@ -473,19 +635,37 @@ export class DirtSurface3D {
       this.ctx.fill();
     }
 
-    // Motas oscuras / gotitas realistas
+    // Reflejo brillante para charcos de aceite o pintura oscura
+    if (style === 'oil' || style === 'paint_dark') {
+      this.ctx.fillStyle =
+        style === 'oil' ? 'rgba(99, 102, 241, 0.28)' : 'rgba(255, 255, 255, 0.24)';
+      this.ctx.beginPath();
+      this.ctx.ellipse(cx - cr * 0.22, cy - cr * 0.2, cr * 0.34, cr * 0.16, -0.45, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+
+    // Motas / migajas / gotitas alrededor
     this.ctx.fillStyle = inner;
-    for (let d = 0; d < 6; d++) {
+    const dotCount = style === 'crumbs' ? 9 : 6;
+    for (let d = 0; d < dotCount; d++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = cr * (0.7 + Math.random() * 0.55);
-      const dr = 2 + Math.random() * 4.5;
+      const dist = cr * (style === 'crumbs' ? 0.35 + Math.random() * 0.9 : 0.7 + Math.random() * 0.55);
+      const dr = 1.8 + Math.random() * 4.2;
       this.ctx.beginPath();
       this.ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, dr, 0, Math.PI * 2);
       this.ctx.fill();
     }
     this.ctx.restore();
 
-    // Actualizar cuadrícula numérica solo en celdas caminables
+    this.addGridDirtDisk(worldX, worldZ, worldRadius, intensity);
+  }
+
+  private addGridDirtDisk(
+    worldX: number,
+    worldZ: number,
+    worldRadius: number,
+    intensity: number,
+  ): void {
     const gxCenter = this.worldXToGridX(worldX);
     const gyCenter = this.worldZToGridY(worldZ);
     const rx = (worldRadius / WORLD_WIDTH) * GRID_W;
@@ -496,6 +676,7 @@ export class DirtSurface3D {
     const minGy = Math.max(0, Math.floor(gyCenter - ry));
     const maxGy = Math.min(GRID_H - 1, Math.ceil(gyCenter + ry));
 
+    let added = 0;
     for (let gy = minGy; gy <= maxGy; gy++) {
       const dy = (gy + 0.5 - gyCenter) / ry;
       for (let gx = minGx; gx <= maxGx; gx++) {
@@ -504,25 +685,22 @@ export class DirtSurface3D {
         const dx = (gx + 0.5 - gxCenter) / rx;
         const d2 = dx * dx + dy * dy;
         if (d2 > 1) continue;
+        const prev = this.dirtGrid[idx]!;
         const addVal = (1 - Math.sqrt(d2)) * intensity;
-        this.dirtGrid[idx] = Math.min(1, this.dirtGrid[idx]! + addVal);
-      }
-    }
-  }
-
-  private maskOutNonWalkableCanvas(): void {
-    const cellW = CANVAS_W / GRID_W;
-    const cellH = CANVAS_H / GRID_H;
-    this.ctx.save();
-    this.ctx.globalCompositeOperation = 'destination-out';
-    this.ctx.fillStyle = '#000';
-    for (let gy = 0; gy < GRID_H; gy++) {
-      for (let gx = 0; gx < GRID_W; gx++) {
-        if (this.walkable[gy * GRID_W + gx] === 0) {
-          this.ctx.fillRect(gx * cellW - 0.5, gy * cellH - 0.5, cellW + 1, cellH + 1);
+        const next = Math.min(1, prev + addVal);
+        if (next > prev) {
+          this.dirtGrid[idx] = next;
+          added += next - prev;
         }
       }
     }
+    this.totalGridDirt += added;
+  }
+
+  private maskOutNonWalkableCanvas(): void {
+    this.ctx.save();
+    this.ctx.globalCompositeOperation = 'destination-in';
+    this.ctx.drawImage(this.walkableMaskCanvas, 0, 0);
     this.ctx.restore();
   }
 
