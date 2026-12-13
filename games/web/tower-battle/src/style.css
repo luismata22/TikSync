@@ -313,38 +313,43 @@ body {
   top: 132px;
   bottom: 66px;
   z-index: 15;
-  width: clamp(185px, 17vw, 245px);
+  width: clamp(206px, 19vw, 272px);
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px;
   border-radius: 16px;
-  background: linear-gradient(180deg, rgba(10, 14, 30, 0.78), rgba(7, 10, 22, 0.68));
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid var(--glass-border);
+  backdrop-filter: blur(12px);
   overflow: hidden;
-  pointer-events: none;
+  pointer-events: auto;
   transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.workspace-shell.controls-hidden .gifts-column {
+  bottom: 14px;
 }
 
 .gifts-column.gifts-left {
   left: 14px;
   border-color: var(--team1-glow);
-  box-shadow: 0 0 24px var(--team1-soft);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), 0 0 24px var(--team1-soft);
 }
 
 .gifts-column.gifts-right {
   right: 14px;
   border-color: var(--team2-glow);
-  box-shadow: 0 0 24px var(--team2-soft);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), 0 0 24px var(--team2-soft);
 }
 
 .gifts-col-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 7px;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .gifts-col-dot {
@@ -366,9 +371,9 @@ body {
 
 .gifts-col-title {
   font-family: 'Chakra Petch', sans-serif;
-  font-weight: 700;
-  font-size: 0.86rem;
-  letter-spacing: 0.05em;
+  font-weight: 800;
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -376,13 +381,14 @@ body {
 }
 
 .gifts-chat-card {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 7px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
-  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
 }
 
 .gifts-left .gifts-chat-card {
@@ -396,13 +402,16 @@ body {
 }
 
 .gifts-chat-icon {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   line-height: 1;
 }
 
 .gifts-chat-copy {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -415,18 +424,22 @@ body {
 }
 
 .gifts-chat-copy span {
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 800;
   color: #fde68a;
+  white-space: nowrap;
 }
 
 .gifts-rule-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   overflow-y: auto;
   scrollbar-width: none;
-  flex: 1;
+  scroll-behavior: smooth;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1px;
 }
 
 .gifts-rule-list::-webkit-scrollbar {
@@ -436,37 +449,90 @@ body {
 .gift-rule-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 6px 8px;
-  border-radius: 11px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1.5px solid rgba(34, 211, 238, 0.42);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
+  backdrop-filter: blur(10px);
+}
+
+.gift-rule-row.is-help {
+  border-color: rgba(34, 211, 238, 0.46);
+  background: linear-gradient(135deg, rgba(6, 78, 99, 0.42), rgba(15, 23, 42, 0.8));
 }
 
 .gift-rule-row.is-attack {
-  border-color: rgba(249, 115, 22, 0.45);
-  background: rgba(124, 45, 18, 0.34);
+  border-color: rgba(244, 63, 94, 0.58);
+  background: linear-gradient(135deg, rgba(136, 19, 55, 0.48), rgba(15, 23, 42, 0.8));
+}
+
+.gift-visual-wrap {
+  position: relative;
+  width: clamp(56px, 4.4vw, 66px);
+  height: clamp(56px, 4.4vw, 66px);
+  border-radius: 14px;
+  padding: 4px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.2), rgba(15, 23, 42, 0.56));
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.gift-rule-row.is-help .gift-visual-wrap {
+  border-color: rgba(34, 211, 238, 0.68);
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.35), 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.gift-rule-row.is-attack .gift-visual-wrap {
+  border-color: rgba(251, 113, 133, 0.72);
+  box-shadow: 0 0 16px rgba(244, 63, 94, 0.42), 0 4px 12px rgba(0, 0, 0, 0.55);
 }
 
 .gift-thumb {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  background: rgba(255, 255, 255, 0.07);
-  padding: 2px;
-  flex-shrink: 0;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 10px rgba(255, 255, 255, 0.28));
 }
 
 .gift-thumb-fallback {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
   display: grid;
   place-items: center;
-  font-size: 1.15rem;
-  background: rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
+  font-size: 34px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85));
+}
+
+.gift-coin-pill,
+.gift-trigger-pill {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(9, 13, 27, 0.94);
+  border: 1px solid rgba(250, 204, 21, 0.76);
+  color: #fde047;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.gift-trigger-pill {
+  border-color: rgba(56, 189, 248, 0.76);
+  color: #e0f2fe;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gift-rule-info {
@@ -474,43 +540,59 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  align-items: flex-start;
+  gap: 4px;
 }
 
-.gift-rule-trigger {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: #e2e8f0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.gift-action-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
-.gift-rule-coins {
-  color: #fbbf24;
-  font-weight: 800;
+.gift-action-badge.help {
+  background: linear-gradient(135deg, #06b6d4, #10b981);
+  color: #04131c;
+  border: 1px solid rgba(207, 250, 254, 0.65);
+}
+
+.gift-action-badge.attack {
+  background: linear-gradient(135deg, #f43f5e, #d946ef);
+  color: #ffffff;
+  border: 1px solid rgba(255, 228, 230, 0.52);
 }
 
 .gift-rule-effect {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.08;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-shadow:
+    -1px -1px 0 rgba(2, 6, 23, 0.96),
+    1px -1px 0 rgba(2, 6, 23, 0.96),
+    -1px 1px 0 rgba(2, 6, 23, 0.96),
+    1px 1px 0 rgba(2, 6, 23, 0.96),
+    0 2px 6px rgba(0, 0, 0, 0.95);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gifts-left .gift-rule-effect {
-  color: #fda4af;
-}
-
-.gifts-right .gift-rule-effect {
-  color: #93c5fd;
+  word-break: break-word;
 }
 
 .gift-rule-row.is-attack .gift-rule-effect {
-  color: #fdba74;
+  color: #fef08a;
 }
 
 .gifts-empty {
@@ -582,34 +664,49 @@ body {
 .workspace-shell.layout-portrait .gifts-column {
   top: 108px;
   bottom: 58px;
-  width: clamp(78px, 21vw, 114px);
+  width: clamp(86px, 24.8vw, 134px);
   padding: 6px;
-  gap: 5px;
-  border-radius: 12px;
-  background: rgba(9, 13, 30, 0.64);
+  gap: 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.workspace-shell.layout-portrait.controls-hidden .gifts-column {
+  bottom: 12px;
 }
 
 .workspace-shell.layout-portrait .gifts-left {
-  left: 6px;
+  left: 5px;
 }
 
 .workspace-shell.layout-portrait .gifts-right {
-  right: 6px;
+  right: 5px;
+}
+
+.workspace-shell.layout-portrait .gifts-col-header {
+  justify-content: center;
+  padding-bottom: 4px;
 }
 
 .workspace-shell.layout-portrait .gifts-col-title {
-  font-size: 0.66rem;
+  font-size: 0.72rem;
 }
 
 .workspace-shell.layout-portrait .gifts-chat-card {
   flex-direction: column;
   text-align: center;
   gap: 2px;
-  padding: 4px 3px;
+  padding: 4px 4px;
 }
 
 .workspace-shell.layout-portrait .gifts-chat-icon {
   font-size: 0.9rem;
+}
+
+.workspace-shell.layout-portrait .gifts-chat-copy {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
 }
 
 .workspace-shell.layout-portrait .gifts-chat-copy strong {
@@ -620,31 +717,43 @@ body {
   font-size: 0.62rem;
 }
 
+.workspace-shell.layout-portrait .gifts-rule-list {
+  gap: 7px;
+}
+
 .workspace-shell.layout-portrait .gift-rule-row {
   flex-direction: column;
+  align-items: center;
   text-align: center;
-  gap: 3px;
-  padding: 5px 4px;
+  gap: 5px;
+  padding: 6px 5px;
+  border-radius: 13px;
 }
 
-.workspace-shell.layout-portrait .gift-thumb,
+.workspace-shell.layout-portrait .gift-visual-wrap {
+  width: clamp(50px, 13.4vw, 60px);
+  height: clamp(50px, 13.4vw, 60px);
+  border-radius: 13px;
+  padding: 3px;
+}
+
 .workspace-shell.layout-portrait .gift-thumb-fallback {
-  width: 28px;
-  height: 28px;
-  font-size: 0.95rem;
+  font-size: 30px;
 }
 
-.workspace-shell.layout-portrait .gift-rule-trigger {
-  font-size: 0.62rem;
+.workspace-shell.layout-portrait .gift-rule-info {
+  align-items: center;
   width: 100%;
+  gap: 3px;
 }
 
-.workspace-shell.layout-portrait .gift-rule-coins {
-  display: none;
+.workspace-shell.layout-portrait .gift-action-badge {
+  font-size: 0.54rem;
+  padding: 1.5px 6px;
 }
 
 .workspace-shell.layout-portrait .gift-rule-effect {
-  font-size: 0.68rem;
+  font-size: clamp(0.76rem, 3.2vw, 0.9rem);
   width: 100%;
 }
 

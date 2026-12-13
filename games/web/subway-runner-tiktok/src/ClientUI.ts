@@ -4,6 +4,7 @@ import type {
   WebGameConfigPayload,
   WebGameRuleItem,
 } from '@tiksync/web-sdk';
+import { GiftListAutoScroller } from './giftAutoScroll';
 import {
   ALL_SUBWAY_ACTIONS,
   resolveSubwayActionKey,
@@ -47,6 +48,7 @@ export class ClientUI {
   private isAuthorized = false;
   private recheckCooldownTimer: number | null = null;
   private celebrationTimeout: number | null = null;
+  private readonly giftAutoScroller = new GiftListAutoScroller(3400);
 
   // Shell y HUD superior
   private readonly workspaceShell = mustGetElement<HTMLDivElement>('workspace-shell');
@@ -119,6 +121,9 @@ export class ClientUI {
   constructor(prefs: StreamerPreferences, callbacks: ClientUICallbacks) {
     this.prefs = { ...prefs };
     this.callbacks = callbacks;
+
+    this.giftAutoScroller.register(this.overlayLeftList);
+    this.giftAutoScroller.register(this.overlayRightList);
 
     this.buildSimulatorButtons();
     this.bindPanelEvents();
@@ -257,6 +262,7 @@ export class ClientUI {
 
     this.renderRuleColumn(this.overlayLeftList, sabotageRules, 'sabotage');
     this.renderRuleColumn(this.overlayRightList, helpRules, 'help');
+    this.giftAutoScroller.resetPositions();
   }
 
   private renderRuleColumn(
@@ -273,50 +279,70 @@ export class ClientUI {
       return;
     }
 
-    for (const rule of rules.slice(0, 6)) {
+    for (const rule of rules) {
       const resolved = resolveSubwayActionKey(rule.actionKey);
-      const fallbackEmoji = resolved ? SUBWAY_ACTIONS_META[resolved].emoji : kind === 'sabotage' ? '💥' : '✨';
+      const fallbackEmoji = resolved
+        ? SUBWAY_ACTIONS_META[resolved].emoji
+        : kind === 'sabotage'
+          ? '💥'
+          : '✨';
       const card = document.createElement('div');
       card.className = `gift-rule-card ${kind}`;
 
       const iconWrap = document.createElement('div');
       iconWrap.className = 'gift-icon-wrap';
-      if (rule.giftImageUrl) {
+      if (rule.eventType === 'GIFT' && rule.giftImageUrl) {
         const img = document.createElement('img');
         img.src = rule.giftImageUrl;
-        img.alt = rule.tiktokGiftName || rule.actionDisplayName;
+        img.alt = rule.actionShortDetail || rule.actionDisplayName;
         img.loading = 'lazy';
         img.onerror = () => {
-          iconWrap.textContent = fallbackEmoji;
+          const fallback = document.createElement('span');
+          fallback.className = 'gift-icon-fallback';
+          fallback.textContent = fallbackEmoji;
+          img.replaceWith(fallback);
         };
         iconWrap.appendChild(img);
       } else {
-        iconWrap.textContent = fallbackEmoji;
+        const fallback = document.createElement('span');
+        fallback.className = 'gift-icon-fallback';
+        fallback.textContent =
+          rule.eventType === 'LIKE_THRESHOLD'
+            ? '❤️'
+            : rule.eventType === 'CHAT_COMMAND'
+              ? '💬'
+              : fallbackEmoji;
+        iconWrap.appendChild(fallback);
+      }
+
+      if (rule.eventType === 'GIFT' && typeof rule.giftCoinValue === 'number' && rule.giftCoinValue > 0) {
+        const coinPill = document.createElement('span');
+        coinPill.className = 'gift-coin-pill';
+        coinPill.textContent = `${rule.giftCoinValue}🪙`;
+        iconWrap.appendChild(coinPill);
+      } else if (rule.eventType !== 'GIFT') {
+        const triggerPill = document.createElement('span');
+        triggerPill.className = 'gift-trigger-pill';
+        triggerPill.textContent = rule.chatKeyword
+          ? rule.chatKeyword
+          : rule.threshold
+            ? `${rule.threshold}❤️`
+            : rule.eventType;
+        iconWrap.appendChild(triggerPill);
       }
 
       const info = document.createElement('div');
       info.className = 'gift-rule-info';
 
-      const nameRow = document.createElement('div');
-      nameRow.className = 'gift-rule-name';
-      const fallbackTrigger =
-        rule.chatKeyword
-          ? `"${rule.chatKeyword}"`
-          : rule.threshold
-            ? `${rule.threshold} Likes`
-            : rule.eventType;
-      const giftLabel = rule.tiktokGiftName || fallbackTrigger;
-      const coinsBadge =
-        typeof rule.giftCoinValue === 'number' && rule.giftCoinValue > 0
-          ? ` · ${rule.giftCoinValue}🪙`
-          : '';
-      nameRow.textContent = `${giftLabel}${coinsBadge}`;
+      const badge = document.createElement('span');
+      badge.className = `gift-action-badge ${kind}`;
+      badge.textContent = kind === 'sabotage' ? '🔥 SABOTAJE' : '⚡ AYUDA';
 
       const effectRow = document.createElement('div');
       effectRow.className = 'gift-rule-effect';
       effectRow.textContent = rule.actionShortDetail || rule.actionDisplayName;
 
-      info.appendChild(nameRow);
+      info.appendChild(badge);
       info.appendChild(effectRow);
       card.appendChild(iconWrap);
       card.appendChild(info);
@@ -325,49 +351,68 @@ export class ClientUI {
   }
 
   private renderFallbackGiftColumns(): void {
-    const sabotageDefaults: Array<{ emoji: string; name: string; effect: string }> = [
-      { emoji: '🌹', name: 'Rosa · 1🪙', effect: 'Tren Azul' },
-      { emoji: '💣', name: 'Dona · 30🪙', effect: 'Bomba Deidara' },
-      { emoji: '🦏', name: 'Gorra · 99🪙', effect: 'Rinoceronte' },
-      { emoji: '🌪️', name: 'Confeti · 100🪙', effect: 'Tornado' },
-      { emoji: '💪', name: 'Pistola · 500🪙', effect: 'Hulk Smash' },
-      { emoji: '🦁', name: 'Galaxia · 1000🪙', effect: 'Meteorito Madara' },
+    const sabotageDefaults: Array<{ emoji: string; coins: number; effect: string }> = [
+      { emoji: '🚆', coins: 1, effect: 'TREN AZUL' },
+      { emoji: '💣', coins: 30, effect: 'BOMBA DEIDARA' },
+      { emoji: '🦏', coins: 99, effect: 'RINOCERONTE' },
+      { emoji: '🌪️', coins: 100, effect: 'TORNADO' },
+      { emoji: '💪', coins: 500, effect: 'HULK SMASH' },
+      { emoji: '☄️', coins: 1000, effect: 'METEORITO' },
     ];
-    const helpDefaults: Array<{ emoji: string; name: string; effect: string }> = [
-      { emoji: '🍦', name: 'Helado · 1🪙', effect: 'Turbo Fuego' },
-      { emoji: '🧲', name: 'GG · 1🪙', effect: 'Imán Monedas' },
-      { emoji: '🛡️', name: 'TikTok · 1🪙', effect: 'Escudo Gojo' },
-      { emoji: '🚀', name: 'Perfume · 20🪙', effect: 'Jetpack Cohete' },
-      { emoji: '☁️', name: 'Corazón · 100🪙', effect: 'Nube SSJ' },
-      { emoji: '🦊', name: 'Corona · 500🪙', effect: 'Vida Kurama' },
+    const helpDefaults: Array<{ emoji: string; coins: number; effect: string }> = [
+      { emoji: '🔥', coins: 1, effect: 'TURBO FUEGO' },
+      { emoji: '🧲', coins: 1, effect: 'IMÁN MONEDAS' },
+      { emoji: '🛡️', coins: 1, effect: 'ESCUDO GOJO' },
+      { emoji: '🚀', coins: 20, effect: 'JETPACK' },
+      { emoji: '☁️', coins: 100, effect: 'NUBE SSJ' },
+      { emoji: '🦊', coins: 500, effect: 'VIDA KURAMA' },
     ];
 
     const renderList = (
       container: HTMLDivElement,
-      items: Array<{ emoji: string; name: string; effect: string }>,
+      items: Array<{ emoji: string; coins: number; effect: string }>,
       kind: 'sabotage' | 'help',
     ): void => {
       container.innerHTML = '';
       for (const item of items) {
         const card = document.createElement('div');
         card.className = `gift-rule-card ${kind}`;
-        card.innerHTML = `
-          <div class="gift-icon-wrap">${item.emoji}</div>
-          <div class="gift-rule-info">
-            <div class="gift-rule-name"></div>
-            <div class="gift-rule-effect"></div>
-          </div>
-        `;
-        const n = card.querySelector('.gift-rule-name');
-        const e = card.querySelector('.gift-rule-effect');
-        if (n) n.textContent = item.name;
-        if (e) e.textContent = item.effect;
+
+        const iconWrap = document.createElement('div');
+        iconWrap.className = 'gift-icon-wrap';
+
+        const fallback = document.createElement('span');
+        fallback.className = 'gift-icon-fallback';
+        fallback.textContent = item.emoji;
+        iconWrap.appendChild(fallback);
+
+        const coinPill = document.createElement('span');
+        coinPill.className = 'gift-coin-pill';
+        coinPill.textContent = `${item.coins}🪙`;
+        iconWrap.appendChild(coinPill);
+
+        const info = document.createElement('div');
+        info.className = 'gift-rule-info';
+
+        const badge = document.createElement('span');
+        badge.className = `gift-action-badge ${kind}`;
+        badge.textContent = kind === 'sabotage' ? '🔥 SABOTAJE' : '⚡ AYUDA';
+
+        const effectRow = document.createElement('div');
+        effectRow.className = 'gift-rule-effect';
+        effectRow.textContent = item.effect;
+
+        info.appendChild(badge);
+        info.appendChild(effectRow);
+        card.appendChild(iconWrap);
+        card.appendChild(info);
         container.appendChild(card);
       }
     };
 
     renderList(this.overlayLeftList, sabotageDefaults, 'sabotage');
     renderList(this.overlayRightList, helpDefaults, 'help');
+    this.giftAutoScroller.resetPositions();
   }
 
   /**

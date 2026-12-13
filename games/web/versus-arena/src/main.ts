@@ -7,6 +7,7 @@ import {
   type WebGameEventPayload,
   type WebGameRuleItem,
 } from '@tiksync/web-sdk';
+import { GiftListAutoScroller } from './giftAutoScroll';
 import { SoundEngine } from './SoundEngine';
 import { loadPreferences, savePreferences } from './storage';
 import {
@@ -120,6 +121,10 @@ function bootstrapVersusArena(): void {
   const giftsChatTeam2Kw = mustGetElement<HTMLElement>('gifts-chat-team2-kw');
   const giftsChatTeam1Pts = mustGetElement<HTMLSpanElement>('gifts-chat-team1-pts');
   const giftsChatTeam2Pts = mustGetElement<HTMLSpanElement>('gifts-chat-team2-pts');
+
+  const giftAutoScroller = new GiftListAutoScroller(3400);
+  giftAutoScroller.register(overlayTeam1List);
+  giftAutoScroller.register(overlayTeam2List);
 
   // Alertas y celebración
   const alertsStack = mustGetElement<HTMLDivElement>('alerts-stack');
@@ -423,99 +428,116 @@ function bootstrapVersusArena(): void {
   const buildRuleRowElement = (rule: WebGameRuleItem): HTMLDivElement => {
     const isSabotage = rule.actionKey.includes('SABOTAGE_OPPONENT');
     const row = document.createElement('div');
-    row.className = `gift-rule-row${isSabotage ? ' is-sabotage' : ''}`;
+    row.className = `gift-rule-row ${isSabotage ? 'is-sabotage' : 'is-help'}`;
+
+    const visualWrap = document.createElement('div');
+    visualWrap.className = 'gift-visual-wrap';
+
+    const fallbackEmoji = isSabotage
+      ? '💥'
+      : rule.actionKey.includes('ULTIMATE_2000')
+        ? '🔥'
+        : rule.actionKey.includes('MEGA_PUSH_500')
+          ? '👑'
+          : rule.actionKey.includes('PUSH_100')
+            ? '⚡'
+            : rule.eventType === 'LIKE_THRESHOLD'
+              ? '❤️'
+              : rule.eventType === 'CHAT_COMMAND'
+                ? '💬'
+                : '✨';
 
     if (rule.eventType === 'GIFT' && rule.giftImageUrl) {
       const img = document.createElement('img');
       img.className = 'gift-thumb';
       img.src = rule.giftImageUrl;
-      img.alt = rule.tiktokGiftName || 'Regalo';
+      img.alt = rule.actionShortDetail || rule.actionDisplayName || 'Regalo';
       img.loading = 'lazy';
       img.onerror = () => {
         const fb = document.createElement('div');
         fb.className = 'gift-thumb-fallback';
-        fb.textContent = isSabotage ? '🎉' : '🎁';
+        fb.textContent = fallbackEmoji;
         img.replaceWith(fb);
       };
-      row.appendChild(img);
+      visualWrap.appendChild(img);
     } else {
       const fb = document.createElement('div');
       fb.className = 'gift-thumb-fallback';
-      fb.textContent = isSabotage
-        ? '🎉'
-        : rule.actionKey.includes('ULTIMATE_2000')
-          ? '💥'
-          : rule.actionKey.includes('MEGA_PUSH_500')
-            ? '👑'
-            : rule.actionKey.includes('PUSH_100')
-              ? '⚡'
-              : '✨';
-      row.appendChild(fb);
+      fb.textContent = fallbackEmoji;
+      visualWrap.appendChild(fb);
     }
+
+    if (rule.eventType === 'GIFT' && rule.giftCoinValue !== null && rule.giftCoinValue > 0) {
+      const coinPill = document.createElement('span');
+      coinPill.className = 'gift-coin-pill';
+      coinPill.textContent = `${rule.giftCoinValue}🪙`;
+      visualWrap.appendChild(coinPill);
+    } else if (rule.eventType !== 'GIFT') {
+      const triggerPill = document.createElement('span');
+      triggerPill.className = 'gift-trigger-pill';
+      if (rule.eventType === 'LIKE_THRESHOLD') {
+        triggerPill.textContent = `${rule.threshold ?? 100}❤️`;
+      } else if (rule.eventType === 'CHAT_COMMAND') {
+        triggerPill.textContent = rule.chatKeyword || 'CHAT';
+      } else {
+        triggerPill.textContent = rule.eventType;
+      }
+      visualWrap.appendChild(triggerPill);
+    }
+
+    row.appendChild(visualWrap);
 
     const info = document.createElement('div');
     info.className = 'gift-rule-info';
 
-    const triggerLine = document.createElement('div');
-    triggerLine.className = 'gift-rule-trigger';
-    if (rule.eventType === 'GIFT') {
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = rule.tiktokGiftName || 'Regalo';
-      triggerLine.appendChild(nameSpan);
-      if (rule.giftCoinValue !== null) {
-        const coinSpan = document.createElement('span');
-        coinSpan.className = 'gift-rule-coins';
-        coinSpan.textContent = ` · ${rule.giftCoinValue}🪙`;
-        triggerLine.appendChild(coinSpan);
-      }
-    } else if (rule.eventType === 'LIKE_THRESHOLD') {
-      triggerLine.textContent = `${rule.threshold ?? 100} Likes`;
-    } else if (rule.eventType === 'CHAT_COMMAND') {
-      triggerLine.textContent = rule.chatKeyword || 'Chat';
-    } else {
-      triggerLine.textContent = rule.eventType;
-    }
+    const badge = document.createElement('span');
+    badge.className = `gift-action-badge ${isSabotage ? 'sabotage' : 'help'}`;
+    badge.textContent = isSabotage ? '💥 RIVAL' : '⚡ AYUDA';
 
     const effectLine = document.createElement('div');
     effectLine.className = 'gift-rule-effect';
     effectLine.textContent = rule.actionShortDetail || rule.actionDisplayName;
 
-    info.appendChild(triggerLine);
+    info.appendChild(badge);
     info.appendChild(effectLine);
     row.appendChild(info);
     return row;
   };
 
   const buildFallbackDemoRows = (team: TeamId): HTMLDivElement[] => {
-    const items: Array<{ icon: string; name: string; effect: string; sabotage?: boolean }> = [
-      { icon: '🌹', name: 'Empuje', effect: '+20' },
-      { icon: '🍩', name: 'Ráfaga', effect: '+100 ⚡' },
-      { icon: '👑', name: 'Súper Empuje', effect: '+500 👑' },
-      { icon: '💥', name: 'Ultimate', effect: '+2,000 💥' },
-      { icon: '🎉', name: 'Sabotaje', effect: '-300 Rival', sabotage: true },
+    const items: Array<{ icon: string; effect: string; sabotage?: boolean }> = [
+      { icon: '✨', effect: '+20' },
+      { icon: '⚡', effect: '+100 ⚡' },
+      { icon: '👑', effect: '+500 👑' },
+      { icon: '🔥', effect: '+2,000 💥' },
+      { icon: '💥', effect: '-300 RIVAL', sabotage: true },
     ];
     return items.map((item) => {
       const row = document.createElement('div');
-      row.className = `gift-rule-row${item.sabotage ? ' is-sabotage' : ''}`;
+      row.className = `gift-rule-row ${item.sabotage ? 'is-sabotage' : 'is-help'}`;
       row.dataset['team'] = String(team);
+
+      const visualWrap = document.createElement('div');
+      visualWrap.className = 'gift-visual-wrap';
 
       const fb = document.createElement('div');
       fb.className = 'gift-thumb-fallback';
       fb.textContent = item.icon;
-      row.appendChild(fb);
+      visualWrap.appendChild(fb);
+      row.appendChild(visualWrap);
 
       const info = document.createElement('div');
       info.className = 'gift-rule-info';
 
-      const trig = document.createElement('div');
-      trig.className = 'gift-rule-trigger';
-      trig.textContent = item.name;
+      const badge = document.createElement('span');
+      badge.className = `gift-action-badge ${item.sabotage ? 'sabotage' : 'help'}`;
+      badge.textContent = item.sabotage ? '💥 RIVAL' : '⚡ AYUDA';
 
       const eff = document.createElement('div');
       eff.className = 'gift-rule-effect';
       eff.textContent = item.effect;
 
-      info.appendChild(trig);
+      info.appendChild(badge);
       info.appendChild(eff);
       row.appendChild(info);
       return row;
@@ -531,6 +553,7 @@ function bootstrapVersusArena(): void {
     if (rules.length === 0) {
       overlayTeam1List.replaceChildren(...buildFallbackDemoRows(1));
       overlayTeam2List.replaceChildren(...buildFallbackDemoRows(2));
+      giftAutoScroller.resetPositions();
       return;
     }
 
@@ -562,6 +585,7 @@ function bootstrapVersusArena(): void {
       empty.textContent = 'Configura regalos del Equipo 2 en TikSync';
       overlayTeam2List.replaceChildren(empty);
     }
+    giftAutoScroller.resetPositions();
   };
 
   // ==========================================================================
@@ -664,6 +688,7 @@ function bootstrapVersusArena(): void {
     unauthorizedOverlay.classList.add('hidden');
     simulatorSection.classList.remove('hidden');
     cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+    workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
     engine.start();
     engine.handleResize();
   };
@@ -1229,6 +1254,7 @@ function bootstrapVersusArena(): void {
       prefs.hideCornerControls = !prefs.hideCornerControls;
       persistPrefs();
       cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+      workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
     } else if (ev.key === '1') {
       sound.unlock();
       engine.handleChatComment(prefs.team1Label, randomDemoViewer());
