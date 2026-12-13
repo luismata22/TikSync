@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { User as PrismaUser } from '@prisma/client';
 import {
   ControlEvent,
@@ -503,10 +504,27 @@ export class TikTokManager {
       if (!content) return;
 
       const sender = extractSender(data.user);
+      const currentGameId = this.getCurrentGameId(streamerUserId, handle, fallbackGameId);
+
+      // Reenviar comentarios en tiempo real a la sala del juego web activo cuando las interacciones estén en marcha
+      if (sessionStateService.getState(streamerUserId).interactionState === 'RUNNING') {
+        await realtimeHub.emitWebGameChat(streamerUserId, currentGameId, {
+          id: crypto.randomUUID(),
+          gameId: currentGameId,
+          userId: streamerUserId,
+          tiktokUser: sender.username,
+          tiktokDisplayName: sender.displayName,
+          avatarUrl: sender.avatarUrl,
+          comment: content,
+          isSimulated: false,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
       await eventProcessorService.processIncomingEvent({
         streamerUserId,
         targetRobloxUsername: handle.targetRobloxUsername,
-        gameId: this.getCurrentGameId(streamerUserId, handle, fallbackGameId),
+        gameId: currentGameId,
         eventType: 'CHAT_COMMAND',
         tiktokUser: sender.username,
         tiktokDisplayName: sender.displayName,

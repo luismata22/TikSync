@@ -337,6 +337,23 @@ export const WebGameAckPayloadSchema = z.object({
 });
 export type WebGameAckPayload = z.infer<typeof WebGameAckPayloadSchema>;
 
+/**
+ * Mensaje de chat en tiempo real proveniente de TikTok Live (o simulación)
+ * reenviado directamente a la sala del juego web activo (`game:chat` / `tiktok:chat`).
+ */
+export const WebGameChatPayloadSchema = z.object({
+  id: z.string().uuid(),
+  gameId: z.string().uuid(),
+  userId: z.string().uuid(),
+  tiktokUser: z.string().min(1),
+  tiktokDisplayName: z.string().optional(),
+  avatarUrl: z.string().nullable().optional(),
+  comment: z.string().min(1),
+  isSimulated: z.boolean().default(false),
+  createdAt: z.string().datetime(),
+});
+export type WebGameChatPayload = z.infer<typeof WebGameChatPayloadSchema>;
+
 // ============================================================================
 // Contratos tipados de Socket.IO (Backend <-> Panel Web y Juegos Web)
 // ============================================================================
@@ -346,10 +363,13 @@ export interface ServerToClientEvents {
   'feed:event': (event: LiveFeedEvent) => void;
   'queue:updated': (payload: { gameId: string; queueSize: number }) => void;
   'tiktok:error': (payload: { message: string; timestamp: string }) => void;
-  // Eventos dirigidos a Juegos Web (sdks/web-js)
+  // Eventos dirigidos a Juegos Web (sdks/web-js y juegos interactivos con chat en vivo)
   'game:connected': (payload: WebGameConnectedPayload) => void;
   'game:config': (payload: WebGameConfigPayload) => void;
   'game:event': (payload: WebGameEventPayload) => void;
+  'game:chat': (payload: WebGameChatPayload) => void;
+  'tiktok:chat': (payload: WebGameChatPayload) => void;
+  'subscription:inactive': (payload: WebGameUnauthorizedPayload) => void;
   unauthorized: (payload: WebGameUnauthorizedPayload) => void;
 }
 
@@ -357,5 +377,6 @@ export interface ClientToServerEvents {
   'session:requestState': () => void;
   // Eventos emitidos por Juegos Web (sdks/web-js)
   'game:requestConfig': () => void;
+  'game:recheckSubscription': () => void;
   'game:ack': (payload: WebGameAckPayload) => void;
 }

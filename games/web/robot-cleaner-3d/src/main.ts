@@ -115,11 +115,24 @@ function bootstrapRobotCleaner3D(): void {
   const btnSyncRules = mustGetElement<HTMLButtonElement>('btn-sync-rules');
   const btnCopyObs = mustGetElement<HTMLButtonElement>('btn-copy-obs');
 
-  // Pantalla de bloqueo (`unauthorized`)
+  // Pantalla de bloqueo por suscripción (`subscription:inactive` / `unauthorized`)
   const unauthorizedOverlay = mustGetElement<HTMLDivElement>('unauthorized-overlay');
+  const unauthorizedIcon = mustGetElement<HTMLDivElement>('unauthorized-icon');
+  const unauthorizedTitle = mustGetElement<HTMLHeadingElement>('unauthorized-title');
   const unauthorizedMessage = mustGetElement<HTMLParagraphElement>('unauthorized-message');
+  const unauthorizedFeedback = mustGetElement<HTMLDivElement>('unauthorized-feedback');
+  const btnRecheckSubscription = mustGetElement<HTMLButtonElement>('btn-recheck-subscription');
   const unauthorizedCode = mustGetElement<HTMLDivElement>('unauthorized-code');
 
+  const INACTIVE_SUBSCRIPTION_MESSAGE =
+    'Suscripción inactiva — Activa un plan que incluya este juego en apptiksync.com para habilitar las interacciones en vivo.';
+  const STILL_INACTIVE_NOTICE = 'Aún no tienes una suscripción activa para este juego';
+  const RECHECK_COOLDOWN_SECONDS = 3;
+
+  let isSubscriptionAuthorized = false;
+  let isRechecking = false;
+  let recheckCooldownSec = 0;
+  let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
@@ -441,9 +454,103 @@ function bootstrapRobotCleaner3D(): void {
     autoConnect: false,
   });
 
+  const clearRecheckCooldown = (): void => {
+    if (recheckCooldownInterval !== null) {
+      window.clearInterval(recheckCooldownInterval);
+      recheckCooldownInterval = null;
+    }
+    recheckCooldownSec = 0;
+  };
+
+  const syncRecheckButtonUi = (): void => {
+    if (isRechecking) {
+      btnRecheckSubscription.disabled = true;
+      btnRecheckSubscription.textContent = '⏳ Verificando suscripción...';
+    } else if (recheckCooldownSec > 0) {
+      btnRecheckSubscription.disabled = true;
+      btnRecheckSubscription.textContent = `🔄 Verificar Suscripción / Refrescar (${recheckCooldownSec}s)`;
+    } else {
+      btnRecheckSubscription.disabled = false;
+      btnRecheckSubscription.textContent = '🔄 Verificar Suscripción / Refrescar';
+    }
+  };
+
+  const startRecheckCooldown = (): void => {
+    clearRecheckCooldown();
+    recheckCooldownSec = RECHECK_COOLDOWN_SECONDS;
+    syncRecheckButtonUi();
+    recheckCooldownInterval = window.setInterval(() => {
+      recheckCooldownSec -= 1;
+      if (recheckCooldownSec <= 0) {
+        clearRecheckCooldown();
+      }
+      syncRecheckButtonUi();
+    }, 1000);
+  };
+
+  const showOverlayFeedback = (text: string, isError = false): void => {
+    unauthorizedFeedback.textContent = text;
+    unauthorizedFeedback.classList.toggle('error', isError);
+    unauthorizedFeedback.classList.remove('hidden');
+  };
+
+  const hideOverlayFeedback = (): void => {
+    unauthorizedFeedback.textContent = '';
+    unauthorizedFeedback.classList.add('hidden');
+    unauthorizedFeedback.classList.remove('error');
+  };
+
+  const setCheckingOverlayState = (): void => {
+    isSubscriptionAuthorized = false;
+    engine.stop();
+    panelBackdrop.classList.add('hidden');
+    cornerControls.classList.add('hidden');
+    workspaceShell.classList.add('controls-hidden');
+    unauthorizedIcon.textContent = '⏳';
+    unauthorizedTitle.textContent = 'Verificando suscripción...';
+    unauthorizedMessage.textContent =
+      'Validando tu suscripción activa en TikSync para habilitar las interacciones en vivo.';
+    unauthorizedCode.textContent = 'CHECKING_SUBSCRIPTION';
+    unauthorizedOverlay.classList.remove('hidden');
+    isRechecking = true;
+    syncRecheckButtonUi();
+  };
+
+  const lockForInactiveSubscription = (code = 'SUBSCRIPTION_REQUIRED'): void => {
+    isSubscriptionAuthorized = false;
+    latestServerConfig = null;
+    engine.stop();
+    panelBackdrop.classList.add('hidden');
+    cornerControls.classList.add('hidden');
+    workspaceShell.classList.add('controls-hidden');
+    giftsOverlay.classList.add('hidden');
+    workspaceShell.classList.remove('has-side-overlay');
+    unauthorizedIcon.textContent = '🔒';
+    unauthorizedTitle.textContent = 'Suscripción inactiva';
+    unauthorizedMessage.textContent = INACTIVE_SUBSCRIPTION_MESSAGE;
+    unauthorizedCode.textContent = code;
+    unauthorizedOverlay.classList.remove('hidden');
+    isRechecking = false;
+    syncRecheckButtonUi();
+  };
+
+  const unlockForActiveSubscription = (): void => {
+    isSubscriptionAuthorized = true;
+    isRechecking = false;
+    clearRecheckCooldown();
+    hideOverlayFeedback();
+    unauthorizedOverlay.classList.add('hidden');
+    cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+    workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
+    engine.start();
+  };
+
   const actionHandlerMap: Record<string, (ev: WebGameEventPayload) => boolean> = {};
   for (const key of ALL_ROBOT_3D_ACTIONS) {
     actionHandlerMap[key] = (ev: WebGameEventPayload) => {
+      if (!isSubscriptionAuthorized || !sdkClient.isSubscriptionActive()) {
+        return false;
+      }
       const outcome = engine.executeAction(ev.actionKey, ev.params, {
         username: ev.source.tiktokUser,
         displayName: ev.source.tiktokDisplayName ?? undefined,
@@ -464,7 +571,7 @@ function bootstrapRobotCleaner3D(): void {
 
   const updateConnectionBadge = (status: TikSyncWebConnectionStatus, detail?: string): void => {
     connDot.className = 'conn-dot';
-    if (status === 'CONNECTED') {
+    if (status === 'CONNECTED' && sdkClient.isSubscriptionActive()) {
       connDot.classList.add('connected');
       const info = sdkClient.getConnectedInfo();
       const streamerTag = info?.tiktokUsername
@@ -474,30 +581,38 @@ function bootstrapRobotCleaner3D(): void {
           : 'En línea';
       connDot.title = `Conectado a TikSync (${streamerTag})`;
       panelConnSummary.textContent = `🟢 Conectado a TikSync · ${streamerTag}`;
-      unauthorizedOverlay.classList.add('hidden');
     } else if (status === 'CONNECTING' || status === 'RECONNECTING') {
       connDot.classList.add('connecting');
-      connDot.title = 'Conectando con TikSync...';
-      panelConnSummary.textContent = '🟡 Conectando en tiempo real con TikSync...';
+      connDot.title = 'Verificando suscripción con TikSync...';
+      panelConnSummary.textContent = '🟡 Verificando suscripción con TikSync...';
     } else if (status === 'UNAUTHORIZED') {
       connDot.classList.add('error');
-      connDot.title = detail || 'Acceso no autorizado';
-      panelConnSummary.textContent = `🔴 Bloqueado: ${detail || 'Suscripción requerida'}`;
+      connDot.title = detail || 'Suscripción inactiva';
+      panelConnSummary.textContent = `🔴 Bloqueado: ${detail || 'Suscripción inactiva'}`;
     } else if (status === 'ERROR') {
       connDot.classList.add('error');
       connDot.title = detail || 'Error de conexión';
       panelConnSummary.textContent = `🔴 Error de red: ${detail || 'Reintentando...'}`;
     } else {
       connDot.classList.add('disconnected');
-      connDot.title = detail || 'Modo local (abre desde TikSync para sincronizar regalos)';
-      panelConnSummary.textContent =
-        detail || '⚪ Modo práctica local · Abre desde TikSync para sincronizar tu Live';
+      connDot.title = detail || 'Sin conexión activa con TikSync';
+      panelConnSummary.textContent = detail || '⚪ Sin conexión activa con TikSync';
     }
   };
 
-  sdkClient.onStatusChange(updateConnectionBadge);
+  sdkClient.onStatusChange((status, detail) => {
+    updateConnectionBadge(status, detail);
+    if (status === 'ERROR' && !isSubscriptionAuthorized) {
+      lockForInactiveSubscription('CONNECTION_ERROR');
+      showOverlayFeedback('No se pudo conectar con el servidor de TikSync. Intenta refrescar.', true);
+    }
+  });
 
   sdkClient.onConfig((config) => {
+    if (!config.isAuthorized || !config.hasActiveSubscription) {
+      lockForInactiveSubscription('SUBSCRIPTION_REQUIRED');
+      return;
+    }
     latestServerConfig = config;
     if (!inputSabotageTitle.value && !prefs.customSabotageTitle) {
       inputSabotageTitle.placeholder = config.sabotageColumnTitle;
@@ -505,17 +620,45 @@ function bootstrapRobotCleaner3D(): void {
     if (!inputHelpTitle.value && !prefs.customHelpTitle) {
       inputHelpTitle.placeholder = config.helpColumnTitle;
     }
+    unlockForActiveSubscription();
+    updateConnectionBadge('CONNECTED');
     renderGiftsOverlay();
   });
 
-  sdkClient.onUnauthorized((payload) => {
-    unauthorizedMessage.textContent = payload.message;
-    unauthorizedCode.textContent = payload.code;
-    unauthorizedOverlay.classList.remove('hidden');
-    engine.stop();
+  sdkClient.onSubscriptionInactive((payload) => {
+    lockForInactiveSubscription(payload.code);
   });
 
-  sdkClient.connect();
+  btnRecheckSubscription.addEventListener('click', () => {
+    if (isRechecking || recheckCooldownSec > 0) return;
+
+    isRechecking = true;
+    hideOverlayFeedback();
+    syncRecheckButtonUi();
+
+    void sdkClient.recheckSubscription().then((result) => {
+      isRechecking = false;
+      if (result.active) {
+        unlockForActiveSubscription();
+        return;
+      }
+
+      lockForInactiveSubscription(result.code ?? 'SUBSCRIPTION_REQUIRED');
+      if (result.code === 'NETWORK_ERROR' || result.code === 'TIMEOUT') {
+        showOverlayFeedback(result.message, true);
+      } else {
+        showOverlayFeedback(STILL_INACTIVE_NOTICE, false);
+      }
+      startRecheckCooldown();
+    });
+  });
+
+  if (sdkClient.hasCredentials()) {
+    setCheckingOverlayState();
+    sdkClient.connect();
+  } else {
+    lockForInactiveSubscription('MISSING_CREDENTIALS');
+  }
 
   // ==========================================================================
   // Sincronización UI del Panel Streamer y Controles de Esquina
@@ -528,8 +671,9 @@ function bootstrapRobotCleaner3D(): void {
     btnToggleAuto.classList.toggle('active-cyan', isAuto);
 
     muteIcon.textContent = sound.isMuted() ? '🔇' : '🔊';
-    cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
-    workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
+    const hideControls = !isSubscriptionAuthorized || prefs.hideCornerControls;
+    cornerControls.classList.toggle('hidden', hideControls);
+    workspaceShell.classList.toggle('controls-hidden', hideControls);
   };
 
   const applyOverlayScale = (rawScale: number, shouldPersist = true): void => {
@@ -559,6 +703,7 @@ function bootstrapRobotCleaner3D(): void {
   };
 
   const openPanel = (): void => {
+    if (!isSubscriptionAuthorized) return;
     sound.unlock();
     syncStreamerPanelInputs();
     panelBackdrop.classList.remove('hidden');
@@ -725,8 +870,9 @@ function bootstrapRobotCleaner3D(): void {
       });
   });
 
-  // Atajos de teclado rápidos para transmisión en vivo
+  // Atajos de teclado rápidos para transmisión en vivo (bloqueados si no hay suscripción activa)
   window.addEventListener('keydown', (ev) => {
+    if (!isSubscriptionAuthorized) return;
     const target = ev.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
       if (ev.key === 'Escape') {
@@ -754,7 +900,6 @@ function bootstrapRobotCleaner3D(): void {
   syncStreamerPanelInputs();
   renderGiftsOverlay();
   syncViewportLayout();
-  engine.start();
 }
 
 bootstrapRobotCleaner3D();

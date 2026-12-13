@@ -94,7 +94,7 @@ export class RobloxDispatcher {
       createdAt: queuedEvent.createdAt,
     };
 
-    const deliveredWebSockets = realtimeHub.emitWebGameEvent(userId, game.id, webGameEvent);
+    const deliveredWebSockets = await realtimeHub.emitWebGameEvent(userId, game.id, webGameEvent);
     const isPureWebGame = game.platform === 'WEB';
 
     if (isPureWebGame) {

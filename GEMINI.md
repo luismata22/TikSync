@@ -23,7 +23,8 @@ El proyecto está estructurado como un monorepo con npm workspaces, separando cl
     │   │   └── obby-caotico-tiktok/   # Juego temático "Obby Caótico TikTok" (lógica de Roblox en Fase B)
     │   └── web/
     │       ├── robot-cleaner/         # Juego web interactivo 9:16 "Robot Cleaner 2D" (60 FPS + panel lateral externo)
-    │       └── robot-cleaner-3d/      # Juego web 3D real (Three.js) 9:16 "Robot Cleaner 3D" en supermercado procedural
+    │       ├── robot-cleaner-3d/      # Juego web 3D real (Three.js) 9:16 "Robot Cleaner 3D" en supermercado procedural
+    │       └── tower-battle/          # Juego web interactivo responsive (16:9 + 9:16) "Tower Battle VS" 2.5D con chat + regalos
     └── GEMINI.md
 
 ### Regla de Desacoplamiento de Juegos y SDKs
@@ -262,6 +263,12 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - **Robot Aspiradora 3D (`RobotModels.ts`) y Navegación Dual (`RobotCleaner3DEngine.ts`)**: cuerpo cilíndrico brillante, torre LiDAR giratoria, cepillos laterales animados, anillo LED de estado, flecha direccional en el piso, estela de partículas y soporte para **Modo Automático inteligente** por pasillos y **Control Manual** (WASD / Flechas / arrastrar ratón o táctil).
   - **HUD Limpio, Panel Lateral Externo y Panel Streamer (`localStorage`)**: el lienzo `9:16` muestra únicamente el HUD superior (`LEVEL`, `DIRT LEFT`, `WINS`), alertas centrales rápidas (`SOCK! BRUSH JAMMED!`, etc.) y banners de regalo; la lista sincronizada de regalos vive en el panel lateral externo sin tapar las estanterías. Incluye meta de Wins (`1–100`), nivel inicial/total de niveles (y modo infinito), audio sintetizado (Web Audio API) y URL copiable para OBS.
   - **10 Acciones Interactivas (`@tiksync/web-sdk` y `apps/server/prisma/seed.ts`)**: 5 Sabotajes (`MUD_SPLASH`, `SOCK_JAM`, `TRASH_RAIN`, `SHRINK_ROBOT`, `CONFUSE_PATH`) y 5 Ayudas (`ROBOT_SQUAD` con 3 mini-robots 3D autónomos con avatar y `@usuario` del espectador flotando en 3D, `TURBO_BOOST`, `MOP_MODE` con mopa gigante 3D acoplable, `CLEAN_BOMB` con explosión de espuma despejando un pasillo entero y `SHIELD_BUBBLE` con cúpula azul 3D bloqueando 2 sabotajes).
+- **`Tower Battle VS` (`games/web/tower-battle/`, slug `tower-battle`, `platform: 'WEB'`, `playUrl` configurable vía `TOWER_BATTLE_PLAY_URL` o `/play/tower-battle/`)**:
+  - Juego web interactivo **responsive a pantalla completa (`100vw` × `100vh`)** adaptable automáticamente a **Horizontal (`landscape` / 16:9)** y **Vertical (`portrait` / 9:16)** construido con **Vite + TypeScript + HTML5 Canvas 2.5D/3D isométrico** a 60 FPS (`TowerBattleEngine.ts`) y audio sintetizado Web Audio API (`SoundEngine.ts`).
+  - **Escenario Espacial Neón Dividido y Torres Dinámicas**: Fondo espacial con estrellas y divisor energético dinámico entre el **Equipo 1 (Izquierdo, rojo neón `"13"`)** y el **Equipo 2 (Derecho, azul neón `"22"`)**; bloques isométricos 2.5D con caída física, rebote elástico, numeración de altura, estela de chispas, avatar + `@usuario` flotando sobre cada bloque y fractura con escombros + temblor de cámara al recibir ataques rivales.
+  - **Chat en Vivo + Regalos (`@tiksync/web-sdk` + `game:chat` / `tiktok:chat`)**: Conectado a `@tiksync/web-sdk` para sincronización de reglas en las columnas exteriores izquierda/derecha y ejecución de regalos, además del canal de chat en vivo emitido por `apps/server` (`realtimeHub.emitWebGameChat` desde `tiktokManager.ts` y `eventProcessor.ts`) para sumar puntos configurables (`+4` por defecto) por palabras clave del chat.
+  - **Panel de Streamer Configurable (`localStorage`)**: Edición en caliente de nombres/palabras clave y colores de ambos equipos, puntos por comentario, meta de puntos por Copa (ej. `10K = 1 Copa`), meta total de Copas (`1–50`), toggle de overlays y sonido, simulador rápido de chat/regalos sin estar en vivo, reinicio de ronda/copas y copia de URL para OBS.
+  - **10 Acciones Interactivas (`apps/server/prisma/seed.ts`)**: 5 para Equipo 1 (`TEAM1_ADD_20`, `TEAM1_ADD_100`, `TEAM1_ADD_500`, `TEAM1_MEGA_2000`, `TEAM1_ATTACK_RIVAL_300`) y 5 para Equipo 2 (`TEAM2_ADD_20`, `TEAM2_ADD_100`, `TEAM2_ADD_500`, `TEAM2_MEGA_2000`, `TEAM2_ATTACK_RIVAL_300`).
 
 ## 6. Reglas de Desarrollo y Calidad
 - TypeScript estricto (`strict: true`), sin `any` injustificados.

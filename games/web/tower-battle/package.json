@@ -1,0 +1,22 @@
+{
+  "name": "@tiksync/tower-battle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web interactivo responsive (horizontal y vertical) Tower Battle VS conectado en tiempo real a TikTok Live mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5176",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4176",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "vite": "^6.2.6"
+  }
+}
