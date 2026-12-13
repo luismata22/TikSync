@@ -495,6 +495,96 @@ const TOWER_BATTLE_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Versus Arena TikTok"
+ * (5 acciones Equipo 1 / Izquierdo + 5 acciones Equipo 2 / Derecho).
+ */
+const VERSUS_ARENA_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 ACCIONES EQUIPO 1 (IZQUIERDO) ---
+  {
+    actionKey: 'TEAM1_PUSH_20',
+    displayName: '✨ +20 Empuje — Equipo 1',
+    description:
+      'Suma +20 puntos y tira del balón/esfera de energía hacia la izquierda con destellos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 20 }),
+  },
+  {
+    actionKey: 'TEAM1_PUSH_100',
+    displayName: '⚡ +100 Ráfaga de Fuerza — Equipo 1',
+    description:
+      'Suma +100 puntos al Equipo 1 con ráfaga de fuerza y aura luminosa tirando hacia la izquierda.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 100 }),
+  },
+  {
+    actionKey: 'TEAM1_MEGA_PUSH_500',
+    displayName: '👑 +500 Súper Empuje — Equipo 1',
+    description:
+      'Suma +500 puntos invocando un súper empuje con el avatar y nombre del espectador.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 500 }),
+  },
+  {
+    actionKey: 'TEAM1_ULTIMATE_2000',
+    displayName: '💥 +2,000 Ultimate Masivo — Equipo 1',
+    description:
+      'Suma +2,000 puntos desatando una explosión masiva de energía y ondas expansivas hacia la izquierda.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 2000 }),
+  },
+  {
+    actionKey: 'TEAM1_SABOTAGE_OPPONENT_300',
+    displayName: '🎉 Sabotaje Rival (-300) — Equipo 1',
+    description:
+      'Resta -300 puntos al Equipo 2 lanzando una lluvia de confeti y obstáculos que frena al rival.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ damage: 300 }),
+  },
+
+  // --- 5 ACCIONES EQUIPO 2 (DERECHO) ---
+  {
+    actionKey: 'TEAM2_PUSH_20',
+    displayName: '✨ +20 Empuje — Equipo 2',
+    description:
+      'Suma +20 puntos y tira del balón/esfera de energía hacia la derecha con destellos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 20 }),
+  },
+  {
+    actionKey: 'TEAM2_PUSH_100',
+    displayName: '⚡ +100 Ráfaga de Fuerza — Equipo 2',
+    description:
+      'Suma +100 puntos al Equipo 2 con ráfaga de fuerza y aura luminosa tirando hacia la derecha.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 100 }),
+  },
+  {
+    actionKey: 'TEAM2_MEGA_PUSH_500',
+    displayName: '👑 +500 Súper Empuje — Equipo 2',
+    description:
+      'Suma +500 puntos invocando un súper empuje con el avatar y nombre del espectador.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 500 }),
+  },
+  {
+    actionKey: 'TEAM2_ULTIMATE_2000',
+    displayName: '💥 +2,000 Ultimate Masivo — Equipo 2',
+    description:
+      'Suma +2,000 puntos desatando una explosión masiva de energía y ondas expansivas hacia la derecha.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 2000 }),
+  },
+  {
+    actionKey: 'TEAM2_SABOTAGE_OPPONENT_300',
+    displayName: '🎉 Sabotaje Rival (-300) — Equipo 2',
+    description:
+      'Resta -300 puntos al Equipo 1 lanzando una lluvia de confeti y obstáculos que frena al rival.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ damage: 300 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -1630,6 +1720,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.4 Registrar juego web "Versus Arena TikTok" (idempotente con upsert) + 10 acciones interactivas
+  const versusArenaSlug = 'versus-arena';
+  const defaultVersusArenaPlayUrl =
+    process.env['VERSUS_ARENA_PLAY_URL']?.trim() || '/play/versus-arena/';
+  const existingVersusArena = await prisma.game.findUnique({
+    where: { slug: versusArenaSlug },
+    select: { playUrl: true },
+  });
+
+  const versusArenaGame = await prisma.game.upsert({
+    where: { slug: versusArenaSlug },
+    update: {
+      name: 'Versus Arena TikTok',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingVersusArena?.playUrl ? {} : { playUrl: defaultVersusArenaPlayUrl }),
+    },
+    create: {
+      name: 'Versus Arena TikTok',
+      slug: versusArenaSlug,
+      description:
+        'Batalla interactiva 1vs1 de tira y afloja a pantalla completa (responsive 16:9 y 9:16) para TikTok Live: dos bandos personalizables (Fútbol Messi vs CR7, Género Girls vs Boys, Banderas de Países o Anime) compiten por chat y regalos desplazando la esfera de energía hasta la zona de Win/Gol.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultVersusArenaPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${versusArenaGame.name} (${versusArenaGame.slug} -> ${versusArenaGame.playUrl})`,
+  );
+
+  const versusActionMap = new Map<string, string>();
+  for (const action of VERSUS_ARENA_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: versusArenaGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: versusArenaGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    versusActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Versus Arena TikTok sincronizadas: ${versusActionMap.size} acciones (5 Equipo 1, 5 Equipo 2).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: versusArenaGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: versusArenaGame.id,
+      sabotageColumnTitle: 'EQUIPO 1 (IZQ)',
+      helpColumnTitle: 'EQUIPO 2 (DER)',
+    },
+  });
+
+  const VERSUS_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // Equipo 1 (Izquierdo)
+    {
+      actionKey: 'TEAM1_PUSH_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'TEAM1_PUSH_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_MEGA_PUSH_500',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_ULTIMATE_2000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_SABOTAGE_OPPONENT_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // Equipo 2 (Derecho)
+    {
+      actionKey: 'TEAM2_PUSH_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'TEAM2_PUSH_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_MEGA_PUSH_500',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_ULTIMATE_2000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_SABOTAGE_OPPONENT_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 5269,
+      tiktokGiftName: 'TikTok',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5269)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingVersusMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: versusArenaGame.id,
+    },
+  });
+
+  if (existingVersusMappings === 0) {
+    for (const mapping of VERSUS_EXAMPLE_MAPPINGS) {
+      const gameActionId = versusActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: versusArenaGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Versus Arena TikTok creados para ${streamerUser.email}: ${VERSUS_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -1670,6 +1999,7 @@ async function main(): Promise<void> {
           { id: robotCleanerGame.id },
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
+          { id: versusArenaGame.id },
         ],
       },
     },
@@ -1689,6 +2019,7 @@ async function main(): Promise<void> {
           { id: robotCleanerGame.id },
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
+          { id: versusArenaGame.id },
         ],
       },
     },
@@ -1703,6 +2034,7 @@ async function main(): Promise<void> {
           { id: robotCleanerGame.id },
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
+          { id: versusArenaGame.id },
         ],
       },
     },
@@ -1722,6 +2054,7 @@ async function main(): Promise<void> {
           { id: robotCleanerGame.id },
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
+          { id: versusArenaGame.id },
         ],
       },
     },

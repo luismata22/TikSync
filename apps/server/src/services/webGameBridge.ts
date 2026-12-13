@@ -69,6 +69,12 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
     return 'SABOTAGE';
   }
   const sabotageKeys = new Set([
+    // Versus Arena TikTok (Equipo 1 / Izquierdo)
+    'TEAM1_PUSH_20',
+    'TEAM1_PUSH_100',
+    'TEAM1_MEGA_PUSH_500',
+    'TEAM1_ULTIMATE_2000',
+    'TEAM1_SABOTAGE_OPPONENT_300',
     // Tower Battle VS (Equipo 1 / Izquierdo)
     'TEAM1_ADD_20',
     'TEAM1_ADD_100',
@@ -124,6 +130,33 @@ export function buildGameActionShortDetail(
   };
 
   switch (actionKey) {
+    // --- VERSUS ARENA TIKTOK: EQUIPO 1 (IZQUIERDO) Y EQUIPO 2 (DERECHO) ---
+    case 'TEAM1_PUSH_20':
+    case 'TEAM2_PUSH_20': {
+      const pts = readNum('points') ?? 20;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()}`;
+    }
+    case 'TEAM1_PUSH_100':
+    case 'TEAM2_PUSH_100': {
+      const pts = readNum('points') ?? 100;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()}`;
+    }
+    case 'TEAM1_MEGA_PUSH_500':
+    case 'TEAM2_MEGA_PUSH_500': {
+      const pts = readNum('points') ?? 500;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()}`;
+    }
+    case 'TEAM1_ULTIMATE_2000':
+    case 'TEAM2_ULTIMATE_2000': {
+      const pts = readNum('points') ?? 2000;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()}`;
+    }
+    case 'TEAM1_SABOTAGE_OPPONENT_300':
+    case 'TEAM2_SABOTAGE_OPPONENT_300': {
+      const dmg = readNum('damage') ?? 300;
+      return `-${Math.max(1, Math.floor(dmg)).toLocaleString()}`;
+    }
+
     // --- TOWER BATTLE VS: EQUIPO 1 (IZQUIERDO) Y EQUIPO 2 (DERECHO) ---
     case 'TEAM1_ADD_20':
     case 'TEAM2_ADD_20': {
