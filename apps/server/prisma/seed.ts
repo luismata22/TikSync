@@ -585,6 +585,96 @@ const VERSUS_ARENA_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Territory Clash VS"
+ * (5 acciones Equipo Izquierdo + 5 acciones Equipo Derecho).
+ */
+const TERRITORY_CLASH_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 ACCIONES EQUIPO IZQUIERDO ---
+  {
+    actionKey: 'LEFT_PUSH_20',
+    displayName: '✨ Empuje +20 Equipo Izquierdo',
+    description:
+      'Suma +20 puntos y expande el bloque territorial del Equipo Izquierdo hacia el centro.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 20 }),
+  },
+  {
+    actionKey: 'LEFT_PUSH_100',
+    displayName: '⚡ Súper Empuje +100 Equipo Izquierdo',
+    description:
+      'Suma +100 puntos con un súper empuje que hace avanzar rápidamente el territorio del Equipo Izquierdo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 100 }),
+  },
+  {
+    actionKey: 'LEFT_MULTIPLIER_X4',
+    displayName: '🔥 Multiplicador X4 Equipo Izquierdo',
+    description:
+      'Activa un multiplicador x4 durante 12 segundos para todos los puntos y comentarios del Equipo Izquierdo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ multiplier: 4, duration: 12 }),
+  },
+  {
+    actionKey: 'LEFT_MEGA_INVASION_1000',
+    displayName: '🚀 Invasión Masiva +1,000 Equipo Izquierdo',
+    description:
+      'Desata una invasión masiva de +1,000 puntos que arrasa gran parte del mapa a favor del Equipo Izquierdo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 1000 }),
+  },
+  {
+    actionKey: 'LEFT_SHRINK_RIVAL_300',
+    displayName: '💥 Retroceso -300 al Rival Derecho',
+    description:
+      'Lanza un contraataque que reduce en -300 puntos el territorio conquistado por el Equipo Derecho.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ damage: 300 }),
+  },
+
+  // --- 5 ACCIONES EQUIPO DERECHO ---
+  {
+    actionKey: 'RIGHT_PUSH_20',
+    displayName: '✨ Empuje +20 Equipo Derecho',
+    description:
+      'Suma +20 puntos y expande el bloque territorial del Equipo Derecho hacia el centro.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 20 }),
+  },
+  {
+    actionKey: 'RIGHT_PUSH_100',
+    displayName: '⚡ Súper Empuje +100 Equipo Derecho',
+    description:
+      'Suma +100 puntos con un súper empuje que hace avanzar rápidamente el territorio del Equipo Derecho.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 100 }),
+  },
+  {
+    actionKey: 'RIGHT_MULTIPLIER_X4',
+    displayName: '🔥 Multiplicador X4 Equipo Derecho',
+    description:
+      'Activa un multiplicador x4 durante 12 segundos para todos los puntos y comentarios del Equipo Derecho.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ multiplier: 4, duration: 12 }),
+  },
+  {
+    actionKey: 'RIGHT_MEGA_INVASION_1000',
+    displayName: '🚀 Invasión Masiva +1,000 Equipo Derecho',
+    description:
+      'Desata una invasión masiva de +1,000 puntos que arrasa gran parte del mapa a favor del Equipo Derecho.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 1000 }),
+  },
+  {
+    actionKey: 'RIGHT_SHRINK_RIVAL_300',
+    displayName: '💥 Retroceso -300 al Rival Izquierdo',
+    description:
+      'Lanza un contraataque que reduce en -300 puntos el territorio conquistado por el Equipo Izquierdo.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ damage: 300 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -1959,6 +2049,229 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.5 Registrar juego web "Territory Clash VS" (idempotente con upsert) + 10 acciones interactivas
+  const territoryClashSlug = 'territory-clash';
+  const defaultTerritoryClashPlayUrl =
+    process.env['TERRITORY_CLASH_PLAY_URL']?.trim() || '/play/territory-clash/';
+
+  const territoryClashGame = await prisma.game.upsert({
+    where: { slug: territoryClashSlug },
+    update: {},
+    create: {
+      name: 'Territory Clash VS',
+      slug: territoryClashSlug,
+      description:
+        'Batalla de conquista de territorio en pantalla dividida donde los comentarios y regalos expanden tu bloque hasta invadir al rival.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultTerritoryClashPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${territoryClashGame.name} (${territoryClashGame.slug} -> ${territoryClashGame.playUrl})`,
+  );
+
+  const territoryClashActionMap = new Map<string, string>();
+  for (const action of TERRITORY_CLASH_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: territoryClashGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {},
+      create: {
+        gameId: territoryClashGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    territoryClashActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Territory Clash VS sincronizadas: ${territoryClashActionMap.size} acciones (5 Equipo Izquierdo, 5 Equipo Derecho).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: territoryClashGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: territoryClashGame.id,
+      sabotageColumnTitle: 'EQUIPO IZQ',
+      helpColumnTitle: 'EQUIPO DER',
+    },
+  });
+
+  const TERRITORY_CLASH_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // Equipo Izquierdo
+    {
+      actionKey: 'LEFT_PUSH_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'LEFT_PUSH_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'LEFT_MULTIPLIER_X4',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'LEFT_MEGA_INVASION_1000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'LEFT_SHRINK_RIVAL_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // Equipo Derecho
+    {
+      actionKey: 'RIGHT_PUSH_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'RIGHT_PUSH_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'RIGHT_MULTIPLIER_X4',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'RIGHT_MEGA_INVASION_1000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'RIGHT_SHRINK_RIVAL_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 5269,
+      tiktokGiftName: 'TikTok',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5269)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingTerritoryClashMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: territoryClashGame.id,
+    },
+  });
+
+  if (existingTerritoryClashMappings === 0) {
+    for (const mapping of TERRITORY_CLASH_EXAMPLE_MAPPINGS) {
+      const gameActionId = territoryClashActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: territoryClashGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Territory Clash VS creados para ${streamerUser.email}: ${TERRITORY_CLASH_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -2000,6 +2313,7 @@ async function main(): Promise<void> {
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
+          { id: territoryClashGame.id },
         ],
       },
     },
@@ -2020,6 +2334,7 @@ async function main(): Promise<void> {
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
+          { id: territoryClashGame.id },
         ],
       },
     },
@@ -2035,6 +2350,7 @@ async function main(): Promise<void> {
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
+          { id: territoryClashGame.id },
         ],
       },
     },
@@ -2055,6 +2371,7 @@ async function main(): Promise<void> {
           { id: robotCleaner3DGame.id },
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
+          { id: territoryClashGame.id },
         ],
       },
     },
