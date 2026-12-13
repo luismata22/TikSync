@@ -218,6 +218,48 @@ export function buildGameActionShortDetail(
       return `-${Math.max(1, Math.floor(dmg)).toLocaleString()} Rival`;
     }
 
+    // --- SUBWAY RUNNER TIKTOK: 6 SABOTAJES + 6 AYUDAS ---
+    case 'SPAWN_TRAIN_BLUE':
+      return '🚆 Tren Azul';
+    case 'SPAWN_METEOR_MADARA': {
+      const count = readNum('meteorCount') ?? 1;
+      return count > 1 ? `☄️ Meteoros x${Math.floor(count)}` : '☄️ Meteorito';
+    }
+    case 'SPAWN_DEIDARA_BOMB':
+      return '💣 Bomba Deidara';
+    case 'SUMMON_HULK_SMASH':
+      return '💪 Hulk Smash';
+    case 'SPAWN_RHINO_CHARGE':
+      return '🦏 Rinoceronte';
+    case 'TORNADO_WIND': {
+      const dur = readNum('duration') ?? 7;
+      return `🌪️ Tornado ${Math.floor(dur)}s`;
+    }
+    case 'FLYING_NIMBUS': {
+      const dur = readNum('duration') ?? 8;
+      return `☁️ Nube SSJ ${Math.floor(dur)}s`;
+    }
+    case 'INFINITY_SHIELD': {
+      const charges = readNum('charges') ?? 1;
+      return `🛡️ Gojo x${Math.max(1, Math.floor(charges))}`;
+    }
+    case 'COIN_MAGNET': {
+      const dur = readNum('duration') ?? 12;
+      return `🧲 Imán ${Math.floor(dur)}s`;
+    }
+    case 'JETPACK_ROCKET': {
+      const dur = readNum('duration') ?? 7;
+      return `🚀 Jetpack ${Math.floor(dur)}s`;
+    }
+    case 'SPEED_BOOST': {
+      const dur = readNum('duration') ?? 8;
+      return `🔥 Turbo ${Math.floor(dur)}s`;
+    }
+    case 'KURAMA_SAVE_HEAL': {
+      const lives = readNum('lives') ?? 1;
+      return `🦊 Kurama +${Math.max(1, Math.floor(lives))}`;
+    }
+
     // --- ROBOT CLEANER: 5 SABOTAJES ---
     case 'MUD_SPLASH': {
       const dirt = readNum('dirtAmount') ?? 1200;

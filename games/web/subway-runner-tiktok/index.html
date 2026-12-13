@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Subway Runner TikTok — TikSync Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="workspace-shell" class="workspace-shell layout-portrait subscription-locked">
+      <!-- Lienzo WebGL 3D Fullscreen (Optimizado 9:16 y 16:9) -->
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+
+      <!-- HUD Superior: Distancia, Wins, Velocidad y Barra de Progreso -->
+      <header id="hud-top" class="hud-top">
+        <div class="hud-top-row">
+          <div class="hud-pill hud-wins-pill">
+            <span id="conn-dot" class="conn-dot disconnected" title="Estado TikSync"></span>
+            <span id="hud-wins">🏆 WINS: 0 / 15</span>
+          </div>
+          <div class="hud-pill hud-distance-pill">
+            <span id="hud-distance">0 / 10,000 m</span>
+          </div>
+        </div>
+
+        <div class="hud-progress-track" aria-label="Progreso hacia la meta">
+          <div id="hud-progress-fill" class="hud-progress-fill" style="width: 0%"></div>
+          <span id="hud-progress-runner" class="hud-progress-runner" style="left: 0%">🏃</span>
+          <span class="hud-progress-flag">🏁</span>
+        </div>
+
+        <div class="hud-stats-row">
+          <span id="hud-speed" class="hud-mini-chip">⚡ 67 km/h</span>
+          <span id="hud-coins" class="hud-mini-chip gold">🪙 0</span>
+          <span id="hud-lives" class="hud-mini-chip orange">🦊×0</span>
+        </div>
+
+        <!-- Barra de Efectos Activos con Temporizadores -->
+        <div id="active-effects-bar" class="active-effects-bar empty" aria-live="polite"></div>
+      </header>
+
+      <!-- Overlay Lateral Izquierdo: Regalos de SABOTAJE -->
+      <aside id="gifts-left" class="gifts-column gifts-left" aria-label="Regalos Sabotajes">
+        <div class="gifts-col-header sabotage">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-left-title" class="gifts-col-title">SABOTAJES</span>
+        </div>
+        <div id="overlay-left-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Overlay Lateral Derecho: Regalos de AYUDA -->
+      <aside id="gifts-right" class="gifts-column gifts-right" aria-label="Regalos Ayudas">
+        <div class="gifts-col-header help">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-right-title" class="gifts-col-title">AYUDAS</span>
+        </div>
+        <div id="overlay-right-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Pila de Banners de Alerta (SABOTAJE / AYUDA + @usuario) -->
+      <div id="alerts-stack" class="alerts-stack" aria-live="polite"></div>
+
+      <!-- Burbujas Flotantes de Reacciones del Chat en Tiempo Real -->
+      <div id="chat-bubbles-layer" class="chat-bubbles-layer" aria-hidden="true"></div>
+
+      <!-- Banner Central de Victoria / Impacto / Escudo -->
+      <div id="celebration-banner" class="celebration-banner hidden">
+        <div id="celebration-badge" class="celebration-badge">🏁 ¡META ALCANZADA!</div>
+        <h2 id="celebration-title" class="celebration-title">+1 WIN</h2>
+        <p id="celebration-subtitle" class="celebration-subtitle">Siguiente carrera en marcha...</p>
+      </div>
+
+      <!-- Controles Flotantes Discretos (Tecla H los oculta para OBS) -->
+      <div id="corner-controls" class="corner-controls hidden">
+        <button id="btn-open-panel" class="ctrl-btn ctrl-primary" type="button" title="Panel Streamer (P)">
+          <span>⚙️</span>
+          <span class="ctrl-label">Panel</span>
+        </button>
+        <button id="btn-toggle-overlay" class="ctrl-btn" type="button" title="Regalos (O)">
+          <span id="overlay-icon">👁️</span>
+          <span class="ctrl-label">Regalos</span>
+        </button>
+        <button id="btn-toggle-mute" class="ctrl-btn" type="button" title="Sonido (M)">
+          <span id="mute-icon">🔊</span>
+        </button>
+        <button id="btn-quick-reset" class="ctrl-btn" type="button" title="Reiniciar Carrera">
+          <span>🔄</span>
+        </button>
+      </div>
+
+      <!-- Panel de Configuración del Streamer (persistido en localStorage) -->
+      <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+        <div class="streamer-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+          <div class="panel-header">
+            <div>
+              <h2 id="panel-title" class="panel-title">🚆 Subway Runner TikTok — Panel Streamer</h2>
+              <p id="panel-conn-summary" class="panel-subtitle">Verificando conexión...</p>
+            </div>
+            <button id="btn-close-panel" class="panel-close" type="button" aria-label="Cerrar">✕</button>
+          </div>
+
+          <div class="panel-body">
+            <!-- Metas de Carrera y Wins -->
+            <section class="panel-section">
+              <h3 class="section-title">🎯 Metas de Carrera</h3>
+              <div class="field-grid-2">
+                <label class="field">
+                  <span>Distancia Meta (metros)</span>
+                  <input id="input-target-distance" type="number" min="500" max="100000" step="500" />
+                </label>
+                <label class="field">
+                  <span>Meta de Wins</span>
+                  <input id="input-target-wins" type="number" min="1" max="200" step="1" />
+                </label>
+              </div>
+              <div class="preset-row">
+                <button type="button" class="preset-chip" data-dist-preset="2500">2,500m</button>
+                <button type="button" class="preset-chip" data-dist-preset="5000">5,000m</button>
+                <button type="button" class="preset-chip" data-dist-preset="10000">10,000m</button>
+                <button type="button" class="preset-chip" data-dist-preset="25000">25,000m</button>
+              </div>
+            </section>
+
+            <!-- Velocidad y Dificultad -->
+            <section class="panel-section">
+              <h3 class="section-title">⚡ Velocidad y Dificultad</h3>
+              <div class="field-grid-2">
+                <label class="field">
+                  <span>Velocidad Inicial (<strong id="speed-value-label">67 km/h</strong>)</span>
+                  <input id="input-initial-speed" type="range" min="16" max="55" step="1" />
+                </label>
+                <label class="field">
+                  <span>Aumento Progresivo (<strong id="difficulty-value-label">x1.0</strong>)</span>
+                  <input id="input-difficulty-ramp" type="range" min="0" max="3" step="0.1" />
+                </label>
+              </div>
+            </section>
+
+            <!-- Selector de Personaje (Skins 3D) -->
+            <section class="panel-section">
+              <h3 class="section-title">🏃 Selector de Personaje (Skin)</h3>
+              <div class="skin-grid">
+                <button type="button" class="skin-btn" data-skin-id="classic">🧢 Clásica</button>
+                <button type="button" class="skin-btn" data-skin-id="football">⚽ Futbolista</button>
+                <button type="button" class="skin-btn" data-skin-id="anime">⚡ Anime SSJ</button>
+                <button type="button" class="skin-btn" data-skin-id="cyber">🤖 Cyber Neón</button>
+              </div>
+            </section>
+
+            <!-- Opciones rápidas -->
+            <section class="panel-section">
+              <div class="toggle-row">
+                <label class="toggle-label">
+                  <input id="chk-autopilot" type="checkbox" />
+                  <span>🤖 Piloto Automático (esquiva solo para demo / manos libres)</span>
+                </label>
+                <label class="toggle-label">
+                  <input id="chk-show-overlay" type="checkbox" checked />
+                  <span>🎁 Mostrar columnas laterales de regalos</span>
+                </label>
+                <label class="toggle-label">
+                  <input id="chk-sound-enabled" type="checkbox" checked />
+                  <span>🔊 Efectos de sonido activos</span>
+                </label>
+              </div>
+              <p class="controls-hint">
+                Controles: <strong>A / D</strong> o <strong>← / →</strong> (carril) · <strong>W / ↑ / Espacio</strong> (saltar) · <strong>S / ↓</strong> (agacharse) · Swipe táctil · <strong>H</strong> (ocultar botones OBS).
+              </p>
+            </section>
+
+            <!-- Simulador de las 12 Acciones + Chat -->
+            <section class="panel-section">
+              <div class="section-header-row">
+                <h3 class="section-title">🧪 Simulador Rápido (12 Acciones + Chat)</h3>
+                <button id="btn-sim-chat" type="button" class="preset-chip">💬 Simular Chat</button>
+              </div>
+              <div class="sim-group-label sabotage">SABOTAJES (6)</div>
+              <div id="sim-sabotage-grid" class="sim-grid"></div>
+              <div class="sim-group-label help">AYUDAS (6)</div>
+              <div id="sim-help-grid" class="sim-grid"></div>
+            </section>
+          </div>
+
+          <div class="panel-footer">
+            <button id="btn-restart-round" class="action-btn secondary" type="button">🔄 Reiniciar Tramo</button>
+            <button id="btn-reset-wins" class="action-btn danger" type="button">🧹 Reiniciar Wins</button>
+            <button id="btn-sync-rules" class="action-btn secondary" type="button">📡 Sincronizar Reglas</button>
+            <button id="btn-copy-obs" class="action-btn primary" type="button">📋 Copiar URL OBS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal de Bloqueo por Suscripción Inactiva -->
+      <div id="unauthorized-overlay" class="unauthorized-overlay">
+        <div class="unauthorized-card">
+          <div id="unauthorized-icon" class="unauthorized-icon">🚆</div>
+          <h2 id="unauthorized-title" class="unauthorized-title">Verificando suscripción...</h2>
+          <p id="unauthorized-message" class="unauthorized-message">
+            Conectando con TikSync Live...
+          </p>
+          <div id="unauthorized-feedback" class="unauthorized-feedback"></div>
+          <div class="unauthorized-actions">
+            <button id="btn-recheck-subscription" class="action-btn primary" type="button">
+              🔄 Verificar Suscripción / Refrescar
+            </button>
+            <a
+              class="action-btn secondary"
+              href="https://apptiksync.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              🌐 Ir a apptiksync.com
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
