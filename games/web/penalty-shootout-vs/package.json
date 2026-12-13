@@ -1,0 +1,21 @@
+{
+  "name": "@tiksync/penalty-shootout-vs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web interactivo Penales en Vivo VS (9:16 Estadio Nocturno 2.5D) conectado en tiempo real a TikTok Live mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5181",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4181",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*"
+  },
+  "devDependencies": {
+    "vite": "^6.2.6"
+  }
+}

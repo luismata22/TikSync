@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Penales en Vivo VS — TikSync Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="workspace-shell" class="workspace-shell layout-landscape subscription-locked">
+      <!-- Escenario Fluido Pantalla Completa 100vw x 100vh (16:9 Panorámico y 9:16 Vertical) -->
+      <main id="stage-frame" class="stage-frame">
+        <canvas id="game-canvas" class="game-canvas"></canvas>
+
+        <!-- Panel Izquierdo: Regalos DEFENSA / SABOTAJE (translúcido backdrop-blur) -->
+        <aside id="gifts-left" class="gifts-column gifts-left" aria-label="Regalos Defensa y Sabotaje">
+          <div class="gifts-col-header sabotage">
+            <span class="gifts-col-dot"></span>
+            <span id="overlay-left-title" class="gifts-col-title">DEFENSA</span>
+          </div>
+          <div id="overlay-left-list" class="gifts-rule-list"></div>
+        </aside>
+
+        <!-- Panel Derecho: Regalos GOL / ATAQUE (translúcido backdrop-blur) -->
+        <aside id="gifts-right" class="gifts-column gifts-right" aria-label="Regalos Gol y Ataque">
+          <div class="gifts-col-header help">
+            <span class="gifts-col-dot"></span>
+            <span id="overlay-right-title" class="gifts-col-title">ATAQUE</span>
+          </div>
+          <div id="overlay-right-list" class="gifts-rule-list"></div>
+        </aside>
+
+        <!-- Marcador Electrónico Superior: GOLES: X / Meta vs ATAJADAS PORTERO + WINS + Top 3 -->
+        <header id="hud-top" class="hud-top">
+          <div class="scoreboard-shell">
+            <div class="score-block goals-block">
+              <div class="score-head">
+                <span id="conn-dot" class="conn-dot disconnected" title="Estado TikSync"></span>
+                <span id="hud-goals-text" class="score-value goals-val">⚽ GOLES: 0 / 10</span>
+              </div>
+              <div class="hud-progress-track" aria-label="Progreso hacia +1 WIN">
+                <div id="hud-progress-fill" class="hud-progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="score-vs-divider" aria-hidden="true">VS</div>
+
+            <div class="score-block saves-block">
+              <span class="score-kicker">ATAJADAS PORTERO</span>
+              <span id="hud-saves-text" class="score-value saves-val">🧤 0</span>
+            </div>
+
+            <div class="hud-wins-pill" id="hud-wins-pill" title="Tandas Ganadas">
+              🏆 0
+            </div>
+          </div>
+
+          <!-- Top 3 Goleadores de la sesión -->
+          <div id="top3-card" class="top3-card" aria-label="Top 3 goleadores">
+            <span class="top3-title">TOP 3</span>
+            <div id="top3-list" class="top3-list">
+              <span class="top3-empty">Comenta 1–5 o envía regalos para patear</span>
+            </div>
+          </div>
+
+          <!-- Barra de Efectos Activos con Temporizadores / Cargas -->
+          <div id="active-effects-bar" class="active-effects-bar empty" aria-live="polite"></div>
+        </header>
+
+        <!-- Pila de Alertas Flotantes de Regalos / Acciones -->
+        <section id="alerts-stack" class="alerts-stack" aria-live="polite"></section>
+
+        <!-- Banner Central de Celebración (+1 WIN) -->
+        <div id="celebration-banner" class="celebration-banner hidden">
+          <div id="celebration-badge" class="celebration-badge">🏆 ¡TANDA COMPLETADA!</div>
+          <h2 id="celebration-title" class="celebration-title">+1 WIN</h2>
+          <p id="celebration-subtitle" class="celebration-subtitle">¡El estadio estalla en gol!</p>
+        </div>
+
+        <!-- Controles Discretos en Esquina Inferior (ocultables con tecla H para OBS) -->
+        <div id="corner-controls" class="corner-controls hidden">
+          <button
+            id="btn-open-panel"
+            class="ctrl-btn ctrl-primary"
+            type="button"
+            title="Abrir / Colapsar Panel Streamer (Tecla P)"
+          >
+            <span>⚙️</span>
+            <span class="ctrl-label">Panel</span>
+          </button>
+          <button
+            id="btn-toggle-overlay"
+            class="ctrl-btn"
+            type="button"
+            title="Mostrar / Ocultar Overlays de Regalos (Tecla O)"
+          >
+            <span id="overlay-icon">🎁</span>
+            <span class="ctrl-label">Regalos</span>
+          </button>
+          <button
+            id="btn-toggle-mute"
+            class="ctrl-btn"
+            type="button"
+            title="Silenciar / Activar Audio de Estadio (Tecla M)"
+          >
+            <span id="mute-icon">🔊</span>
+          </button>
+        </div>
+
+        <!-- Panel Streamer Colapsable -->
+        <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+          <div class="streamer-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+            <div class="panel-header">
+              <div>
+                <h2 id="panel-title" class="panel-title">⚽ Penales en Vivo VS — Panel Streamer</h2>
+                <p id="panel-conn-summary" class="panel-subtitle">Verificando conexión...</p>
+              </div>
+              <button id="btn-close-panel" class="panel-close" type="button" aria-label="Cerrar">
+                ✕
+              </button>
+            </div>
+
+            <div class="panel-body">
+              <!-- Goles por Win -->
+              <section class="panel-section">
+                <h3 class="section-title">🥅 Goles por Win</h3>
+                <div class="stepper-row">
+                  <button id="btn-goals-dec" type="button" class="stepper-btn">−</button>
+                  <input
+                    id="input-goals-per-win"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value="10"
+                    class="panel-number-input"
+                  />
+                  <button id="btn-goals-inc" type="button" class="stepper-btn">+</button>
+                </div>
+                <div class="preset-row">
+                  <button type="button" class="preset-chip" data-goals-preset="5">5 Goles</button>
+                  <button type="button" class="preset-chip" data-goals-preset="10">10 Goles</button>
+                  <button type="button" class="preset-chip" data-goals-preset="15">15 Goles</button>
+                  <button type="button" class="preset-chip" data-goals-preset="20">20 Goles</button>
+                </div>
+              </section>
+
+              <!-- Tema de Camisetas y Banderas -->
+              <section class="panel-section">
+                <h3 class="section-title">👕 Tema de Camisetas y Banderas</h3>
+                <div id="theme-grid" class="theme-grid"></div>
+              </section>
+
+              <!-- Comentarios del Chat y Opciones OBS -->
+              <section class="panel-section">
+                <h3 class="section-title">💬 Comentarios del Chat y Visualización</h3>
+                <div class="toggle-stack">
+                  <label class="toggle-label">
+                    <input id="chk-chat-enabled" type="checkbox" checked />
+                    <span>Comentarios 1–5 y palabras clave disparan penales</span>
+                  </label>
+                  <label class="toggle-label">
+                    <input id="chk-any-comment" type="checkbox" />
+                    <span>Cualquier comentario del chat dispara a zona aleatoria</span>
+                  </label>
+                </div>
+
+                <label class="field-label" for="input-chat-keywords">
+                  Palabras clave de disparo (separadas por coma):
+                </label>
+                <input
+                  id="input-chat-keywords"
+                  type="text"
+                  class="panel-text-input"
+                  value="gol, penal, tiro, chutar, shoot"
+                  placeholder="gol, penal, tiro, chutar"
+                />
+
+                <div class="toggle-stack">
+                  <label class="toggle-label">
+                    <input id="chk-show-overlay" type="checkbox" checked />
+                    <span>🎁 Mostrar paneles laterales translúcidos de regalos</span>
+                  </label>
+                  <label class="toggle-label">
+                    <input id="chk-show-zone-hints" type="checkbox" checked />
+                    <span>🎯 Mostrar guías de zonas 1–5 en la portería</span>
+                  </label>
+                  <label class="toggle-label">
+                    <input id="chk-sound-enabled" type="checkbox" checked />
+                    <span>🔊 Audio de estadio y silbato (Web Audio API)</span>
+                  </label>
+                </div>
+
+                <p class="controls-hint">
+                  Atajos: <strong>1–5</strong> Disparar zona · <strong>P</strong> Panel · <strong>O</strong> Regalos · <strong>M</strong> Audio · <strong>H</strong> Botones OBS.
+                </p>
+              </section>
+
+              <!-- Simulador de Chat (1-5) + 10 Acciones -->
+              <section class="panel-section">
+                <div class="section-header-row">
+                  <h3 class="section-title">🧪 Simulador de Acciones (10)</h3>
+                  <button id="btn-sim-chat" type="button" class="preset-chip">💬 Chat Aleatorio</button>
+                </div>
+
+                <div class="zone-sim-row">
+                  <button type="button" class="zone-sim-btn" data-sim-zone="1">1 Arr Izq</button>
+                  <button type="button" class="zone-sim-btn" data-sim-zone="2">2 Abj Izq</button>
+                  <button type="button" class="zone-sim-btn" data-sim-zone="3">3 Centro</button>
+                  <button type="button" class="zone-sim-btn" data-sim-zone="4">4 Arr Der</button>
+                  <button type="button" class="zone-sim-btn" data-sim-zone="5">5 Abj Der</button>
+                </div>
+
+                <div class="sim-group-label help">GOL / ATAQUE (5)</div>
+                <div id="sim-help-grid" class="sim-grid"></div>
+                <div class="sim-group-label sabotage">DEFENSA / SABOTAJE (5)</div>
+                <div id="sim-sabotage-grid" class="sim-grid"></div>
+              </section>
+            </div>
+
+            <div class="panel-footer">
+              <button id="btn-reset-round" class="action-btn secondary" type="button">
+                🔄 Reiniciar Tanda
+              </button>
+              <button id="btn-reset-session" class="action-btn danger" type="button">
+                🧹 Reiniciar Wins
+              </button>
+              <button id="btn-sync-rules" class="action-btn secondary" type="button">
+                📡 Sincronizar Reglas
+              </button>
+              <button id="btn-copy-obs" class="action-btn primary" type="button">
+                📋 Copiar URL OBS
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overlay de Bloqueo por Suscripción Inactiva -->
+        <div
+          id="unauthorized-overlay"
+          class="unauthorized-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unauthorized-title"
+        >
+          <div class="unauthorized-card">
+            <div id="unauthorized-icon" class="unauthorized-icon">⚽</div>
+            <h2 id="unauthorized-title" class="unauthorized-title">Verificando suscripción...</h2>
+            <p id="unauthorized-message" class="unauthorized-message">
+              Conectando con TikSync Live para sincronizar tus regalos y verificar el acceso a Penales en Vivo VS.
+            </p>
+            <div id="unauthorized-feedback" class="unauthorized-feedback"></div>
+            <div class="unauthorized-actions">
+              <button id="btn-recheck-subscription" class="action-btn primary" type="button">
+                🔄 Verificar Suscripción / Refrescar
+              </button>
+              <a
+                class="action-btn secondary"
+                href="https://apptiksync.com"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                🌐 Ir a apptiksync.com
+              </a>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

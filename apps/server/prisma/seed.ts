@@ -919,6 +919,96 @@ const PLINKO_CHAOS_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Penales en Vivo VS"
+ * (5 Gol / Ataque [Ayuda] + 5 Defensa / Sabotaje [Sabotaje]).
+ */
+const PENALTY_SHOOTOUT_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 GOL / ATAQUE (AYUDA) ---
+  {
+    actionKey: 'SHOT_NORMAL',
+    displayName: '⚽ Disparo Rápido',
+    description:
+      'Disparo rápido con el avatar y @usuario del espectador dirigido a una zona aleatoria de la portería.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 1 }),
+  },
+  {
+    actionKey: 'FIRE_BALL_SHOT',
+    displayName: '🔥 Balón de Fuego (+2 Goles)',
+    description:
+      'Balón en llamas imparable que rompe las manos del portero sumando +2 Goles al marcador.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ goals: 2 }),
+  },
+  {
+    actionKey: 'TRIPLE_PENALTY_BARRAGE',
+    displayName: '⚡ Ráfaga 3 Penales',
+    description:
+      'Lanza 3 penales consecutivos a distintas esquinas de la portería con el avatar del espectador.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 3, intervalMs: 280 }),
+  },
+  {
+    actionKey: 'TINY_GOALKEEPER',
+    displayName: '🐜 Mini Portero (15s)',
+    description:
+      'Encoge al portero a tamaño miniatura durante 15 segundos facilitando los goles del chat.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+  {
+    actionKey: 'FREEZE_GOALKEEPER',
+    displayName: '❄️ Congelar Portero (8s)',
+    description:
+      'Congela al portero en un bloque de hielo cristalino durante 8 segundos impidiéndole lanzarse.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+
+  // --- 5 DEFENSA / SABOTAJE ---
+  {
+    actionKey: 'GIANT_GOALKEEPER',
+    displayName: '🧤 Portero Gigante (15s)',
+    description:
+      'Hace crecer al portero hasta cubrir casi toda la portería durante 15 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+  {
+    actionKey: 'BRICK_WALL',
+    displayName: '🧱 Muro de Ladrillos (3 Tiros)',
+    description:
+      'Levanta un muro de ladrillos frente a la portería que bloquea los próximos 3 disparos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ blocks: 3 }),
+  },
+  {
+    actionKey: 'DOUBLE_KEEPER',
+    displayName: '👥 Doble Portero Clon (15s)',
+    description:
+      'Invoca un segundo portero clon que cubre el lado opuesto de la portería durante 15 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+  {
+    actionKey: 'STRONG_WIND_CURVE',
+    displayName: '💨 Viento Lateral (12s)',
+    description:
+      'Desata una ráfaga de viento lateral que desvía los balones fuera del arco durante 12 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'REMOVE_GOALS_2',
+    displayName: '🟥 Tarjeta Roja (-2 Goles)',
+    description:
+      'El árbitro saca tarjeta roja con silbato y resta -2 Goles al marcador actual.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ penalty: 2 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -3027,6 +3117,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.8 Registrar juego web "Penales en Vivo VS" (idempotente con upsert) + 10 acciones interactivas
+  const penaltyShootoutSlug = 'penalty-shootout-vs';
+  const defaultPenaltyShootoutPlayUrl =
+    process.env['PENALTY_SHOOTOUT_PLAY_URL']?.trim() || '/play/penalty-shootout-vs/';
+  const existingPenaltyShootout = await prisma.game.findUnique({
+    where: { slug: penaltyShootoutSlug },
+    select: { playUrl: true },
+  });
+
+  const penaltyShootoutGame = await prisma.game.upsert({
+    where: { slug: penaltyShootoutSlug },
+    update: {
+      name: 'Penales en Vivo VS',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingPenaltyShootout?.playUrl ? {} : { playUrl: defaultPenaltyShootoutPlayUrl }),
+    },
+    create: {
+      name: 'Penales en Vivo VS',
+      slug: penaltyShootoutSlug,
+      description:
+        'Estadio nocturno 2.5D de tanda de penales optimizado para 9:16 en TikTok Live: portería con 5 zonas de tiro (1–5), portero animado con guantes brillantes, público y reflectores, disparos del chat y regalos con avatar y @usuario del espectador, 8 temas de camisetas/banderas y 10 acciones interactivas de Ataque y Defensa.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultPenaltyShootoutPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${penaltyShootoutGame.name} (${penaltyShootoutGame.slug} -> ${penaltyShootoutGame.playUrl})`,
+  );
+
+  const penaltyActionMap = new Map<string, string>();
+  for (const action of PENALTY_SHOOTOUT_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: penaltyShootoutGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: penaltyShootoutGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    penaltyActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Penales en Vivo VS sincronizadas: ${penaltyActionMap.size} acciones (5 Gol/Ataque, 5 Defensa/Sabotaje).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: penaltyShootoutGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: penaltyShootoutGame.id,
+      sabotageColumnTitle: 'DEFENSA',
+      helpColumnTitle: 'ATAQUE',
+    },
+  });
+
+  const PENALTY_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // 5 Gol / Ataque (Ayuda)
+    {
+      actionKey: 'SHOT_NORMAL',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'TRIPLE_PENALTY_BARRAGE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 900,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TINY_GOALKEEPER',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 60,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'FREEZE_GOALKEEPER',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 1800,
+      priority: 70,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'FIRE_BALL_SHOT',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // 5 Defensa / Sabotaje
+    {
+      actionKey: 'STRONG_WIND_CURVE',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'BRICK_WALL',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1400,
+      priority: 45,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'DOUBLE_KEEPER',
+      eventType: 'GIFT',
+      tiktokGiftId: 5658,
+      tiktokGiftName: 'Perfume',
+      giftCoinValue: 20,
+      giftImageUrl: findGift(5658)?.imageUrl,
+      cooldownMs: 1800,
+      priority: 65,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'GIANT_GOALKEEPER',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 2200,
+      priority: 80,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'REMOVE_GOALS_2',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 2200,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingPenaltyMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: penaltyShootoutGame.id,
+    },
+  });
+
+  if (existingPenaltyMappings === 0) {
+    for (const mapping of PENALTY_EXAMPLE_MAPPINGS) {
+      const gameActionId = penaltyActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: penaltyShootoutGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Penales en Vivo VS creados para ${streamerUser.email}: ${PENALTY_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -3071,6 +3400,7 @@ async function main(): Promise<void> {
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
+          { id: penaltyShootoutGame.id },
         ],
       },
     },
@@ -3094,6 +3424,7 @@ async function main(): Promise<void> {
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
+          { id: penaltyShootoutGame.id },
         ],
       },
     },
@@ -3112,6 +3443,7 @@ async function main(): Promise<void> {
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
+          { id: penaltyShootoutGame.id },
         ],
       },
     },
@@ -3135,6 +3467,7 @@ async function main(): Promise<void> {
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
+          { id: penaltyShootoutGame.id },
         ],
       },
     },
