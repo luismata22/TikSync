@@ -113,6 +113,8 @@ export const PlatformAdminConfigSchema = PlatformPublicConfigSchema.extend({
   hasRobloxOpenCloudKey: z.boolean(),
   robloxCreatorType: RobloxCreatorTypeSchema,
   robloxCreatorId: z.string().nullable(),
+  hasTiktokSignApiKey: z.boolean(),
+  hasTiktokSessionId: z.boolean(),
 });
 export type PlatformAdminConfig = z.infer<typeof PlatformAdminConfigSchema>;
 
@@ -165,6 +167,12 @@ export const UpdatePlatformSettingsSchema = z.object({
   robloxOpenCloudKey: z.string().max(2000).nullable().optional(),
   robloxCreatorType: RobloxCreatorTypeSchema.optional(),
   robloxCreatorId: OptionalNumericIdStringSchema,
+
+  // Conexión TikTok Live (Euler Stream & Sesión +18)
+  tiktokSignApiKey: z.string().max(1000).nullable().optional(),
+  clearTiktokSignApiKey: z.boolean().optional(),
+  tiktokSessionId: z.string().max(1000).nullable().optional(),
+  clearTiktokSessionId: z.boolean().optional(),
 });
 export type UpdatePlatformSettingsInput = z.infer<typeof UpdatePlatformSettingsSchema>;
 

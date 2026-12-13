@@ -204,6 +204,7 @@ export function AnnouncementsPage() {
           { id: 'platform-general', label: t('nav.admin.platformGeneral'), icon: Globe2 },
           { id: 'platform-auth', label: t('nav.admin.platformAuth'), icon: KeyRound },
           { id: 'platform-email', label: t('nav.admin.platformEmail'), icon: Mail },
+          { id: 'platform-tiktok', label: t('nav.admin.platformTiktok'), icon: Radio },
           { id: 'platform-roblox', label: t('nav.admin.platformRoblox'), icon: CloudUpload },
           { id: 'platform-payments', label: t('nav.admin.platformGateways'), icon: Webhook },
         ],

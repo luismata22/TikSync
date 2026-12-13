@@ -5,7 +5,6 @@ import {
   TikTokLiveConnection,
   UserOfflineError,
   WebcastEvent,
-  type TikTokLiveConstructorConnectionOptions,
   type User as TikTokSender,
   type WebcastChatMessage,
   type WebcastGiftMessage,
@@ -15,13 +14,13 @@ import {
   type WebcastSocialMessage,
 } from 'tiktok-live-connector';
 import type { InteractionState, LiveSessionState } from '@tiksync/shared';
-import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { realtimeHub } from '../realtime/socket.js';
 import { AppError } from '../utils/errors.js';
 import { eventProcessorService } from './eventProcessor.js';
 import { giftCatalogService } from './giftCatalogService.js';
 import { sessionStateService } from './sessionState.js';
+import { buildDynamicTikTokConnectionOptions } from './tiktokConnectionOptions.js';
 
 const BASE_RECONNECT_DELAY_MS = 2_000;
 const MAX_RECONNECT_DELAY_MS = 60_000;
@@ -307,12 +306,11 @@ export class TikTokManager {
     username: string,
     gameId: string,
   ): Promise<void> {
-    const options: TikTokLiveConstructorConnectionOptions = {
+    const options = await buildDynamicTikTokConnectionOptions({
       processInitialData: false,
       fetchRoomInfoOnConnect: true,
       enableExtendedGiftInfo: true,
-      ...(env.TIKTOK_SIGN_API_KEY ? { signApiKey: env.TIKTOK_SIGN_API_KEY } : {}),
-    };
+    });
 
     const conn = new TikTokLiveConnection(username, options);
     handle.connection = conn;

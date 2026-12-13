@@ -113,6 +113,7 @@ export const es = {
   'nav.admin.platformGeneral': 'General y Marca',
   'nav.admin.platformAuth': 'Autenticación y Sesiones',
   'nav.admin.platformEmail': 'Correo (SMTP y Plantillas)',
+  'nav.admin.platformTiktok': 'TikTok Live (Euler Stream)',
   'nav.admin.platformRoblox': 'Integración Roblox (Open Cloud)',
   'nav.admin.platformGateways': 'Pasarelas y Webhooks',
 

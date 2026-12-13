@@ -1,15 +1,12 @@
 import type { GiftCatalog, User } from '@prisma/client';
-import {
-  TikTokLiveConnection,
-  type TikTokLiveConstructorConnectionOptions,
-} from 'tiktok-live-connector';
+import { TikTokLiveConnection } from 'tiktok-live-connector';
 import {
   DEFAULT_TIKTOK_GIFTS,
   isValidCountryCode,
   type SyncGiftsResponse,
 } from '@tiksync/shared';
-import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { buildDynamicTikTokConnectionOptions } from './tiktokConnectionOptions.js';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const DEFAULT_COUNTRY_CODE = 'VE';
@@ -211,13 +208,12 @@ function getLocaleParamsForCountry(countryCode: string): Record<string, string> 
   };
 }
 
-function buildTempConnectionOptions(): TikTokLiveConstructorConnectionOptions {
-  return {
+async function buildTempConnectionOptions() {
+  return buildDynamicTikTokConnectionOptions({
     processInitialData: false,
     fetchRoomInfoOnConnect: false,
     enableExtendedGiftInfo: false,
-    ...(env.TIKTOK_SIGN_API_KEY ? { signApiKey: env.TIKTOK_SIGN_API_KEY } : {}),
-  };
+  });
 }
 
 /**
@@ -385,7 +381,7 @@ export class GiftCatalogService {
     // 4. Catálogo global oficial de TikTok Webcast mediante TikTokLiveConnection (no requiere live activo)
     if (parsedGifts.length === 0) {
       const handle = username || DEFAULT_PUBLIC_TIKTOK_HANDLE;
-      const tempConn = new TikTokLiveConnection(handle, buildTempConnectionOptions());
+      const tempConn = new TikTokLiveConnection(handle, await buildTempConnectionOptions());
       const fetched = await this.fetchGiftsFromConnection(tempConn, countryCode);
       if (fetched.length > 0) {
         parsedGifts = fetched;
@@ -514,7 +510,7 @@ export class GiftCatalogService {
     username: string,
     countryCode: string,
   ): Promise<ParsedTikTokGift[]> {
-    const tempConn = new TikTokLiveConnection(username, buildTempConnectionOptions());
+    const tempConn = new TikTokLiveConnection(username, await buildTempConnectionOptions());
     let resolvedRoomId: string | null = null;
 
     try {

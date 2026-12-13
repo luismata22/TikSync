@@ -68,6 +68,13 @@ export interface RuntimeRobloxOpenCloudConfig {
   isConfigured: boolean;
 }
 
+export interface RuntimeTikTokConfig {
+  signApiKey: string;
+  sessionId: string;
+  signApiKeySource: 'database' | 'env' | 'none';
+  sessionIdSource: 'database' | 'env' | 'none';
+}
+
 function parseSocialLinks(rawJson: string | null | undefined): SocialLinkItem[] {
   if (!rawJson) {
     return DEFAULT_SOCIAL_LINKS.map((item) => ({ ...item }));
@@ -103,20 +110,24 @@ function parseSocialLinks(rawJson: string | null | undefined): SocialLinkItem[] 
 
 /**
  * Preserva el secreto existente en base de datos si el formulario llega vacío
- * o con una máscara visual (`••••••` / `******`).
+ * o con una máscara visual (`••••••` / `******`), a menos que se solicite
+ * explícitamente limpiarlo (`clear = true`).
  */
 function resolveSecretUpdate(
   incoming: string | null | undefined,
   existing: string | null,
+  clear = false,
 ): string | null {
-  if (incoming === undefined || incoming === null) {
-    return existing;
+  if (incoming !== undefined && incoming !== null) {
+    const trimmed = incoming.trim();
+    if (trimmed.length > 0 && !/^[•*]+$/.test(trimmed)) {
+      return trimmed;
+    }
   }
-  const trimmed = incoming.trim();
-  if (trimmed.length === 0 || /^[•*]+$/.test(trimmed)) {
-    return existing;
+  if (clear) {
+    return null;
   }
-  return trimmed;
+  return existing;
 }
 
 function normalizePayPalMode(raw: string | null | undefined): PayPalMode {
@@ -165,6 +176,12 @@ function serializeAdminConfig(record: PlatformSetting): PlatformAdminConfig {
     ),
     robloxCreatorType: normalizeRobloxCreatorType(record.robloxCreatorType),
     robloxCreatorId: record.robloxCreatorId ?? null,
+    hasTiktokSignApiKey: Boolean(
+      record.tiktokSignApiKey && record.tiktokSignApiKey.trim().length > 0,
+    ),
+    hasTiktokSessionId: Boolean(
+      record.tiktokSessionId && record.tiktokSessionId.trim().length > 0,
+    ),
   };
 }
 
@@ -300,6 +317,18 @@ class PlatformService {
         ...(input.robloxCreatorId !== undefined
           ? { robloxCreatorId: input.robloxCreatorId }
           : {}),
+
+        // Conexión TikTok Live (Euler Stream & Sesión +18)
+        tiktokSignApiKey: resolveSecretUpdate(
+          input.tiktokSignApiKey,
+          current.tiktokSignApiKey,
+          Boolean(input.clearTiktokSignApiKey),
+        ),
+        tiktokSessionId: resolveSecretUpdate(
+          input.tiktokSessionId,
+          current.tiktokSessionId,
+          Boolean(input.clearTiktokSessionId),
+        ),
       },
     });
 
@@ -477,6 +506,30 @@ class PlatformService {
       creatorType,
       creatorId,
       isConfigured: apiKey.length > 0 && creatorId.length > 0,
+    };
+  }
+
+  /**
+   * Resuelve credenciales de conexión TikTok Live dinámicamente
+   * (prioridad: Base de Datos -> respaldo `.env`: `SIGN_API_KEY`/`TIKTOK_SIGN_API_KEY` y `TIKTOK_SESSION_ID`).
+   */
+  public async getRuntimeTikTokConfig(): Promise<RuntimeTikTokConfig> {
+    const record = await this.ensureSettingRecord();
+
+    const dbSignApiKey = record.tiktokSignApiKey?.trim() ?? '';
+    const envSignApiKey = (env.SIGN_API_KEY || env.TIKTOK_SIGN_API_KEY || '').trim();
+    const signApiKey = dbSignApiKey || envSignApiKey;
+
+    const dbSessionId = record.tiktokSessionId?.trim() ?? '';
+    const envSessionId = (env.TIKTOK_SESSION_ID || '').trim();
+    const rawSessionId = dbSessionId || envSessionId;
+    const sessionId = rawSessionId.replace(/^sessionid=/i, '').trim();
+
+    return {
+      signApiKey,
+      sessionId,
+      signApiKeySource: dbSignApiKey ? 'database' : envSignApiKey ? 'env' : 'none',
+      sessionIdSource: dbSessionId ? 'database' : envSessionId ? 'env' : 'none',
     };
   }
 }
