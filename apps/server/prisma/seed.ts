@@ -1009,6 +1009,96 @@ const PENALTY_SHOOTOUT_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Lava Climb TikTok"
+ * (5 Ayudas + 5 Sabotajes).
+ */
+const LAVA_CLIMB_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 AYUDAS ---
+  {
+    actionKey: 'CLIMB_BOOST_25M',
+    displayName: '⚡ Impulso +25m',
+    description:
+      'Impulsa al escalador +25 metros hacia arriba con estela de energía cian y partículas ascendentes.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ meters: 25 }),
+  },
+  {
+    actionKey: 'JETPACK_FLIGHT_100M',
+    displayName: '🚀 Jetpack +100m (Inmune)',
+    description:
+      'Activa un jetpack que eleva al escalador +100 metros a toda velocidad siendo inmune a obstáculos y sabotajes.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ meters: 100 }),
+  },
+  {
+    actionKey: 'COOL_DOWN_LAVA',
+    displayName: '🧊 Congelar Lava (-80m)',
+    description:
+      'Lanza un chorro criogénico que congela la lava y la hace descender -80 metros.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ meters: 80 }),
+  },
+  {
+    actionKey: 'MAGIC_ESCALATOR',
+    displayName: '✨ Escalera Mágica (15s)',
+    description:
+      'Genera una escalera eléctrica dorada que acelera la velocidad de subida durante 15 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+  {
+    actionKey: 'HEAT_SHIELD',
+    displayName: '🛡️ Escudo Térmico',
+    description:
+      'Crea una burbuja térmica que salva al escalador una vez si toca la lava, impulsándolo hacia arriba.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ charges: 1 }),
+  },
+
+  // --- 5 SABOTAJES ---
+  {
+    actionKey: 'RISE_LAVA_60M',
+    displayName: '🌋 Erupción Lava (+60m)',
+    description:
+      'Erupción volcánica masiva que hace subir la lava +60 metros de golpe con temblor de pantalla.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ meters: 60 }),
+  },
+  {
+    actionKey: 'DROP_ANVIL',
+    displayName: '🔨 Yunque Gigante (-40m)',
+    description:
+      'Deja caer un yunque gigante desde arriba que aplasta al escalador y lo hace retroceder -40 metros.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ meters: 40 }),
+  },
+  {
+    actionKey: 'FREEZE_CLIMBER',
+    displayName: '❄️ Congelar Escalador (4s)',
+    description:
+      'Congela al escalador en un bloque de hielo durante 4 segundos mientras la lava sigue subiendo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 4 }),
+  },
+  {
+    actionKey: 'SLIPPERY_STEPS',
+    displayName: '🛢️ Escalones con Aceite (12s)',
+    description:
+      'Cubre los escalones de aceite haciendo que el escalador resbale y avance a mitad de velocidad por 12 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'METEOR_BARRAGE',
+    displayName: '☄️ Lluvia Meteoritos (-75m)',
+    description:
+      'Caen 3 bolas de fuego que destruyen las plataformas cercanas y hacen retroceder al escalador -75 metros.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ count: 3, meters: 75 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -3356,6 +3446,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.9 Registrar juego web "Lava Climb TikTok" (idempotente con upsert) + 10 acciones interactivas
+  const lavaClimbSlug = 'lava-climb';
+  const defaultLavaClimbPlayUrl =
+    process.env['LAVA_CLIMB_PLAY_URL']?.trim() || '/play/lava-climb/';
+  const existingLavaClimb = await prisma.game.findUnique({
+    where: { slug: lavaClimbSlug },
+    select: { playUrl: true },
+  });
+
+  const lavaClimbGame = await prisma.game.upsert({
+    where: { slug: lavaClimbSlug },
+    update: {
+      name: 'Lava Climb TikTok',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingLavaClimb?.playUrl ? {} : { playUrl: defaultLavaClimbPlayUrl }),
+    },
+    create: {
+      name: 'Lava Climb TikTok',
+      slug: lavaClimbSlug,
+      description:
+        'Escalada volcánica a pantalla completa fluida (100vw x 100vh) para 16:9 y 9:16: escala una torre infinita hacia la cima (0 / 1000 m) mientras la lava incandescente sube sin descanso con alertas de peligro bajo 50m, overlays translúcidos de regalos y 10 acciones interactivas de Ayuda y Sabotaje.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultLavaClimbPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${lavaClimbGame.name} (${lavaClimbGame.slug} -> ${lavaClimbGame.playUrl})`,
+  );
+
+  const lavaClimbActionMap = new Map<string, string>();
+  for (const action of LAVA_CLIMB_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: lavaClimbGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: lavaClimbGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    lavaClimbActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Lava Climb TikTok sincronizadas: ${lavaClimbActionMap.size} acciones (5 Ayudas, 5 Sabotajes).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: lavaClimbGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: lavaClimbGame.id,
+      sabotageColumnTitle: 'SABOTAJES',
+      helpColumnTitle: 'AYUDAS',
+    },
+  });
+
+  const LAVA_CLIMB_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // 5 Ayudas
+    {
+      actionKey: 'CLIMB_BOOST_25M',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 350,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'HEAT_SHIELD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5487,
+      tiktokGiftName: 'Dedo Corazón',
+      giftCoinValue: 5,
+      giftImageUrl: findGift(5487)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 35,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'COOL_DOWN_LAVA',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 50,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'JETPACK_FLIGHT_100M',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'MAGIC_ESCALATOR',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 1800,
+      priority: 85,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // 5 Sabotajes
+    {
+      actionKey: 'SLIPPERY_STEPS',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'FREEZE_CLIMBER',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1600,
+      priority: 45,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'DROP_ANVIL',
+      eventType: 'GIFT',
+      tiktokGiftId: 5658,
+      tiktokGiftName: 'Perfume',
+      giftCoinValue: 20,
+      giftImageUrl: findGift(5658)?.imageUrl,
+      cooldownMs: 1400,
+      priority: 60,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'RISE_LAVA_60M',
+      eventType: 'GIFT',
+      tiktokGiftId: 5652,
+      tiktokGiftName: 'Sombrero Vaquero',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5652)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'METEOR_BARRAGE',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 2000,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingLavaClimbMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: lavaClimbGame.id,
+    },
+  });
+
+  if (existingLavaClimbMappings === 0) {
+    for (const mapping of LAVA_CLIMB_EXAMPLE_MAPPINGS) {
+      const gameActionId = lavaClimbActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: lavaClimbGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Lava Climb TikTok creados para ${streamerUser.email}: ${LAVA_CLIMB_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -3401,6 +3730,7 @@ async function main(): Promise<void> {
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
+          { id: lavaClimbGame.id },
         ],
       },
     },
@@ -3425,6 +3755,7 @@ async function main(): Promise<void> {
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
+          { id: lavaClimbGame.id },
         ],
       },
     },
@@ -3444,6 +3775,7 @@ async function main(): Promise<void> {
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
+          { id: lavaClimbGame.id },
         ],
       },
     },
@@ -3468,6 +3800,7 @@ async function main(): Promise<void> {
           { id: subwayRunnerGame.id },
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
+          { id: lavaClimbGame.id },
         ],
       },
     },
