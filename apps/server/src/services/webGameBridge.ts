@@ -69,6 +69,12 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
     return 'SABOTAGE';
   }
   const sabotageKeys = new Set([
+    // Territory Clash VS (Equipo Izquierdo)
+    'LEFT_PUSH_20',
+    'LEFT_PUSH_100',
+    'LEFT_MULTIPLIER_X4',
+    'LEFT_MEGA_INVASION_1000',
+    'LEFT_SHRINK_RIVAL_300',
     // Versus Arena TikTok (Equipo 1 / Izquierdo)
     'TEAM1_PUSH_20',
     'TEAM1_PUSH_100',
@@ -130,6 +136,34 @@ export function buildGameActionShortDetail(
   };
 
   switch (actionKey) {
+    // --- TERRITORY CLASH VS: EQUIPO IZQUIERDO Y EQUIPO DERECHO ---
+    case 'LEFT_PUSH_20':
+    case 'RIGHT_PUSH_20': {
+      const pts = readNum('points') ?? 20;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()}`;
+    }
+    case 'LEFT_PUSH_100':
+    case 'RIGHT_PUSH_100': {
+      const pts = readNum('points') ?? 100;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} ⚡`;
+    }
+    case 'LEFT_MULTIPLIER_X4':
+    case 'RIGHT_MULTIPLIER_X4': {
+      const mult = readNum('multiplier') ?? 4;
+      const dur = readNum('duration') ?? 12;
+      return `X${Math.max(2, Math.floor(mult))} ⚡ ${Math.floor(dur)}s`;
+    }
+    case 'LEFT_MEGA_INVASION_1000':
+    case 'RIGHT_MEGA_INVASION_1000': {
+      const pts = readNum('points') ?? 1000;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} 🔥`;
+    }
+    case 'LEFT_SHRINK_RIVAL_300':
+    case 'RIGHT_SHRINK_RIVAL_300': {
+      const dmg = readNum('damage') ?? 300;
+      return `-${Math.max(1, Math.floor(dmg)).toLocaleString()} Rival`;
+    }
+
     // --- VERSUS ARENA TIKTOK: EQUIPO 1 (IZQUIERDO) Y EQUIPO 2 (DERECHO) ---
     case 'TEAM1_PUSH_20':
     case 'TEAM2_PUSH_20': {
