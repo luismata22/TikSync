@@ -829,6 +829,96 @@ const SUBWAY_RUNNER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Plinko Caos VS"
+ * (6 Ayudas + 4 Sabotajes).
+ */
+const PLINKO_CHAOS_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 6 AYUDAS ---
+  {
+    actionKey: 'DROP_1_BALL',
+    displayName: '⚪ Lanzar 1 Bola',
+    description:
+      'Lanza 1 bola estándar con el avatar y @usuario del espectador desde la cima del tablero Plinko.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 1 }),
+  },
+  {
+    actionKey: 'DROP_5_BALLS',
+    displayName: '🔵 Ráfaga de 5 Bolas',
+    description:
+      'Lanza una ráfaga seguida de 5 bolas con el avatar del espectador rebotando por las clavijas.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 5 }),
+  },
+  {
+    actionKey: 'DROP_20_MEGA_RAIN',
+    displayName: '🌟 Lluvia Masiva 20 Bolas Doradas',
+    description:
+      'Desata una lluvia masiva de 20 bolas doradas simultáneas con estelas brillantes y confeti.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ count: 20 }),
+  },
+  {
+    actionKey: 'GIANT_GOLD_BALL',
+    displayName: '🟡 Bola Gigante Dorada (x5)',
+    description:
+      'Lanza una bola gigante pesada con aura dorada que vale x5 puntos al caer en cualquier ranura de premio.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ multiplier: 5 }),
+  },
+  {
+    actionKey: 'ACTIVATE_X2_BOARD',
+    displayName: '⚡ Activar Tablero x2 (20s)',
+    description:
+      'Duplica el valor de todas las casillas inferiores del tablero durante 20 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 20, multiplier: 2 }),
+  },
+  {
+    actionKey: 'MAGNET_JACKPOT',
+    displayName: '🧲 Imán Jackpot Central (12s)',
+    description:
+      'Activa un campo magnético en la casilla central JACKPOT durante 12 segundos atrayendo las bolas que caen.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+
+  // --- 4 SABOTAJES ---
+  {
+    actionKey: 'SHUFFLE_SLOTS',
+    displayName: '🔀 Mezclar Casillas Inferiores',
+    description:
+      'Mezcla aleatoriamente las casillas de premios y castigos en vivo mientras las bolas van cayendo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({}),
+  },
+  {
+    actionKey: 'ADD_BOMB_SLOTS',
+    displayName: '💣 3 Casillas Bomba -2 Wins (20s)',
+    description:
+      'Convierte temporalmente 3 casillas inferiores en bombas de -2 WINS durante 20 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ count: 3, duration: 20, penalty: 2 }),
+  },
+  {
+    actionKey: 'REVERSE_GRAVITY_PULSE',
+    displayName: '🌀 Pulso Gravedad Inversa',
+    description:
+      'Lanza una onda energética hacia arriba que hace rebotar todas las bolas activas de vuelta a la cima.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ impulse: 920 }),
+  },
+  {
+    actionKey: 'SHRINK_JACKPOT',
+    displayName: '🔻 Encoger Jackpot y Premios (15s)',
+    description:
+      'Reduce el ancho de las casillas de premio y agranda las de castigo y bombas durante 15 segundos.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -2698,6 +2788,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.7 Registrar juego web "Plinko Caos VS" (idempotente con upsert) + 10 acciones interactivas
+  const plinkoChaosSlug = 'plinko-chaos';
+  const defaultPlinkoChaosPlayUrl =
+    process.env['PLINKO_CHAOS_PLAY_URL']?.trim() || '/play/plinko-chaos/';
+  const existingPlinkoChaos = await prisma.game.findUnique({
+    where: { slug: plinkoChaosSlug },
+    select: { playUrl: true },
+  });
+
+  const plinkoChaosGame = await prisma.game.upsert({
+    where: { slug: plinkoChaosSlug },
+    update: {
+      name: 'Plinko Caos VS',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingPlinkoChaos?.playUrl ? {} : { playUrl: defaultPlinkoChaosPlayUrl }),
+    },
+    create: {
+      name: 'Plinko Caos VS',
+      slug: plinkoChaosSlug,
+      description:
+        'Tablero vertical Plinko Neon Arcade a 60 FPS optimizado para 9:16 en TikTok Live: pirámide de clavijas luminosas con física fluida, bolas con avatar y @usuario del espectador, 7 a 9 ranuras dinámicas (+1/+3 Wins, x2 Multiplicador, Reiniciar Racha, Bomba Caos, Jackpot +10), Top 3 de sesión y 10 acciones interactivas.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultPlinkoChaosPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${plinkoChaosGame.name} (${plinkoChaosGame.slug} -> ${plinkoChaosGame.playUrl})`,
+  );
+
+  const plinkoActionMap = new Map<string, string>();
+  for (const action of PLINKO_CHAOS_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: plinkoChaosGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: plinkoChaosGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    plinkoActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Plinko Caos VS sincronizadas: ${plinkoActionMap.size} acciones (6 Ayudas, 4 Sabotajes).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: plinkoChaosGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: plinkoChaosGame.id,
+      sabotageColumnTitle: 'SABOTAJES',
+      helpColumnTitle: 'AYUDAS',
+    },
+  });
+
+  const PLINKO_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // 6 Ayudas
+    {
+      actionKey: 'DROP_1_BALL',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'DROP_5_BALLS',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 800,
+      priority: 35,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'ACTIVATE_X2_BOARD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 60,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'MAGNET_JACKPOT',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 1800,
+      priority: 70,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'GIANT_GOLD_BALL',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 85,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'DROP_20_MEGA_RAIN',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // 4 Sabotajes
+    {
+      actionKey: 'SHUFFLE_SLOTS',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'REVERSE_GRAVITY_PULSE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'ADD_BOMB_SLOTS',
+      eventType: 'GIFT',
+      tiktokGiftId: 5658,
+      tiktokGiftName: 'Perfume',
+      giftCoinValue: 20,
+      giftImageUrl: findGift(5658)?.imageUrl,
+      cooldownMs: 2000,
+      priority: 65,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SHRINK_JACKPOT',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 80,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingPlinkoMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: plinkoChaosGame.id,
+    },
+  });
+
+  if (existingPlinkoMappings === 0) {
+    for (const mapping of PLINKO_EXAMPLE_MAPPINGS) {
+      const gameActionId = plinkoActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: plinkoChaosGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Plinko Caos VS creados para ${streamerUser.email}: ${PLINKO_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -2741,6 +3070,7 @@ async function main(): Promise<void> {
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
+          { id: plinkoChaosGame.id },
         ],
       },
     },
@@ -2763,6 +3093,7 @@ async function main(): Promise<void> {
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
+          { id: plinkoChaosGame.id },
         ],
       },
     },
@@ -2780,6 +3111,7 @@ async function main(): Promise<void> {
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
+          { id: plinkoChaosGame.id },
         ],
       },
     },
@@ -2802,6 +3134,7 @@ async function main(): Promise<void> {
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
           { id: subwayRunnerGame.id },
+          { id: plinkoChaosGame.id },
         ],
       },
     },
