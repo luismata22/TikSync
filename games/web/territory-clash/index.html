@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Territory Clash VS — TikSync Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="workspace-shell" class="workspace-shell layout-landscape subscription-locked">
+      <!-- Lienzo Fullscreen Responsive 100vw x 100vh (16:9 y 9:16) -->
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+
+      <!-- HUD Superior Estilo Arcade (Oculto hasta confirmar suscripción activa) -->
+      <header id="hud-top" class="hud-top">
+        <!-- Contador Global de WINS Arriba en el Centro -->
+        <div class="hud-wins-pill">
+          <span id="conn-dot" class="conn-dot disconnected" title="Estado de conexión TikSync"></span>
+          <span id="hud-wins-counter" class="hud-wins-counter">🏆 WINS: 0 - 0 / 10</span>
+          <span class="hud-sep">•</span>
+          <span id="hud-round-label" class="hud-round-pill">RONDA 1</span>
+        </div>
+
+        <!-- Tarjetas Arcade Superiores: [46 | TEAM G]  vs  [TEAM B | 65] -->
+        <div class="hud-arcade-row">
+          <!-- Tarjeta Equipo Izquierdo -->
+          <div id="hud-card-left" class="hud-team-card team-left">
+            <div class="hud-card-main">
+              <span id="hud-left-score" class="hud-score-num">0</span>
+              <span class="hud-divider">|</span>
+              <span id="hud-left-name" class="hud-team-name">TEAM G</span>
+            </div>
+            <div class="hud-card-meta">
+              <span id="hud-left-pct" class="hud-pct-badge">50%</span>
+              <span id="hud-left-mult" class="hud-mult-badge">X1</span>
+              <span id="hud-left-dom" class="hud-dom-chip hidden">🔥 DOMINATING!!</span>
+            </div>
+          </div>
+
+          <!-- Centro VS + Comando de Chat -->
+          <div class="hud-center-vs">
+            <div class="hud-vs-emblem">VS</div>
+            <div id="hud-chat-hint" class="hud-chat-hint">💬 "GIRLS" / "BOYS" (+4)</div>
+          </div>
+
+          <!-- Tarjeta Equipo Derecho -->
+          <div id="hud-card-right" class="hud-team-card team-right">
+            <div class="hud-card-main">
+              <span id="hud-right-name" class="hud-team-name">TEAM B</span>
+              <span class="hud-divider">|</span>
+              <span id="hud-right-score" class="hud-score-num">0</span>
+            </div>
+            <div class="hud-card-meta">
+              <span id="hud-right-dom" class="hud-dom-chip hidden">🔥 DOMINATING!!</span>
+              <span id="hud-right-mult" class="hud-mult-badge">X1</span>
+              <span id="hud-right-pct" class="hud-pct-badge">50%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra de Dominio de Territorio -->
+        <div class="hud-territory-bar" aria-label="Progreso de territorio">
+          <div id="hud-bar-left" class="hud-bar-left" style="width: 50%"></div>
+          <div id="hud-bar-right" class="hud-bar-right" style="width: 50%"></div>
+          <div class="hud-bar-center-mark"></div>
+          <div id="hud-bar-spark" class="hud-bar-spark" style="left: 50%"></div>
+        </div>
+      </header>
+
+      <!-- Columna Exterior Izquierda de Regalos (Acoplada al borde sin tapar el duelo) -->
+      <aside id="gifts-left" class="gifts-column gifts-left" aria-label="Regalos Equipo Izquierdo">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-left-title" class="gifts-col-title">TEAM G</span>
+        </div>
+        <div class="gifts-chat-card">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-left-kw">"GIRLS"</strong>
+            <span id="gifts-chat-left-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-left-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Columna Exterior Derecha de Regalos (Acoplada al borde sin tapar el duelo) -->
+      <aside id="gifts-right" class="gifts-column gifts-right" aria-label="Regalos Equipo Derecho">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-right-title" class="gifts-col-title">TEAM B</span>
+        </div>
+        <div class="gifts-chat-card">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-right-kw">"BOYS"</strong>
+            <span id="gifts-chat-right-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-right-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Pila de Alertas de Eventos / Regalos Grandes -->
+      <div id="alerts-stack" class="alerts-stack" aria-live="polite"></div>
+
+      <!-- Banner Central de Victoria de Ronda / Campeón -->
+      <div id="celebration-banner" class="celebration-banner hidden">
+        <div id="celebration-badge" class="celebration-badge">🏆 ¡TERRITORIO CONQUISTADO!</div>
+        <h2 id="celebration-title" class="celebration-title">¡TEAM G GANA +1 WIN!</h2>
+        <p id="celebration-subtitle" class="celebration-subtitle">Reiniciando frontera al 50%...</p>
+      </div>
+
+      <!-- Controles Flotantes Discretos (Ocultables con Tecla H para OBS) -->
+      <div id="corner-controls" class="corner-controls hidden">
+        <button
+          id="btn-open-panel"
+          class="ctrl-btn ctrl-primary"
+          type="button"
+          title="Abrir Panel de Streamer (Tecla P)"
+        >
+          <span>⚙️</span>
+          <span class="ctrl-label">Panel</span>
+        </button>
+        <button
+          id="btn-toggle-overlay"
+          class="ctrl-btn"
+          type="button"
+          title="Mostrar/Ocultar Regalos (Tecla O)"
+        >
+          <span id="overlay-icon">👁️</span>
+          <span class="ctrl-label">Regalos</span>
+        </button>
+        <button
+          id="btn-toggle-mute"
+          class="ctrl-btn"
+          type="button"
+          title="Silenciar/Activar Sonido (Tecla M)"
+        >
+          <span id="mute-icon">🔊</span>
+        </button>
+        <button id="btn-quick-round" class="ctrl-btn" type="button" title="Reiniciar Ronda Actual">
+          <span>🔄</span>
+        </button>
+      </div>
+
+      <!-- Panel de Configuración en Vivo del Streamer (guardado en localStorage, ocultable para OBS) -->
+      <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+        <div class="streamer-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+          <div class="panel-header">
+            <div>
+              <h2 id="panel-title" class="panel-title">⚡ Territory Clash VS — Panel Streamer</h2>
+              <p id="panel-conn-summary" class="panel-subtitle">Verificando conexión...</p>
+            </div>
+            <button id="btn-close-panel" class="btn-icon-close" type="button" aria-label="Cerrar panel">
+              ✕
+            </button>
+          </div>
+
+          <div class="panel-body">
+            <!-- Sección 1: Selector Intercambiable de Personajes / Temas -->
+            <section class="panel-section">
+              <h3 class="section-heading">🎭 Personajes y Temas (Cambio Instantáneo)</h3>
+              <div class="theme-grid" id="theme-selector-grid">
+                <button type="button" class="theme-card active" data-theme="gender">
+                  <span class="theme-card-icon">💖</span>
+                  <strong>Chicas vs Chicos</strong>
+                  <small>Heroína Capa vs Deportivo</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="football">
+                  <span class="theme-card-icon">⚽</span>
+                  <strong>Fútbol Estrellas</strong>
+                  <small>#10 vs #7 Estrellas</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="flags">
+                  <span class="theme-card-icon">🏳️</span>
+                  <strong>Banderas / Países</strong>
+                  <small>Astas Ondeando</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="anime">
+                  <span class="theme-card-icon">🔥</span>
+                  <strong>Anime Guerreros</strong>
+                  <small>Saiyajin vs Ninja</small>
+                </button>
+              </div>
+
+              <!-- Sub-opciones Fútbol -->
+              <div id="subopt-football" class="theme-suboptions hidden">
+                <span class="subopt-label">Camisetas:</span>
+                <button type="button" class="subopt-chip active" data-football-kit="club">
+                  🔵🔴 #10 Blaugrana vs ⚪👑 #7 Blanco
+                </button>
+                <button type="button" class="subopt-chip" data-football-kit="national">
+                  🇦🇷 #10 Albiceleste vs 🇵🇹 #7 Portugal
+                </button>
+              </div>
+
+              <!-- Sub-opciones Banderas -->
+              <div id="subopt-flags" class="theme-suboptions hidden">
+                <div class="flags-pickers-row">
+                  <label class="flag-select-group">
+                    <span>País Izquierdo</span>
+                    <select id="select-flag-left" class="text-input"></select>
+                  </label>
+                  <label class="flag-select-group">
+                    <span>País Derecho</span>
+                    <select id="select-flag-right" class="text-input"></select>
+                  </label>
+                </div>
+                <div class="preset-row">
+                  <span class="preset-label">Clásicos:</span>
+                  <button type="button" class="preset-chip" data-flag-pair="VE,CO">🇻🇪 VE vs 🇨🇴 CO</button>
+                  <button type="button" class="preset-chip" data-flag-pair="AR,BR">🇦🇷 AR vs 🇧🇷 BR</button>
+                  <button type="button" class="preset-chip" data-flag-pair="MX,ES">🇲🇽 MX vs 🇪🇸 ES</button>
+                </div>
+              </div>
+
+              <!-- Duelos Rápidos -->
+              <div class="preset-row" style="margin-top: 10px">
+                <span class="preset-label">Duelos rápidos:</span>
+                <button type="button" class="preset-chip" data-matchup="teamg-teamb">💖 TEAM G vs TEAM B</button>
+                <button type="button" class="preset-chip" data-matchup="girls-boys">✨ GIRLS vs BOYS</button>
+                <button type="button" class="preset-chip" data-matchup="messi-cr7">⚽ MESSI vs CR7</button>
+                <button type="button" class="preset-chip" data-matchup="ve-co">🇻🇪 VE vs CO</button>
+                <button type="button" class="preset-chip" data-matchup="saiyan-ninja">🔥 SAIYAN vs NINJA</button>
+                <button type="button" class="preset-chip" data-matchup="13-22">⚡ 13 vs 22</button>
+              </div>
+            </section>
+
+            <!-- Sección 2: Textos, Palabras Clave de Chat y Colores -->
+            <section class="panel-section">
+              <h3 class="section-heading">✏️ Equipos, Palabras Clave de Chat y Colores</h3>
+              <div class="teams-config-grid">
+                <div class="team-config-box">
+                  <label class="field-label" for="input-left-name">Equipo Izquierdo (Nombre en HUD)</label>
+                  <div class="team-input-row">
+                    <input id="input-left-name" type="text" maxlength="18" placeholder="TEAM G" class="text-input" />
+                    <input id="input-left-color" type="color" value="#ec4899" class="color-input" title="Color Bloque Izquierdo" />
+                  </div>
+                  <label class="field-label" for="input-left-keyword" style="margin-top: 6px">
+                    Palabra Clave de Ataque (Chat)
+                  </label>
+                  <input id="input-left-keyword" type="text" maxlength="18" placeholder="GIRLS" class="text-input" />
+                  <div class="swatch-row" data-side="left">
+                    <button type="button" class="swatch-btn" data-color="#ec4899" style="background:#ec4899"></button>
+                    <button type="button" class="swatch-btn" data-color="#ef4444" style="background:#ef4444"></button>
+                    <button type="button" class="swatch-btn" data-color="#f97316" style="background:#f97316"></button>
+                    <button type="button" class="swatch-btn" data-color="#a855f7" style="background:#a855f7"></button>
+                    <button type="button" class="swatch-btn" data-color="#eab308" style="background:#eab308"></button>
+                  </div>
+                </div>
+
+                <div class="team-config-box">
+                  <label class="field-label" for="input-right-name">Equipo Derecho (Nombre en HUD)</label>
+                  <div class="team-input-row">
+                    <input id="input-right-name" type="text" maxlength="18" placeholder="TEAM B" class="text-input" />
+                    <input id="input-right-color" type="color" value="#2563eb" class="color-input" title="Color Bloque Derecho" />
+                  </div>
+                  <label class="field-label" for="input-right-keyword" style="margin-top: 6px">
+                    Palabra Clave de Ataque (Chat)
+                  </label>
+                  <input id="input-right-keyword" type="text" maxlength="18" placeholder="BOYS" class="text-input" />
+                  <div class="swatch-row" data-side="right">
+                    <button type="button" class="swatch-btn" data-color="#2563eb" style="background:#2563eb"></button>
+                    <button type="button" class="swatch-btn" data-color="#06b6d4" style="background:#06b6d4"></button>
+                    <button type="button" class="swatch-btn" data-color="#16a34a" style="background:#16a34a"></button>
+                    <button type="button" class="swatch-btn" data-color="#4f46e5" style="background:#4f46e5"></button>
+                    <button type="button" class="swatch-btn" data-color="#dc2626" style="background:#dc2626"></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 3: Metas Configurables -->
+            <section class="panel-section">
+              <h3 class="section-heading">🎯 Metas de Empuje, Puntos por Chat y Wins</h3>
+              <div class="rules-grid">
+                <div class="field-group">
+                  <label class="field-label" for="input-chat-points">Puntos por Comentario</label>
+                  <div class="inline-presets">
+                    <input id="input-chat-points" type="number" min="1" max="500" step="1" class="text-input" />
+                    <button type="button" class="mini-chip" data-chat-pts="1">+1</button>
+                    <button type="button" class="mini-chip" data-chat-pts="4">+4</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-push-goal">Fuerza Empuje / Ronda</label>
+                  <input id="input-push-goal" type="number" min="100" max="250000" step="100" class="text-input" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-target-wins">Meta Wins (1–50)</label>
+                  <div class="stepper-row">
+                    <button id="btn-wins-dec" type="button" class="stepper-btn">−</button>
+                    <input
+                      id="input-target-wins"
+                      type="number"
+                      min="1"
+                      max="50"
+                      step="1"
+                      class="text-input stepper-input"
+                    />
+                    <button id="btn-wins-inc" type="button" class="stepper-btn">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preset-row">
+                <span class="preset-label">Fuerza rápida:</span>
+                <button type="button" class="preset-chip" data-goal="250">250 (Rápido)</button>
+                <button type="button" class="preset-chip" data-goal="500">500</button>
+                <button type="button" class="preset-chip" data-goal="1000">1,000</button>
+                <button type="button" class="preset-chip" data-goal="2500">2,500</button>
+                <button type="button" class="preset-chip" data-goal="5000">5,000</button>
+              </div>
+
+              <div class="toggles-row">
+                <label class="toggle-item">
+                  <input id="chk-show-overlay" type="checkbox" checked />
+                  <span>Mostrar columnas laterales de Regalos</span>
+                </label>
+                <label class="toggle-item">
+                  <input id="chk-sound-enabled" type="checkbox" checked />
+                  <span>Efectos de sonido sintetizados (Web Audio)</span>
+                </label>
+              </div>
+            </section>
+
+            <!-- Sección 4: Simulador de Pruebas Rápidas (solo visible con suscripción activa) -->
+            <section id="simulator-section" class="panel-section hidden">
+              <h3 class="section-heading">🧪 Simulador de Pruebas Rápidas (Chat y 10 Acciones)</h3>
+              <div class="sim-chat-row">
+                <button id="btn-sim-chat-left" type="button" class="sim-btn sim-left">
+                  💬 Chat "<span id="sim-kw-left">GIRLS</span>" (+<span id="sim-pts-left">4</span>)
+                </button>
+                <button id="btn-sim-chat-right" type="button" class="sim-btn sim-right">
+                  💬 Chat "<span id="sim-kw-right">BOYS</span>" (+<span id="sim-pts-right">4</span>)
+                </button>
+              </div>
+
+              <div class="sim-gifts-grid">
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-left">Acciones Equipo Izquierdo</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-left" data-sim-action="LEFT_PUSH_20">+20</button>
+                    <button type="button" class="sim-chip sim-left" data-sim-action="LEFT_PUSH_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-mult" data-sim-action="LEFT_MULTIPLIER_X4">X4 ⚡ 12s</button>
+                    <button type="button" class="sim-chip sim-left" data-sim-action="LEFT_MEGA_INVASION_1000">+1K 🔥</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="LEFT_SHRINK_RIVAL_300">-300 Rival</button>
+                  </div>
+                </div>
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-right">Acciones Equipo Derecho</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-right" data-sim-action="RIGHT_PUSH_20">+20</button>
+                    <button type="button" class="sim-chip sim-right" data-sim-action="RIGHT_PUSH_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-mult" data-sim-action="RIGHT_MULTIPLIER_X4">X4 ⚡ 12s</button>
+                    <button type="button" class="sim-chip sim-right" data-sim-action="RIGHT_MEGA_INVASION_1000">+1K 🔥</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="RIGHT_SHRINK_RIVAL_300">-300 Rival</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 5: Controles de Partida y OBS -->
+            <section class="panel-section">
+              <div class="actions-grid">
+                <button id="btn-restart-round" type="button" class="action-btn btn-warn">🔄 Reiniciar Ronda</button>
+                <button id="btn-reset-wins" type="button" class="action-btn btn-danger">🏆 Reiniciar Wins</button>
+                <button id="btn-sync-rules" type="button" class="action-btn btn-secondary">📡 Sincronizar Reglas</button>
+                <button id="btn-copy-obs" type="button" class="action-btn btn-secondary">📋 Copiar URL OBS</button>
+              </div>
+              <p class="hotkeys-note">
+                Atajos: <kbd>P</kbd> Panel · <kbd>O</kbd> Regalos · <kbd>M</kbd> Mute · <kbd>H</kbd> Ocultar botones OBS · <kbd>1</kbd>/<kbd>2</kbd> Chat demo
+              </p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Estricto de Bloqueo por Suscripción Inactiva -->
+      <div
+        id="unauthorized-overlay"
+        class="unauthorized-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="unauthorized-title"
+      >
+        <div class="unauthorized-card">
+          <div id="unauthorized-icon" class="unauthorized-icon">🔒</div>
+          <h2 id="unauthorized-title">Verificando suscripción...</h2>
+          <p id="unauthorized-message">
+            Suscripción Inactiva — Activa un plan en apptiksync.com
+          </p>
+          <div id="unauthorized-feedback" class="unauthorized-feedback hidden" role="status" aria-live="polite"></div>
+          <div class="unauthorized-actions">
+            <button id="btn-recheck-subscription" type="button" class="btn-recheck-sub" disabled>
+              🔄 Verificar Suscripción / Refrescar
+            </button>
+            <a
+              id="link-go-subscriptions"
+              href="https://apptiksync.com/dashboard?tab=subscriptions"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-go-subscriptions"
+            >
+              Activar Plan en apptiksync.com ↗
+            </a>
+          </div>
+          <div id="unauthorized-code" class="unauthorized-code">CHECKING_SUBSCRIPTION</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
