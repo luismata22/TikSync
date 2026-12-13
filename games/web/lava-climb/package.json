@@ -1,0 +1,21 @@
+{
+  "name": "@tiksync/lava-climb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web interactivo pantalla completa (16:9 y 9:16) Lava Climb TikTok de escalada volcánica con lava en ascenso y 10 acciones en tiempo real mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5182",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4182",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*"
+  },
+  "devDependencies": {
+    "vite": "^6.2.6"
+  }
+}
