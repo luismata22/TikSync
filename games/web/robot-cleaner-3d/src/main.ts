@@ -8,7 +8,13 @@ import {
 } from '@tiksync/web-sdk';
 import { RobotCleaner3DEngine } from './RobotCleaner3DEngine';
 import { SoundEngine } from './SoundEngine';
-import { loadStreamerPreferences, saveStreamerPreferences } from './storage';
+import {
+  DEFAULT_BASE_DIRT_CAPACITY,
+  loadStreamerPreferences,
+  MAX_BASE_DIRT_CAPACITY,
+  MIN_BASE_DIRT_CAPACITY,
+  saveStreamerPreferences,
+} from './storage';
 import type {
   EngineSnapshot,
   RobotCleaner3DActionKey,
@@ -29,6 +35,12 @@ const ACTION_ICONS: Record<string, string> = {
   TRASH_RAIN: '🗑️',
   SHRINK_ROBOT: '🔽',
   CONFUSE_PATH: '💫',
+  MOUSE_INVASION: '🐭',
+  GARBAGE_TRUCK: '🚛',
+  MUD_BUCKETS: '🪣',
+  OIL_SPILL: '🛢️',
+  MISCHIEVOUS_PET: '🐾',
+  DUST_TORNADO: '🌪️',
   ROBOT_SQUAD: '🤖',
   TURBO_BOOST: '🔥',
   MOP_MODE: '🧽',
@@ -42,6 +54,12 @@ const ALL_ROBOT_3D_ACTIONS: readonly RobotCleaner3DActionKey[] = [
   'TRASH_RAIN',
   'SHRINK_ROBOT',
   'CONFUSE_PATH',
+  'MOUSE_INVASION',
+  'GARBAGE_TRUCK',
+  'MUD_BUCKETS',
+  'OIL_SPILL',
+  'MISCHIEVOUS_PET',
+  'DUST_TORNADO',
   'ROBOT_SQUAD',
   'TURBO_BOOST',
   'MOP_MODE',
@@ -97,6 +115,9 @@ function bootstrapRobotCleaner3D(): void {
   const btnWinsDec = mustGetElement<HTMLButtonElement>('btn-wins-dec');
   const btnWinsInc = mustGetElement<HTMLButtonElement>('btn-wins-inc');
   const inputTargetWins = mustGetElement<HTMLInputElement>('input-target-wins');
+  const btnDirtDec = mustGetElement<HTMLButtonElement>('btn-dirt-dec');
+  const btnDirtInc = mustGetElement<HTMLButtonElement>('btn-dirt-inc');
+  const inputBaseDirt = mustGetElement<HTMLInputElement>('input-base-dirt');
   const btnLevelDec = mustGetElement<HTMLButtonElement>('btn-level-dec');
   const btnLevelInc = mustGetElement<HTMLButtonElement>('btn-level-inc');
   const inputCurrentLevel = mustGetElement<HTMLInputElement>('input-current-level');
@@ -168,10 +189,10 @@ function bootstrapRobotCleaner3D(): void {
 
   const updateHudFromSnapshot = (snap: EngineSnapshot): void => {
     hudLevelText.textContent = snap.infiniteLevels
-      ? `LEVEL ${snap.level}`
-      : `LEVEL ${snap.level} / ${snap.maxLevels}`;
-    hudWinsText.textContent = `WINS ${snap.wins} / ${snap.targetWins}`;
-    hudDirtValue.textContent = snap.dirtLeft.toLocaleString('en-US');
+      ? `NIVEL ${snap.level}`
+      : `NIVEL ${snap.level} / ${snap.maxLevels}`;
+    hudWinsText.textContent = `VICTORIAS ${snap.wins} / ${snap.targetWins}`;
+    hudDirtValue.textContent = snap.dirtLeft.toLocaleString('es-MX');
 
     const pct = Math.max(0, Math.min(100, snap.dirtPercent));
     hudDirtBar.style.width = `${pct.toFixed(1)}%`;
@@ -202,13 +223,13 @@ function bootstrapRobotCleaner3D(): void {
     }
 
     if (victory.reachedTargetWins) {
-      celebrationBadge.textContent = '🏆 ¡META DEL STREAM ALCANZADA!';
-      celebrationTitle.textContent = `¡${victory.wins} / ${victory.targetWins} WINS COMPLETADAS!`;
+      celebrationBadge.textContent = '🏆 ¡META DEL DIRECTO ALCANZADA!';
+      celebrationTitle.textContent = `¡${victory.wins} / ${victory.targetWins} VICTORIAS COMPLETADAS!`;
       celebrationSubtitle.textContent = `¡Supermercado impecable! Continuando al Nivel ${victory.nextLevel}...`;
     } else {
       celebrationBadge.textContent = '✨ ¡PASILLOS 100% RELUCIENTES!';
-      celebrationTitle.textContent = `¡LEVEL ${victory.completedLevel} COMPLETADO!`;
-      celebrationSubtitle.textContent = `+1 WIN (${victory.wins} / ${victory.targetWins}) · Avanzando a Level ${victory.nextLevel}`;
+      celebrationTitle.textContent = `¡NIVEL ${victory.completedLevel} COMPLETADO!`;
+      celebrationSubtitle.textContent = `+1 VICTORIA (${victory.wins} / ${victory.targetWins}) · Avanzando al Nivel ${victory.nextLevel}`;
     }
 
     celebrationBanner.classList.remove('hidden');
@@ -230,6 +251,7 @@ function bootstrapRobotCleaner3D(): void {
     initialLevel: prefs.currentLevel,
     maxLevels: prefs.maxLevels,
     infiniteLevels: prefs.infiniteLevels,
+    baseDirtCapacity: prefs.baseDirtCapacity,
     wins: prefs.wins,
     targetWins: prefs.targetWins,
     autoMode: prefs.autoMode,
@@ -689,6 +711,7 @@ function bootstrapRobotCleaner3D(): void {
 
   const syncStreamerPanelInputs = (): void => {
     inputTargetWins.value = String(prefs.targetWins);
+    inputBaseDirt.value = String(prefs.baseDirtCapacity);
     inputCurrentLevel.value = String(prefs.currentLevel);
     inputMaxLevels.value = String(prefs.maxLevels);
     inputMaxLevels.disabled = prefs.infiniteLevels;
@@ -757,6 +780,46 @@ function bootstrapRobotCleaner3D(): void {
   btnWinsInc.addEventListener('click', () => applyTargetWins(prefs.targetWins + 1));
   inputTargetWins.addEventListener('change', () => {
     applyTargetWins(Number.parseInt(inputTargetWins.value, 10));
+  });
+
+  const applyBaseDirtCapacity = (val: number): void => {
+    const clamped = Math.max(
+      MIN_BASE_DIRT_CAPACITY,
+      Math.min(MAX_BASE_DIRT_CAPACITY, Math.round(val) || DEFAULT_BASE_DIRT_CAPACITY),
+    );
+    prefs.baseDirtCapacity = clamped;
+    inputBaseDirt.value = String(clamped);
+    engine.setBaseDirtCapacity(clamped, true);
+    persistPrefs();
+  };
+
+  btnDirtDec.addEventListener('click', () => applyBaseDirtCapacity(prefs.baseDirtCapacity - 2500));
+  btnDirtInc.addEventListener('click', () => applyBaseDirtCapacity(prefs.baseDirtCapacity + 2500));
+  inputBaseDirt.addEventListener('change', () => {
+    applyBaseDirtCapacity(Number.parseInt(inputBaseDirt.value, 10));
+  });
+
+  // Botones del Simulador de Pruebas en el Panel Streamer
+  const simButtons = document.querySelectorAll<HTMLButtonElement>('[data-sim-action]');
+  simButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const actionKey = btn.dataset['simAction'];
+      if (!actionKey) return;
+      sound.unlock();
+      const outcome = engine.executeAction(
+        actionKey,
+        {},
+        { username: 'Simulador', displayName: 'Simulador' },
+      );
+      if (outcome.centerAlert) {
+        showCenterAlert(
+          outcome.centerAlert.title,
+          outcome.centerAlert.subtitle,
+          outcome.centerAlert.variant,
+        );
+      }
+      closePanel();
+    });
   });
 
   const applyCurrentLevel = (val: number): void => {

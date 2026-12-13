@@ -2,12 +2,17 @@ import type { StreamerGamePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_robot_cleaner_3d_prefs_v1';
 
+export const DEFAULT_BASE_DIRT_CAPACITY = 25000;
+export const MIN_BASE_DIRT_CAPACITY = 5000;
+export const MAX_BASE_DIRT_CAPACITY = 100000;
+
 export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   targetWins: 10,
   wins: 0,
   currentLevel: 1,
   maxLevels: 10,
   infiniteLevels: false,
+  baseDirtCapacity: DEFAULT_BASE_DIRT_CAPACITY,
   showOverlay: true,
   overlayScale: 1,
   hideCornerControls: false,
@@ -49,6 +54,12 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
         typeof parsed.infiniteLevels === 'boolean'
           ? parsed.infiniteLevels
           : DEFAULT_PREFERENCES.infiniteLevels,
+      baseDirtCapacity: clampInt(
+        parsed.baseDirtCapacity,
+        MIN_BASE_DIRT_CAPACITY,
+        MAX_BASE_DIRT_CAPACITY,
+        DEFAULT_BASE_DIRT_CAPACITY,
+      ),
       showOverlay:
         typeof parsed.showOverlay === 'boolean'
           ? parsed.showOverlay

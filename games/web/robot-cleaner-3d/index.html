@@ -21,14 +21,14 @@
             <div class="hud-main-grid">
               <div class="hud-pill level-pill">
                 <span id="conn-dot" class="conn-dot disconnected" title="Estado TikSync"></span>
-                <span id="hud-level-text">LEVEL 1 / 10</span>
+                <span id="hud-level-text">NIVEL 1 / 10</span>
               </div>
 
               <!-- Contador Central Verde Neón -->
               <div class="dirt-counter-card">
                 <div class="dirt-counter-header">
-                  <span class="dirt-label">DIRT LEFT:</span>
-                  <span id="hud-dirt-value" class="dirt-value">10,000</span>
+                  <span class="dirt-label">SUCIEDAD RESTANTE:</span>
+                  <span id="hud-dirt-value" class="dirt-value">25,000</span>
                 </div>
                 <div class="dirt-progress-track">
                   <div id="hud-dirt-bar" class="dirt-progress-fill" style="width: 100%"></div>
@@ -38,7 +38,7 @@
 
               <div class="hud-pill wins-pill">
                 <span class="trophy-icon">🏆</span>
-                <span id="hud-wins-text">WINS 0 / 10</span>
+                <span id="hud-wins-text">VICTORIAS 0 / 10</span>
               </div>
             </div>
 
@@ -65,20 +65,20 @@
             </div>
           </aside>
 
-          <!-- Alerta Central Rápida de Acción (ej. SOCK! BRUSH JAMMED! / BOMBA DE ESPUMA) -->
+          <!-- Alerta Central Rápida de Acción -->
           <div id="center-alert" class="center-alert hidden" role="status" aria-live="assertive">
-            <div id="center-alert-title" class="center-alert-title">🧦 SOCK! BRUSH JAMMED!</div>
-            <div id="center-alert-subtitle" class="center-alert-subtitle">¡CEPILLO ATASCADO 6s!</div>
+            <div id="center-alert-title" class="center-alert-title">🧦 ¡CALCETÍN! ¡CEPILLO ATASCADO!</div>
+            <div id="center-alert-subtitle" class="center-alert-subtitle">Cepillo atascado 6s</div>
           </div>
 
           <!-- Banners rápidos de regalos y espectadores de TikTok -->
           <section id="alerts-stack" class="alerts-stack" aria-live="polite"></section>
 
-          <!-- Banner central de Victoria de Nivel / Meta de Wins Completada -->
+          <!-- Banner central de Victoria de Nivel / Meta de Victorias Completada -->
           <div id="celebration-banner" class="celebration-banner hidden">
             <div class="celebration-badge" id="celebration-badge">✨ ¡SUPERMERCADO RELUCIENTE!</div>
             <h2 id="celebration-title">¡NIVEL COMPLETADO!</h2>
-            <p id="celebration-subtitle">+1 WIN · Preparando siguiente nivel...</p>
+            <p id="celebration-subtitle">+1 VICTORIA · Preparando siguiente nivel...</p>
           </div>
 
           <!-- Controles discretos inferiores (ocultables con tecla H) -->
@@ -127,9 +127,9 @@
               </div>
 
               <div class="panel-body">
-                <!-- Meta de Wins -->
+                <!-- Meta de Victorias -->
                 <div class="panel-section">
-                  <label class="panel-label">🏆 Meta de Wins (<code>1 – 100</code>)</label>
+                  <label class="panel-label">🏆 Meta de Victorias (<code>1 – 100</code>)</label>
                   <div class="stepper-row">
                     <button id="btn-wins-dec" type="button" class="stepper-btn">−</button>
                     <input
@@ -143,7 +143,28 @@
                     <button id="btn-wins-inc" type="button" class="stepper-btn">+</button>
                   </div>
                   <span class="panel-hint">
-                    Al alcanzar la meta de Wins se dispara la celebración especial 3D en pantalla.
+                    Al alcanzar la meta de Victorias se dispara la celebración especial 3D en pantalla.
+                  </span>
+                </div>
+
+                <!-- Meta de Suciedad Base -->
+                <div class="panel-section">
+                  <label class="panel-label">🧹 Meta de Suciedad Base (<code>5,000 – 100,000</code>)</label>
+                  <div class="stepper-row">
+                    <button id="btn-dirt-dec" type="button" class="stepper-btn">−</button>
+                    <input
+                      id="input-base-dirt"
+                      type="number"
+                      min="5000"
+                      max="100000"
+                      step="2500"
+                      value="25000"
+                      class="panel-number-input"
+                    />
+                    <button id="btn-dirt-inc" type="button" class="stepper-btn">+</button>
+                  </div>
+                  <span class="panel-hint">
+                    Capacidad inicial de Suciedad Restante en el Nivel 1 (escala automáticamente por nivel según el mapa ampliado).
                   </span>
                 </div>
 
@@ -254,15 +275,79 @@
                   </div>
                 </div>
 
+                <!-- Simulador de Pruebas (Nuevos Sabotajes 3D + Clásicos + Ayudas) -->
+                <div class="panel-section">
+                  <label class="panel-label">🧪 Simulador de Pruebas</label>
+                  <span class="mini-label">🔥 Nuevos Sabotajes 3D</span>
+                  <div class="sim-actions-grid">
+                    <button type="button" class="sim-btn sabotage" data-sim-action="MOUSE_INVASION">
+                      🐭 Ratones
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="GARBAGE_TRUCK">
+                      🚛 Camión Basura
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="MUD_BUCKETS">
+                      🪣 Botes Pintura
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="OIL_SPILL">
+                      🛢️ Derrame Aceite
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="MISCHIEVOUS_PET">
+                      🐾 Mascota Traviesa
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="DUST_TORNADO">
+                      🌪️ Torbellino
+                    </button>
+                  </div>
+
+                  <span class="mini-label" style="margin-top: 6px">💥 Sabotajes Clásicos</span>
+                  <div class="sim-actions-grid">
+                    <button type="button" class="sim-btn sabotage" data-sim-action="MUD_SPLASH">
+                      💩 Barro
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="SOCK_JAM">
+                      🧦 Calcetín
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="TRASH_RAIN">
+                      🗑️ Lluvia Prod.
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="SHRINK_ROBOT">
+                      🔽 Mini 50%
+                    </button>
+                    <button type="button" class="sim-btn sabotage" data-sim-action="CONFUSE_PATH">
+                      💫 Confundir
+                    </button>
+                  </div>
+
+                  <span class="mini-label" style="margin-top: 6px">⚡ Ayudas</span>
+                  <div class="sim-actions-grid">
+                    <button type="button" class="sim-btn help" data-sim-action="ROBOT_SQUAD">
+                      🤖 Escuadrón
+                    </button>
+                    <button type="button" class="sim-btn help" data-sim-action="TURBO_BOOST">
+                      🔥 Turbo
+                    </button>
+                    <button type="button" class="sim-btn help" data-sim-action="MOP_MODE">
+                      🧽 Mopa 3D
+                    </button>
+                    <button type="button" class="sim-btn help" data-sim-action="CLEAN_BOMB">
+                      🫧 Bomba Espuma
+                    </button>
+                    <button type="button" class="sim-btn help" data-sim-action="SHIELD_BUBBLE">
+                      🛡️ Escudo
+                    </button>
+                  </div>
+                </div>
+
                 <!-- Acciones Rápidas -->
                 <div class="panel-section">
                   <label class="panel-label">⚡ Acciones Rápidas</label>
                   <div class="panel-actions-grid">
                     <button id="btn-restart-level" type="button" class="action-btn secondary">
-                      🔄 Reiniciar Supermercado
+                      🔄 Reiniciar Escenario
                     </button>
                     <button id="btn-reset-match" type="button" class="action-btn danger">
-                      🧹 Reiniciar Partida / Wins
+                      🧹 Reiniciar Partida / Victorias
                     </button>
                   </div>
 

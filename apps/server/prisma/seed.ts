@@ -317,23 +317,23 @@ const ROBOT_CLEANER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
 ];
 
 /**
- * Catálogo oficial de 10 acciones interactivas de "Robot Cleaner 3D" (5 Sabotajes + 5 Ayudas).
+ * Catálogo oficial de 16 acciones interactivas de "Robot Cleaner 3D" (11 Sabotajes + 5 Ayudas).
  */
 const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
-  // --- 5 SABOTAJES ---
+  // --- 11 SABOTAJES ---
   {
     actionKey: 'MUD_SPLASH',
     displayName: '💩 Salpicadura de Barro',
     description:
-      'Lanza manchas grandes de barro y derrames en los pasillos del supermercado aumentando DIRT LEFT.',
+      'Lanza manchas grandes de barro y derrames en los pasillos del supermercado aumentando la Suciedad Restante.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ splatCount: 4, dirtAmount: 1200 }),
+    defaultParamsJson: JSON.stringify({ splatCount: 6, dirtAmount: 1800 }),
   },
   {
     actionKey: 'SOCK_JAM',
     displayName: '🧦 Atasco de Calcetín',
     description:
-      'Lanza un calcetín/objeto que atasca el cepillo del robot por 6 segundos (SOCK! BRUSH JAMMED!) reduciendo su velocidad al 15%.',
+      'Lanza un calcetín/objeto que atasca el cepillo del robot por 6 segundos reduciendo su velocidad al 15%.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ duration: 6 }),
   },
@@ -360,6 +360,54 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
       'Altera temporalmente la dirección y navegación del robot por los pasillos durante 8 segundos.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+  {
+    actionKey: 'MOUSE_INVASION',
+    displayName: '🐭 Invasión de Ratones',
+    description:
+      'Suelta entre 5 y 8 ratones 3D animados corriendo en zig-zag por todo el escenario dejando un rastro continuo de manchas y migajas antes de escapar.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ count: 6, duration: 8 }),
+  },
+  {
+    actionKey: 'GARBAGE_TRUCK',
+    displayName: '🚛 Camión de Basura',
+    description:
+      'Un camión de basura 3D con luces intermitentes entra al escenario, levanta su compuerta trasera y descarga una gran pila de bolsas, cajas y manchas con temblor de cámara.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({}),
+  },
+  {
+    actionKey: 'MUD_BUCKETS',
+    displayName: '🪣 Lluvia de Botes de Suciedad / Pintura',
+    description:
+      'Caen desde arriba varios botes 3D inclinados que golpean el suelo, ruedan varios metros y derraman amplios charcos de lodo y pintura brillante.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ count: 6 }),
+  },
+  {
+    actionKey: 'OIL_SPILL',
+    displayName: '🛢️ Derrame Gigante Resbaladizo',
+    description:
+      'Un bidón derrama un enorme charco brillante de aceite en el centro del mapa que aumenta la suciedad y hace patinar al robot haciéndole perder el control brevemente.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 16 }),
+  },
+  {
+    actionKey: 'MISCHIEVOUS_PET',
+    displayName: '🐾 Mascota Traviesa',
+    description:
+      'Un perro o gato 3D cruza corriendo a toda velocidad derrapando por los pasillos, tumbando objetos y dejando huellas de barro por todo el recorrido.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({}),
+  },
+  {
+    actionKey: 'DUST_TORNADO',
+    displayName: '🌪️ Torbellino de Basura',
+    description:
+      'Un torbellino grisáceo 3D recorre el escenario esparciendo basura y manchas en múltiples puntos aleatorios mientras empuja ligeramente al robot.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 9 }),
   },
 
   // --- 5 AYUDAS ---
@@ -1443,7 +1491,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // 7.2 Registrar juego web "Robot Cleaner 3D" (idempotente con upsert) + 10 acciones interactivas
+  // 7.2 Registrar juego web "Robot Cleaner 3D" (idempotente con upsert) + 16 acciones interactivas
   const robotCleaner3DSlug = 'robot-cleaner-3d';
   const defaultRobot3DPlayUrl =
     process.env['ROBOT_CLEANER_3D_PLAY_URL']?.trim() || '/play/robot-cleaner-3d/';
@@ -1493,12 +1541,7 @@ async function main(): Promise<void> {
           actionKey: action.actionKey,
         },
       },
-      update: {
-        displayName: action.displayName,
-        description: action.description ?? null,
-        category: action.category,
-        defaultParamsJson: action.defaultParamsJson,
-      },
+      update: {},
       create: {
         gameId: robotCleaner3DGame.id,
         actionKey: action.actionKey,
@@ -1511,7 +1554,7 @@ async function main(): Promise<void> {
     robot3DActionMap.set(saved.actionKey, saved.id);
   }
   console.log(
-    `Acciones de Robot Cleaner 3D sincronizadas: ${robot3DActionMap.size} acciones (5 Sabotajes, 5 Ayudas).`,
+    `Acciones de Robot Cleaner 3D sincronizadas: ${robot3DActionMap.size} acciones (11 Sabotajes, 5 Ayudas).`,
   );
 
   await prisma.streamerGameConfig.upsert({
