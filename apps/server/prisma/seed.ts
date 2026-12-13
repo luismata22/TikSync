@@ -675,6 +675,112 @@ const TERRITORY_CLASH_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 12 acciones interactivas de "Subway Runner TikTok"
+ * (6 Sabotajes Anime/Meme + 6 Ayudas/Poderes).
+ */
+const SUBWAY_RUNNER_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 6 SABOTAJES ---
+  {
+    actionKey: 'SPAWN_TRAIN_BLUE',
+    displayName: '🚆 Tren Azul Expreso',
+    description:
+      'Envía un tren azul veloz en sentido contrario por un carril específico con bocina y luces encendidas.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ speed: 26 }),
+  },
+  {
+    actionKey: 'SPAWN_METEOR_MADARA',
+    displayName: '☄️ Meteorito Madara (Tengai Shinsei)',
+    description:
+      'Invoca un meteorito ardiente que cae en diagonal bloqueando el carril con cráter y temblor de cámara.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ meteorCount: 1 }),
+  },
+  {
+    actionKey: 'SPAWN_DEIDARA_BOMB',
+    displayName: '💣 Bomba Explosiva Deidara',
+    description:
+      'Coloca una bomba de arcilla con mecha encendida que explota si el jugador no cambia de carril a tiempo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ fuseSeconds: 1.55 }),
+  },
+  {
+    actionKey: 'SUMMON_HULK_SMASH',
+    displayName: '💪 Hulk Smash (Bloquea 2 Carriles)',
+    description:
+      'Invoca una figura verde gigante que golpea el suelo con onda expansiva bloqueando temporalmente dos carriles.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({}),
+  },
+  {
+    actionKey: 'SPAWN_RHINO_CHARGE',
+    displayName: '🦏 Embestida Rinoceronte',
+    description:
+      'Un rinoceronte blindado embiste a toda velocidad por el carril del jugador levantando polvo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ speed: 28 }),
+  },
+  {
+    actionKey: 'TORNADO_WIND',
+    displayName: '🌪️ Tornado en Carril Central',
+    description:
+      'Un torbellino 3D avanza por el carril central empujando y ralentizando al corredor temporalmente.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 7 }),
+  },
+
+  // --- 6 AYUDAS ---
+  {
+    actionKey: 'FLYING_NIMBUS',
+    displayName: '☁️ Nube Voladora / Super Saiyajin',
+    description:
+      'Sube al corredor a la Nube Voladora con aura Super Saiyajin volviéndolo invulnerable mientras recolecta monedas aéreas.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+  {
+    actionKey: 'INFINITY_SHIELD',
+    displayName: '🛡️ Escudo Infinito (Gojo)',
+    description:
+      'Crea una barrera energética Infinito que absorbe el siguiente choque contra cualquier tren u obstáculo.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 20, charges: 1 }),
+  },
+  {
+    actionKey: 'COIN_MAGNET',
+    displayName: '🧲 Imán de Monedas (3 Carriles)',
+    description:
+      'Activa un campo magnético que atrae automáticamente todas las monedas de los 3 carriles durante X segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'JETPACK_ROCKET',
+    displayName: '🚀 Jetpack Cohete Aéreo',
+    description:
+      'Eleva al jugador por encima de todos los trenes con propulsores de fuego y lluvia de monedas aéreas.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 7 }),
+  },
+  {
+    actionKey: 'SPEED_BOOST',
+    displayName: '🔥 Turbo Aceleración de Fuego',
+    description:
+      'Activa un impulso de velocidad con estela de fuego y partículas acelerando el avance hacia la meta.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 8 }),
+  },
+  {
+    actionKey: 'KURAMA_SAVE_HEAL',
+    displayName: '🦊 Esfera Kurama (Vida Extra & Curación)',
+    description:
+      'Envuelve al corredor en energía naranja de Kurama curándolo al 100% y otorgando una vida extra automática ante choques.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ lives: 1 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -2288,6 +2394,267 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.6 Registrar juego web 3D "Subway Runner TikTok" (idempotente con upsert) + 12 acciones interactivas
+  const subwayRunnerSlug = 'subway-runner-tiktok';
+  const defaultSubwayRunnerPlayUrl =
+    process.env['SUBWAY_RUNNER_PLAY_URL']?.trim() || '/play/subway-runner-tiktok/';
+  const existingSubwayRunner = await prisma.game.findUnique({
+    where: { slug: subwayRunnerSlug },
+    select: { playUrl: true },
+  });
+
+  const subwayRunnerGame = await prisma.game.upsert({
+    where: { slug: subwayRunnerSlug },
+    update: {
+      name: 'Subway Runner TikTok',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingSubwayRunner?.playUrl ? {} : { playUrl: defaultSubwayRunnerPlayUrl }),
+    },
+    create: {
+      name: 'Subway Runner TikTok',
+      slug: subwayRunnerSlug,
+      description:
+        'Endless Runner 3D (Three.js) en 3 carriles ferroviarios optimizado para 9:16 y 16:9: esquiva trenes azules, vallas, túneles y rampas mientras TikTok Live invoca 12 efectos Anime/Meme en tiempo real (Tren Azul, Meteorito Madara, Bomba Deidara, Hulk Smash, Rinoceronte, Tornado, Nube SSJ, Infinito Gojo, Imán, Jetpack, Turbo y Kurama).',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultSubwayRunnerPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${subwayRunnerGame.name} (${subwayRunnerGame.slug} -> ${subwayRunnerGame.playUrl})`,
+  );
+
+  const subwayActionMap = new Map<string, string>();
+  for (const action of SUBWAY_RUNNER_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: subwayRunnerGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: subwayRunnerGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    subwayActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Subway Runner TikTok sincronizadas: ${subwayActionMap.size} acciones (6 Sabotajes, 6 Ayudas).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: subwayRunnerGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: subwayRunnerGame.id,
+      sabotageColumnTitle: 'SABOTAJES',
+      helpColumnTitle: 'AYUDAS',
+    },
+  });
+
+  const SUBWAY_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // 6 Sabotajes
+    {
+      actionKey: 'SPAWN_TRAIN_BLUE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SPAWN_DEIDARA_BOMB',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 1600,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SPAWN_RHINO_CHARGE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 2200,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TORNADO_WIND',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 3000,
+      priority: 65,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SUMMON_HULK_SMASH',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 3500,
+      priority: 85,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SPAWN_METEOR_MADARA',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 4000,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // 6 Ayudas
+    {
+      actionKey: 'SPEED_BOOST',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'COIN_MAGNET',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'INFINITY_SHIELD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5269,
+      tiktokGiftName: 'TikTok',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5269)?.imageUrl,
+      cooldownMs: 1800,
+      priority: 45,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'JETPACK_ROCKET',
+      eventType: 'GIFT',
+      tiktokGiftId: 5658,
+      tiktokGiftName: 'Perfume',
+      giftCoinValue: 20,
+      giftImageUrl: findGift(5658)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 60,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'FLYING_NIMBUS',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 3000,
+      priority: 80,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'KURAMA_SAVE_HEAL',
+      eventType: 'GIFT',
+      tiktokGiftId: 7934,
+      tiktokGiftName: 'Corazón Me',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(7934)?.imageUrl,
+      cooldownMs: 2500,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingSubwayMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: subwayRunnerGame.id,
+    },
+  });
+
+  if (existingSubwayMappings === 0) {
+    for (const mapping of SUBWAY_EXAMPLE_MAPPINGS) {
+      const gameActionId = subwayActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: subwayRunnerGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Subway Runner TikTok creados para ${streamerUser.email}: ${SUBWAY_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -2330,6 +2697,7 @@ async function main(): Promise<void> {
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
+          { id: subwayRunnerGame.id },
         ],
       },
     },
@@ -2351,6 +2719,7 @@ async function main(): Promise<void> {
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
+          { id: subwayRunnerGame.id },
         ],
       },
     },
@@ -2367,6 +2736,7 @@ async function main(): Promise<void> {
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
+          { id: subwayRunnerGame.id },
         ],
       },
     },
@@ -2388,6 +2758,7 @@ async function main(): Promise<void> {
           { id: towerBattleGame.id },
           { id: versusArenaGame.id },
           { id: territoryClashGame.id },
+          { id: subwayRunnerGame.id },
         ],
       },
     },

@@ -1,0 +1,24 @@
+{
+  "name": "@tiksync/subway-runner-tiktok",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web 3D interactivo (Three.js) Endless Runner de 3 carriles optimizado para 9:16 y 16:9 conectado en tiempo real a TikTok Live mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5179",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4179",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*",
+    "socket.io-client": "^4.8.1",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "vite": "^6.2.6"
+  }
+}
