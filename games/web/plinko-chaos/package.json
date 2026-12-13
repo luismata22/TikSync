@@ -1,0 +1,21 @@
+{
+  "name": "@tiksync/plinko-chaos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web interactivo Plinko Caos VS (9:16 Neon Arcade) conectado en tiempo real a TikTok Live mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4180",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*"
+  },
+  "devDependencies": {
+    "vite": "^6.2.6"
+  }
+}
