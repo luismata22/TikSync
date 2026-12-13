@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Tower Battle VS — TikSync Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="workspace-shell" class="workspace-shell layout-landscape">
+      <!-- Lienzo 100vw x 100vh con renderizado 2.5D/3D isométrico -->
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+
+      <!-- HUD Superior VS (Coronas, Etiquetas, Puntuación Gigante, Progreso a Copa y Wins) -->
+      <header id="hud-top" class="hud-top">
+        <!-- Bando Izquierdo (Equipo 1) -->
+        <div id="hud-team1" class="hud-team-card team-left">
+          <div class="hud-team-header">
+            <span class="hud-crown" id="hud-crown-1" aria-hidden="true">👑</span>
+            <span class="hud-team-badge" id="hud-team1-label">13</span>
+            <span class="hud-wins-pill" id="hud-team1-wins">🏆 0 / 10</span>
+          </div>
+          <div class="hud-score-row">
+            <span class="hud-score" id="hud-team1-score">0</span>
+          </div>
+          <div class="hud-progress-track">
+            <div class="hud-progress-fill" id="hud-team1-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Centro VS + Meta de Ronda -->
+        <div class="hud-center-core">
+          <div class="hud-vs-row">
+            <span id="conn-dot" class="conn-dot disconnected" title="Estado de conexión TikSync"></span>
+            <div class="hud-vs-badge">VS</div>
+            <span id="hud-round-label" class="hud-round-pill">RONDA 1</span>
+          </div>
+          <div class="hud-goal-pill" id="hud-goal-text">META: 10K = 1 COPA</div>
+          <div class="hud-chat-hint" id="hud-chat-hint">💬 Escribe 13 o 22 (+4 pts)</div>
+        </div>
+
+        <!-- Bando Derecho (Equipo 2) -->
+        <div id="hud-team2" class="hud-team-card team-right">
+          <div class="hud-team-header">
+            <span class="hud-wins-pill" id="hud-team2-wins">🏆 0 / 10</span>
+            <span class="hud-team-badge" id="hud-team2-label">22</span>
+            <span class="hud-crown" id="hud-crown-2" aria-hidden="true">👑</span>
+          </div>
+          <div class="hud-score-row">
+            <span class="hud-score" id="hud-team2-score">0</span>
+          </div>
+          <div class="hud-progress-track">
+            <div class="hud-progress-fill" id="hud-team2-bar" style="width: 0%"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Columna Exterior Izquierda de Regalos (Equipo 1) -->
+      <aside id="gifts-left" class="gifts-column gifts-left" aria-label="Regalos Equipo 1">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-team1-title" class="gifts-col-title">EQUIPO 13</span>
+        </div>
+        <div class="gifts-chat-card" id="gifts-chat-team1">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-team1-kw">"13"</strong>
+            <span id="gifts-chat-team1-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-team1-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Columna Exterior Derecha de Regalos (Equipo 2) -->
+      <aside id="gifts-right" class="gifts-column gifts-right" aria-label="Regalos Equipo 2">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-team2-title" class="gifts-col-title">EQUIPO 22</span>
+        </div>
+        <div class="gifts-chat-card" id="gifts-chat-team2">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-team2-kw">"22"</strong>
+            <span id="gifts-chat-team2-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-team2-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Banner de Alertas de Eventos / Regalos Grandes -->
+      <div id="alerts-stack" class="alerts-stack" aria-live="polite"></div>
+
+      <!-- Banner Central de Victoria de Ronda / Meta de Copas -->
+      <div id="celebration-banner" class="celebration-banner hidden">
+        <div id="celebration-badge" class="celebration-badge">🏆 ¡RONDA COMPLETADA!</div>
+        <h2 id="celebration-title" class="celebration-title">¡EQUIPO 13 GANA LA COPA!</h2>
+        <p id="celebration-subtitle" class="celebration-subtitle">Preparando siguiente ronda...</p>
+      </div>
+
+      <!-- Controles Flotantes Discretos (Inferior Centro, ocultables con tecla H) -->
+      <div id="corner-controls" class="corner-controls">
+        <button id="btn-open-panel" class="ctrl-btn ctrl-primary" type="button" title="Abrir Panel de Streamer (Tecla P)">
+          <span>⚙️</span>
+          <span class="ctrl-label">Panel</span>
+        </button>
+        <button id="btn-toggle-overlay" class="ctrl-btn" type="button" title="Mostrar/Ocultar Regalos (Tecla O)">
+          <span id="overlay-icon">👁️</span>
+          <span class="ctrl-label">Regalos</span>
+        </button>
+        <button id="btn-toggle-mute" class="ctrl-btn" type="button" title="Silenciar/Activar Sonido (Tecla M)">
+          <span id="mute-icon">🔊</span>
+        </button>
+        <button id="btn-quick-round" class="ctrl-btn" type="button" title="Reiniciar Ronda Actual">
+          <span>🔄</span>
+        </button>
+      </div>
+
+      <!-- Modal / Panel de Configuración en Vivo del Streamer -->
+      <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+        <div class="streamer-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+          <div class="panel-header">
+            <div>
+              <h2 id="panel-title" class="panel-title">🗼 Tower Battle VS — Panel Streamer</h2>
+              <p id="panel-conn-summary" class="panel-subtitle">Modo local (sin conexión activa)</p>
+            </div>
+            <button id="btn-close-panel" class="btn-icon-close" type="button" aria-label="Cerrar panel">✕</button>
+          </div>
+
+          <div class="panel-body">
+            <!-- Sección 1: Personalización de Bandos -->
+            <section class="panel-section">
+              <h3 class="section-heading">⚔️ Bandos, Palabras Clave y Colores</h3>
+              <div class="teams-config-grid">
+                <div class="team-config-box">
+                  <label class="field-label" for="input-team1-label">Equipo 1 (Izquierda · Palabra Clave)</label>
+                  <div class="team-input-row">
+                    <input
+                      id="input-team1-label"
+                      type="text"
+                      maxlength="18"
+                      placeholder="13"
+                      class="text-input"
+                    />
+                    <input
+                      id="input-team1-color"
+                      type="color"
+                      value="#ff2e5b"
+                      class="color-input"
+                      title="Color Neón Equipo 1"
+                    />
+                  </div>
+                  <div class="swatch-row" data-team="1">
+                    <button type="button" class="swatch-btn" data-color="#ff2e5b" style="background:#ff2e5b" title="Rojo Neón"></button>
+                    <button type="button" class="swatch-btn" data-color="#f97316" style="background:#f97316" title="Naranja Fuego"></button>
+                    <button type="button" class="swatch-btn" data-color="#ec4899" style="background:#ec4899" title="Rosa Neón"></button>
+                    <button type="button" class="swatch-btn" data-color="#facc15" style="background:#facc15" title="Dorado"></button>
+                    <button type="button" class="swatch-btn" data-color="#a855f7" style="background:#a855f7" title="Púrpura"></button>
+                  </div>
+                </div>
+
+                <div class="team-config-box">
+                  <label class="field-label" for="input-team2-label">Equipo 2 (Derecha · Palabra Clave)</label>
+                  <div class="team-input-row">
+                    <input
+                      id="input-team2-label"
+                      type="text"
+                      maxlength="18"
+                      placeholder="22"
+                      class="text-input"
+                    />
+                    <input
+                      id="input-team2-color"
+                      type="color"
+                      value="#1e90ff"
+                      class="color-input"
+                      title="Color Neón Equipo 2"
+                    />
+                  </div>
+                  <div class="swatch-row" data-team="2">
+                    <button type="button" class="swatch-btn" data-color="#1e90ff" style="background:#1e90ff" title="Azul Neón"></button>
+                    <button type="button" class="swatch-btn" data-color="#06b6d4" style="background:#06b6d4" title="Cian"></button>
+                    <button type="button" class="swatch-btn" data-color="#22c55e" style="background:#22c55e" title="Verde Esmeralda"></button>
+                    <button type="button" class="swatch-btn" data-color="#8b5cf6" style="background:#8b5cf6" title="Violeta"></button>
+                    <button type="button" class="swatch-btn" data-color="#f43f5e" style="background:#f43f5e" title="Carmesí"></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 2: Reglas de Puntuación -->
+            <section class="panel-section">
+              <h3 class="section-heading">🎯 Reglas de Puntuación y Copas</h3>
+              <div class="rules-grid">
+                <div class="field-group">
+                  <label class="field-label" for="input-chat-points">Puntos por Comentario</label>
+                  <input id="input-chat-points" type="number" min="1" max="500" step="1" class="text-input" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-round-goal">Puntos para 1 Copa</label>
+                  <input id="input-round-goal" type="number" min="100" max="500000" step="100" class="text-input" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-target-wins">Meta Total de Copas (1-50)</label>
+                  <div class="stepper-row">
+                    <button id="btn-wins-dec" type="button" class="stepper-btn">−</button>
+                    <input id="input-target-wins" type="number" min="1" max="50" step="1" class="text-input stepper-input" />
+                    <button id="btn-wins-inc" type="button" class="stepper-btn">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preset-row">
+                <span class="preset-label">Metas rápidas:</span>
+                <button type="button" class="preset-chip" data-goal="1000">1K</button>
+                <button type="button" class="preset-chip" data-goal="5000">5K</button>
+                <button type="button" class="preset-chip" data-goal="10000">10K</button>
+                <button type="button" class="preset-chip" data-goal="25000">25K</button>
+              </div>
+
+              <div class="toggles-row">
+                <label class="toggle-item">
+                  <input id="chk-show-overlay" type="checkbox" checked />
+                  <span>Mostrar columnas laterales de Regalos</span>
+                </label>
+                <label class="toggle-item">
+                  <input id="chk-sound-enabled" type="checkbox" checked />
+                  <span>Sonidos sintetizados (Web Audio)</span>
+                </label>
+              </div>
+            </section>
+
+            <!-- Sección 3: Simulador Rápido sin estar en vivo (solo visible con suscripción activa) -->
+            <section id="simulator-section" class="panel-section hidden">
+              <h3 class="section-heading">🧪 Simulador Rápido (Chat y Regalos)</h3>
+              <div class="sim-chat-row">
+                <button id="btn-sim-chat-1" type="button" class="sim-btn sim-team1">
+                  💬 Simular Chat "<span id="sim-kw-1">13</span>"
+                </button>
+                <button id="btn-sim-chat-2" type="button" class="sim-btn sim-team2">
+                  💬 Simular Chat "<span id="sim-kw-2">22</span>"
+                </button>
+              </div>
+
+              <div class="sim-gifts-grid">
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-1">Regalos Equipo 1</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_ADD_20">+20</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_ADD_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_ADD_500">+500 👑</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_MEGA_2000">+2K 🚀</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="TEAM1_ATTACK_RIVAL_300">☄️ -300 Rival</button>
+                  </div>
+                </div>
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-2">Regalos Equipo 2</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_ADD_20">+20</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_ADD_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_ADD_500">+500 👑</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_MEGA_2000">+2K 🚀</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="TEAM2_ATTACK_RIVAL_300">☄️ -300 Rival</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 4: Acciones de Partida & OBS -->
+            <section class="panel-section">
+              <div class="actions-grid">
+                <button id="btn-restart-round" type="button" class="action-btn btn-warn">🔄 Reiniciar Ronda</button>
+                <button id="btn-reset-cups" type="button" class="action-btn btn-danger">🏆 Reiniciar Copas</button>
+                <button id="btn-sync-rules" type="button" class="action-btn btn-secondary">📡 Sincronizar Reglas</button>
+                <button id="btn-copy-obs" type="button" class="action-btn btn-secondary">📋 Copiar URL OBS</button>
+              </div>
+              <p class="hotkeys-note">
+                Atajos: <kbd>P</kbd> Panel · <kbd>O</kbd> Overlays · <kbd>M</kbd> Mute · <kbd>H</kbd> Ocultar botones · <kbd>1</kbd>/<kbd>2</kbd> Chat demo
+              </p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pantalla de Bloqueo por Suscripción (bloqueado por defecto hasta confirmar suscripción activa) -->
+      <div
+        id="unauthorized-overlay"
+        class="unauthorized-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="unauthorized-title"
+      >
+        <div class="unauthorized-card">
+          <div id="unauthorized-icon" class="unauthorized-icon">🔒</div>
+          <h2 id="unauthorized-title">Verificando suscripción...</h2>
+          <p id="unauthorized-message">
+            Suscripción inactiva — Activa un plan que incluya este juego en apptiksync.com para habilitar las interacciones en vivo.
+          </p>
+          <div id="unauthorized-feedback" class="unauthorized-feedback hidden" role="status" aria-live="polite"></div>
+          <div class="unauthorized-actions">
+            <button id="btn-recheck-subscription" type="button" class="btn-recheck-sub" disabled>
+              🔄 Verificar Suscripción / Refrescar
+            </button>
+            <a
+              id="link-go-subscriptions"
+              href="https://apptiksync.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-go-subscriptions"
+            >
+              Ir a Suscripciones ↗
+            </a>
+          </div>
+          <div id="unauthorized-code" class="unauthorized-code">CHECKING_SUBSCRIPTION</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ import type {
   ActionParams,
   ClientToServerEvents,
   ServerToClientEvents,
+  WebGameChatPayload,
   WebGameConfigPayload,
   WebGameConnectedPayload,
   WebGameEventPayload,
@@ -12,6 +13,7 @@ import type {
 
 export type {
   ActionParams,
+  WebGameChatPayload,
   WebGameConfigPayload,
   WebGameConnectedPayload,
   WebGameEventPayload,
@@ -26,6 +28,15 @@ export type TikSyncWebConnectionStatus =
   | 'RECONNECTING'
   | 'UNAUTHORIZED'
   | 'ERROR';
+
+export type TikSyncSubscriptionState = 'CHECKING' | 'ACTIVE' | 'INACTIVE';
+
+export interface TikSyncSubscriptionRecheckResult {
+  active: boolean;
+  status: TikSyncWebConnectionStatus;
+  code?: WebGameUnauthorizedPayload['code'] | 'NETWORK_ERROR' | 'TIMEOUT';
+  message: string;
+}
 
 export interface TikSyncWebCredentials {
   /** URL base del servidor Socket.IO de TikSync (ej. http://localhost:3001). Si se omite usa el mismo origen / proxy. */
@@ -64,6 +75,8 @@ export interface TikSyncWebClientListeners {
   connected: (info: WebGameConnectedPayload) => void;
   config: (config: WebGameConfigPayload) => void;
   event: (event: WebGameEventPayload) => void;
+  chat: (chat: WebGameChatPayload) => void;
+  subscriptionInactive: (payload: WebGameUnauthorizedPayload) => void;
   unauthorized: (payload: WebGameUnauthorizedPayload) => void;
   error: (error: Error) => void;
 }
@@ -142,7 +155,7 @@ export function resolveBrowserWebCredentials(
     apiKey: pickParam('apiKey', 'api_key') || cached.apiKey || defaults.apiKey || undefined,
     userId: pickParam('userId', 'user_id') || cached.userId || defaults.userId || undefined,
     tiktokUsername:
-      pickParam('tiktokUsername', 'tiktok', 'streamer') ||
+      pickParam('tiktokUsername', 'tiktok', 'streamer', 'user') ||
       cached.tiktokUsername ||
       defaults.tiktokUsername ||
       undefined,
@@ -194,12 +207,23 @@ export class TikSyncWebClient {
   private socket: TypedWebGameSocket | null = null;
   private credentials: TikSyncWebCredentials;
   private readonly autoAckEvents: boolean;
+  private readonly autoReadBrowserUrl: boolean;
+  private readonly scrubUrlSecrets: boolean;
 
   private status: TikSyncWebConnectionStatus = 'DISCONNECTED';
+  private subscriptionActive = false;
+  private subscriptionState: TikSyncSubscriptionState = 'CHECKING';
   private connectedInfo: WebGameConnectedPayload | null = null;
   private currentConfig: WebGameConfigPayload | null = null;
   private unauthorizedInfo: WebGameUnauthorizedPayload | null = null;
 
+  private pendingRecheck: {
+    promise: Promise<TikSyncSubscriptionRecheckResult>;
+    resolve: (result: TikSyncSubscriptionRecheckResult) => void;
+    timerId: ReturnType<typeof setTimeout>;
+  } | null = null;
+
+  private readonly processedChatIds = new Set<string>();
   private readonly actionHandlers = new Map<string, Set<WebGameActionHandler>>();
   private readonly wildcardActionHandlers = new Set<WebGameActionHandler>();
 
@@ -207,16 +231,20 @@ export class TikSyncWebClient {
   private readonly connectedListeners = new Set<TikSyncWebClientListeners['connected']>();
   private readonly configListeners = new Set<TikSyncWebClientListeners['config']>();
   private readonly eventListeners = new Set<TikSyncWebClientListeners['event']>();
+  private readonly chatListeners = new Set<TikSyncWebClientListeners['chat']>();
+  private readonly subscriptionInactiveListeners = new Set<
+    TikSyncWebClientListeners['subscriptionInactive']
+  >();
   private readonly unauthorizedListeners = new Set<TikSyncWebClientListeners['unauthorized']>();
   private readonly errorListeners = new Set<TikSyncWebClientListeners['error']>();
 
   constructor(options: TikSyncWebClientOptions = {}) {
-    const autoRead = options.autoReadBrowserUrl ?? true;
-    const scrubSecrets = options.scrubUrlSecrets ?? true;
+    this.autoReadBrowserUrl = options.autoReadBrowserUrl ?? true;
+    this.scrubUrlSecrets = options.scrubUrlSecrets ?? true;
     this.autoAckEvents = options.autoAckEvents ?? true;
 
-    this.credentials = autoRead
-      ? resolveBrowserWebCredentials(options, scrubSecrets)
+    this.credentials = this.autoReadBrowserUrl
+      ? resolveBrowserWebCredentials(options, this.scrubUrlSecrets)
       : {
           serverUrl: options.serverUrl,
           gameId: options.gameId,
@@ -234,6 +262,14 @@ export class TikSyncWebClient {
 
   public getStatus(): TikSyncWebConnectionStatus {
     return this.status;
+  }
+
+  public isSubscriptionActive(): boolean {
+    return this.subscriptionActive;
+  }
+
+  public getSubscriptionState(): TikSyncSubscriptionState {
+    return this.subscriptionState;
   }
 
   public getConnectedInfo(): WebGameConnectedPayload | null {
@@ -313,15 +349,30 @@ export class TikSyncWebClient {
   public connect(): void {
     this.disconnect(true);
     this.unauthorizedInfo = null;
+    this.subscriptionActive = false;
 
     if (!this.hasCredentials()) {
-      this.setStatus(
-        'DISCONNECTED',
-        'Abre el juego desde el panel de TikSync o configura tus credenciales en el Panel Streamer.',
-      );
+      const missingPayload: WebGameUnauthorizedPayload = {
+        code: 'MISSING_CREDENTIALS',
+        message:
+          'Suscripción inactiva — Activa un plan que incluya este juego en apptiksync.com para habilitar las interacciones en vivo.',
+        gameId: this.credentials.gameId ?? null,
+        timestamp: new Date().toISOString(),
+      };
+      this.subscriptionState = 'INACTIVE';
+      this.unauthorizedInfo = missingPayload;
+      this.setStatus('UNAUTHORIZED', missingPayload.message);
+      this.notifyBlockedListeners(missingPayload);
+      this.settlePendingRecheck({
+        active: false,
+        status: 'UNAUTHORIZED',
+        code: missingPayload.code,
+        message: missingPayload.message,
+      });
       return;
     }
 
+    this.subscriptionState = 'CHECKING';
     this.setStatus('CONNECTING');
 
     const normalizedUrl = this.credentials.serverUrl?.trim().replace(/\/+$/, '') || undefined;
@@ -348,19 +399,48 @@ export class TikSyncWebClient {
     });
 
     this.socket = socket;
+    let socketBlockHandled = false;
+
+    const handleBlocked = (payload: WebGameUnauthorizedPayload): void => {
+      if (socketBlockHandled) {
+        return;
+      }
+      socketBlockHandled = true;
+      this.subscriptionActive = false;
+      this.subscriptionState = 'INACTIVE';
+      this.unauthorizedInfo = payload;
+      this.currentConfig = null;
+      this.connectedInfo = null;
+      this.setStatus('UNAUTHORIZED', payload.message);
+
+      // Detener reconexión automática mientras esté bloqueado por falta de suscripción/credenciales
+      socket.io.opts.reconnection = false;
+      socket.disconnect();
+
+      this.notifyBlockedListeners(payload);
+      this.settlePendingRecheck({
+        active: false,
+        status: 'UNAUTHORIZED',
+        code: payload.code,
+        message: payload.message,
+      });
+    };
 
     socket.on('connect', () => {
-      // El estado pasa oficialmente a CONNECTED al recibir `game:connected` o `game:config`
-      // (evitando mostrar conectado si el servidor responde `unauthorized`).
+      // El estado pasa oficialmente a CONNECTED al recibir `game:connected` + `game:config`
+      // (evitando habilitar interacciones si el servidor responde `subscription:inactive` o `unauthorized`).
+      socketBlockHandled = false;
     });
 
     socket.io.on('reconnect_attempt', () => {
       if (this.status !== 'UNAUTHORIZED') {
+        this.subscriptionActive = false;
         this.setStatus('RECONNECTING');
       }
     });
 
     socket.on('disconnect', (reason) => {
+      this.subscriptionActive = false;
       if (this.status === 'UNAUTHORIZED') {
         return;
       }
@@ -372,18 +452,28 @@ export class TikSyncWebClient {
     });
 
     socket.on('connect_error', (err) => {
+      this.subscriptionActive = false;
       if (this.status === 'UNAUTHORIZED') {
         return;
       }
       this.setStatus('ERROR', err.message);
+      this.settlePendingRecheck({
+        active: false,
+        status: 'ERROR',
+        code: 'NETWORK_ERROR',
+        message: err.message || 'No se pudo conectar con el servidor de TikSync.',
+      });
       for (const listener of this.errorListeners) {
         listener(err);
       }
     });
 
     socket.on('game:connected', (payload) => {
+      socketBlockHandled = false;
       this.unauthorizedInfo = null;
       this.connectedInfo = payload;
+      this.subscriptionActive = true;
+      this.subscriptionState = 'ACTIVE';
       this.setStatus('CONNECTED');
       for (const listener of this.connectedListeners) {
         listener(payload);
@@ -391,34 +481,98 @@ export class TikSyncWebClient {
     });
 
     socket.on('game:config', (config) => {
+      if (!config.isAuthorized || !config.hasActiveSubscription) {
+        handleBlocked({
+          code: 'SUBSCRIPTION_REQUIRED',
+          message:
+            'Suscripción inactiva — Activa un plan que incluya este juego en apptiksync.com para habilitar las interacciones en vivo.',
+          gameId: config.gameId,
+          timestamp: config.serverTime,
+        });
+        return;
+      }
+
+      socketBlockHandled = false;
       this.unauthorizedInfo = null;
       this.currentConfig = config;
+      this.subscriptionActive = true;
+      this.subscriptionState = 'ACTIVE';
       if (this.status !== 'CONNECTED') {
         this.setStatus('CONNECTED');
       }
       for (const listener of this.configListeners) {
         listener(config);
       }
+      this.settlePendingRecheck({
+        active: true,
+        status: 'CONNECTED',
+        message: 'Suscripción activa confirmada.',
+      });
     });
 
-    socket.on('unauthorized', (payload) => {
-      this.unauthorizedInfo = payload;
-      this.currentConfig = null;
-      this.connectedInfo = null;
-      this.setStatus('UNAUTHORIZED', payload.message);
-
-      // Detener reconexión automática mientras esté bloqueado por falta de suscripción/credenciales
-      socket.io.opts.reconnection = false;
-      socket.disconnect();
-
-      for (const listener of this.unauthorizedListeners) {
-        listener(payload);
-      }
-    });
+    socket.on('subscription:inactive', handleBlocked);
+    socket.on('unauthorized', handleBlocked);
 
     socket.on('game:event', (event) => {
       void this.handleIncomingGameEvent(event);
     });
+
+    socket.on('game:chat', (chat) => {
+      this.handleIncomingChat(chat);
+    });
+
+    socket.on('tiktok:chat', (chat) => {
+      this.handleIncomingChat(chat);
+    });
+  }
+
+  /**
+   * Vuelve a consultar en tiempo real el estado de suscripción del streamer contra el servidor
+   * sin necesidad de recargar la página. Si el plan ya fue activado, desbloquea el juego al instante
+   * y recarga `game:config`.
+   */
+  public recheckSubscription(timeoutMs = 8000): Promise<TikSyncSubscriptionRecheckResult> {
+    if (this.pendingRecheck) {
+      return this.pendingRecheck.promise;
+    }
+
+    if (this.autoReadBrowserUrl) {
+      this.credentials = resolveBrowserWebCredentials(this.credentials, this.scrubUrlSecrets);
+    }
+
+    let resolveFn!: (result: TikSyncSubscriptionRecheckResult) => void;
+    const promise = new Promise<TikSyncSubscriptionRecheckResult>((resolve) => {
+      resolveFn = resolve;
+    });
+
+    const timerId = setTimeout(() => {
+      this.settlePendingRecheck({
+        active: false,
+        status: this.status,
+        code: 'TIMEOUT',
+        message: 'Tiempo de espera agotado al verificar la suscripción. Intenta de nuevo.',
+      });
+    }, Math.max(2000, timeoutMs));
+
+    this.pendingRecheck = {
+      promise,
+      resolve: resolveFn,
+      timerId,
+    };
+
+    if (!this.hasCredentials()) {
+      this.connect();
+      return promise;
+    }
+
+    if (this.socket && this.socket.connected) {
+      this.unauthorizedInfo = null;
+      this.socket.emit('game:recheckSubscription');
+    } else {
+      this.connect();
+    }
+
+    return promise;
   }
 
   /**
@@ -510,6 +664,21 @@ export class TikSyncWebClient {
     return () => this.eventListeners.delete(listener);
   }
 
+  public onChat(listener: TikSyncWebClientListeners['chat']): () => void {
+    this.chatListeners.add(listener);
+    return () => this.chatListeners.delete(listener);
+  }
+
+  public onSubscriptionInactive(
+    listener: TikSyncWebClientListeners['subscriptionInactive'],
+  ): () => void {
+    this.subscriptionInactiveListeners.add(listener);
+    if (this.unauthorizedInfo) {
+      listener(this.unauthorizedInfo);
+    }
+    return () => this.subscriptionInactiveListeners.delete(listener);
+  }
+
   public onUnauthorized(listener: TikSyncWebClientListeners['unauthorized']): () => void {
     this.unauthorizedListeners.add(listener);
     if (this.unauthorizedInfo) {
@@ -524,6 +693,7 @@ export class TikSyncWebClient {
   }
 
   public disconnect(silent = false): void {
+    this.subscriptionActive = false;
     if (this.socket) {
       this.socket.removeAllListeners();
       this.socket.io.removeAllListeners();
@@ -535,6 +705,23 @@ export class TikSyncWebClient {
     }
   }
 
+  private settlePendingRecheck(result: TikSyncSubscriptionRecheckResult): void {
+    if (!this.pendingRecheck) return;
+    const current = this.pendingRecheck;
+    this.pendingRecheck = null;
+    clearTimeout(current.timerId);
+    current.resolve(result);
+  }
+
+  private notifyBlockedListeners(payload: WebGameUnauthorizedPayload): void {
+    for (const listener of this.subscriptionInactiveListeners) {
+      listener(payload);
+    }
+    for (const listener of this.unauthorizedListeners) {
+      listener(payload);
+    }
+  }
+
   private setStatus(next: TikSyncWebConnectionStatus, detail?: string): void {
     this.status = next;
     for (const listener of this.statusListeners) {
@@ -542,7 +729,30 @@ export class TikSyncWebClient {
     }
   }
 
+  private handleIncomingChat(chat: WebGameChatPayload): void {
+    if (!this.subscriptionActive || !chat || !chat.comment) {
+      return;
+    }
+    if (chat.id) {
+      if (this.processedChatIds.has(chat.id)) {
+        return;
+      }
+      this.processedChatIds.add(chat.id);
+      if (this.processedChatIds.size > 400) {
+        const first = this.processedChatIds.values().next().value;
+        if (first) this.processedChatIds.delete(first);
+      }
+    }
+    for (const listener of this.chatListeners) {
+      listener(chat);
+    }
+  }
+
   private async handleIncomingGameEvent(event: WebGameEventPayload): Promise<void> {
+    if (!this.subscriptionActive) {
+      return;
+    }
+
     for (const listener of this.eventListeners) {
       listener(event);
     }

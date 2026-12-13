@@ -405,6 +405,96 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Tower Battle VS"
+ * (5 acciones Equipo 1 / Izquierdo + 5 acciones Equipo 2 / Derecho).
+ */
+const TOWER_BATTLE_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 5 ACCIONES EQUIPO 1 (IZQUIERDO) ---
+  {
+    actionKey: 'TEAM1_ADD_20',
+    displayName: '🧱 +20 Puntos — Equipo 1',
+    description:
+      'Suma +20 puntos a la torre del Equipo 1 soltando un bloque mediano con estela de chispas.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 20, blocks: 1 }),
+  },
+  {
+    actionKey: 'TEAM1_ADD_100',
+    displayName: '⚡ +100 Puntos (Ráfaga) — Equipo 1',
+    description:
+      'Suma +100 puntos al Equipo 1 con una ráfaga rápida de 5 bloques y haz láser neón.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 100, blocks: 5 }),
+  },
+  {
+    actionKey: 'TEAM1_ADD_500',
+    displayName: '👑 +500 Puntos (Mega-Bloque) — Equipo 1',
+    description:
+      'Suma +500 puntos al Equipo 1 dejando caer un mega-bloque dorado con el avatar grande del espectador.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 500, blocks: 1 }),
+  },
+  {
+    actionKey: 'TEAM1_MEGA_2000',
+    displayName: '🚀 +2,000 Puntos (Lluvia Masiva) — Equipo 1',
+    description:
+      'Suma +2,000 puntos al Equipo 1 desatando una lluvia masiva de bloques con confeti espacial.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ points: 2000, blocks: 14 }),
+  },
+  {
+    actionKey: 'TEAM1_ATTACK_RIVAL_300',
+    displayName: '☄️ Ataque Rival (-300) — Equipo 1',
+    description:
+      'Lanza un impacto meteoro/capibara que resta -300 puntos y hace estallar bloques superiores de la torre del Equipo 2.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ damage: 300, shatterBlocks: 5 }),
+  },
+
+  // --- 5 ACCIONES EQUIPO 2 (DERECHO) ---
+  {
+    actionKey: 'TEAM2_ADD_20',
+    displayName: '🧱 +20 Puntos — Equipo 2',
+    description:
+      'Suma +20 puntos a la torre del Equipo 2 soltando un bloque mediano con estela de chispas.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 20, blocks: 1 }),
+  },
+  {
+    actionKey: 'TEAM2_ADD_100',
+    displayName: '⚡ +100 Puntos (Ráfaga) — Equipo 2',
+    description:
+      'Suma +100 puntos al Equipo 2 con una ráfaga rápida de 5 bloques y haz láser neón.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 100, blocks: 5 }),
+  },
+  {
+    actionKey: 'TEAM2_ADD_500',
+    displayName: '👑 +500 Puntos (Mega-Bloque) — Equipo 2',
+    description:
+      'Suma +500 puntos al Equipo 2 dejando caer un mega-bloque dorado con el avatar grande del espectador.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 500, blocks: 1 }),
+  },
+  {
+    actionKey: 'TEAM2_MEGA_2000',
+    displayName: '🚀 +2,000 Puntos (Lluvia Masiva) — Equipo 2',
+    description:
+      'Suma +2,000 puntos al Equipo 2 desatando una lluvia masiva de bloques con confeti espacial.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ points: 2000, blocks: 14 }),
+  },
+  {
+    actionKey: 'TEAM2_ATTACK_RIVAL_300',
+    displayName: '☄️ Ataque Rival (-300) — Equipo 2',
+    description:
+      'Lanza un impacto meteoro/capibara que resta -300 puntos y hace estallar bloques superiores de la torre del Equipo 1.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ damage: 300, shatterBlocks: 5 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -1301,6 +1391,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.3 Registrar juego web "Tower Battle VS" (idempotente con upsert) + 10 acciones interactivas
+  const towerBattleSlug = 'tower-battle';
+  const defaultTowerBattlePlayUrl =
+    process.env['TOWER_BATTLE_PLAY_URL']?.trim() || '/play/tower-battle/';
+  const existingTowerBattle = await prisma.game.findUnique({
+    where: { slug: towerBattleSlug },
+    select: { playUrl: true },
+  });
+
+  const towerBattleGame = await prisma.game.upsert({
+    where: { slug: towerBattleSlug },
+    update: {
+      name: 'Tower Battle VS',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingTowerBattle?.playUrl ? {} : { playUrl: defaultTowerBattlePlayUrl }),
+    },
+    create: {
+      name: 'Tower Battle VS',
+      slug: towerBattleSlug,
+      description:
+        'Batalla interactiva de torres 2.5D en vivo para TikTok Live (responsive horizontal y vertical): dos equipos compiten apilando bloques por comentarios del chat y regalos mientras lanzan ataques destructivos a la torre rival hasta ganar la Copa.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultTowerBattlePlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${towerBattleGame.name} (${towerBattleGame.slug} -> ${towerBattleGame.playUrl})`,
+  );
+
+  const towerActionMap = new Map<string, string>();
+  for (const action of TOWER_BATTLE_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: towerBattleGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: towerBattleGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    towerActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Tower Battle VS sincronizadas: ${towerActionMap.size} acciones (5 Equipo 1, 5 Equipo 2).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: towerBattleGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: towerBattleGame.id,
+      sabotageColumnTitle: 'EQUIPO 1 (13)',
+      helpColumnTitle: 'EQUIPO 2 (22)',
+    },
+  });
+
+  const TOWER_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // Equipo 1 (Izquierdo)
+    {
+      actionKey: 'TEAM1_ADD_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'TEAM1_ADD_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_ADD_500',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_MEGA_2000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5897,
+      tiktokGiftName: 'Sandía',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5897)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM1_ATTACK_RIVAL_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // Equipo 2 (Derecho)
+    {
+      actionKey: 'TEAM2_ADD_20',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 300,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'TEAM2_ADD_100',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 500,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_ADD_500',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 800,
+      priority: 55,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_MEGA_2000',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 90,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'TEAM2_ATTACK_RIVAL_300',
+      eventType: 'GIFT',
+      tiktokGiftId: 5269,
+      tiktokGiftName: 'TikTok',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5269)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 75,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingTowerMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: towerBattleGame.id,
+    },
+  });
+
+  if (existingTowerMappings === 0) {
+    for (const mapping of TOWER_EXAMPLE_MAPPINGS) {
+      const gameActionId = towerActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: towerBattleGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Tower Battle VS creados para ${streamerUser.email}: ${TOWER_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -1336,7 +1665,12 @@ async function main(): Promise<void> {
     where: { name: 'Plan Básico' },
     update: {
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
+        connect: [
+          { id: game.id },
+          { id: robotCleanerGame.id },
+          { id: robotCleaner3DGame.id },
+          { id: towerBattleGame.id },
+        ],
       },
     },
     create: {
@@ -1350,7 +1684,12 @@ async function main(): Promise<void> {
       freeDaysCondition: 'NONE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
+        connect: [
+          { id: game.id },
+          { id: robotCleanerGame.id },
+          { id: robotCleaner3DGame.id },
+          { id: towerBattleGame.id },
+        ],
       },
     },
   });
@@ -1359,7 +1698,12 @@ async function main(): Promise<void> {
     where: { name: 'Plan Pro Caos' },
     update: {
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
+        connect: [
+          { id: game.id },
+          { id: robotCleanerGame.id },
+          { id: robotCleaner3DGame.id },
+          { id: towerBattleGame.id },
+        ],
       },
     },
     create: {
@@ -1373,7 +1717,12 @@ async function main(): Promise<void> {
       freeDaysCondition: 'FIRST_PURCHASE',
       isActive: true,
       planGames: {
-        connect: [{ id: game.id }, { id: robotCleanerGame.id }, { id: robotCleaner3DGame.id }],
+        connect: [
+          { id: game.id },
+          { id: robotCleanerGame.id },
+          { id: robotCleaner3DGame.id },
+          { id: towerBattleGame.id },
+        ],
       },
     },
   });

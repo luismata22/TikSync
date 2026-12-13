@@ -183,6 +183,21 @@ export class EventProcessorService {
       };
     }
 
+    // Si es un juego Web y la simulación es un comentario de chat, emitirlo también como `game:chat` / `tiktok:chat`
+    if (game.platform === 'WEB' && input.eventType === 'CHAT_COMMAND' && input.comment?.trim()) {
+      await realtimeHub.emitWebGameChat(streamer.id, game.id, {
+        id: crypto.randomUUID(),
+        gameId: game.id,
+        userId: streamer.id,
+        tiktokUser: input.tiktokUser,
+        tiktokDisplayName: input.tiktokUser,
+        avatarUrl: null,
+        comment: input.comment.trim(),
+        isSimulated: true,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
     // Caso 2: Simulación evaluando las reglas EventMapping del streamer en este juego
     return this.processIncomingEvent({
       streamerUserId: streamer.id,

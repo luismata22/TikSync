@@ -282,15 +282,36 @@
             </div>
           </div>
 
-          <!-- Pantalla de Bloqueo cuando el servidor emite `unauthorized` -->
-          <div id="unauthorized-overlay" class="unauthorized-overlay hidden">
+          <!-- Pantalla de Bloqueo por Suscripción (bloqueado por defecto hasta confirmar suscripción activa) -->
+          <div
+            id="unauthorized-overlay"
+            class="unauthorized-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unauthorized-title"
+          >
             <div class="unauthorized-card">
-              <div class="lock-badge">🔒</div>
-              <h2>Acceso Bloqueado</h2>
+              <div id="unauthorized-icon" class="lock-badge">🔒</div>
+              <h2 id="unauthorized-title">Verificando suscripción...</h2>
               <p id="unauthorized-message">
-                Necesitas una suscripción activa en TikSync que incluya Robot Cleaner 3D para jugar.
+                Suscripción inactiva — Activa un plan que incluya este juego en apptiksync.com para habilitar las interacciones en vivo.
               </p>
-              <div class="unauthorized-code" id="unauthorized-code">SUBSCRIPTION_REQUIRED</div>
+              <div id="unauthorized-feedback" class="unauthorized-feedback hidden" role="status" aria-live="polite"></div>
+              <div class="unauthorized-actions">
+                <button id="btn-recheck-subscription" type="button" class="btn-recheck-sub" disabled>
+                  🔄 Verificar Suscripción / Refrescar
+                </button>
+                <a
+                  id="link-go-subscriptions"
+                  href="https://apptiksync.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn-go-subscriptions"
+                >
+                  Ir a Suscripciones ↗
+                </a>
+              </div>
+              <div class="unauthorized-code" id="unauthorized-code">CHECKING_SUBSCRIPTION</div>
             </div>
           </div>
         </main>

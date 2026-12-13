@@ -69,6 +69,12 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
     return 'SABOTAGE';
   }
   const sabotageKeys = new Set([
+    // Tower Battle VS (Equipo 1 / Izquierdo)
+    'TEAM1_ADD_20',
+    'TEAM1_ADD_100',
+    'TEAM1_ADD_500',
+    'TEAM1_MEGA_2000',
+    'TEAM1_ATTACK_RIVAL_300',
     // Robot Cleaner 2D / 3D (Sabotajes)
     'MUD_SPLASH',
     'SOCK_JAM',
@@ -118,6 +124,33 @@ export function buildGameActionShortDetail(
   };
 
   switch (actionKey) {
+    // --- TOWER BATTLE VS: EQUIPO 1 (IZQUIERDO) Y EQUIPO 2 (DERECHO) ---
+    case 'TEAM1_ADD_20':
+    case 'TEAM2_ADD_20': {
+      const pts = readNum('points') ?? 20;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} pts`;
+    }
+    case 'TEAM1_ADD_100':
+    case 'TEAM2_ADD_100': {
+      const pts = readNum('points') ?? 100;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} pts`;
+    }
+    case 'TEAM1_ADD_500':
+    case 'TEAM2_ADD_500': {
+      const pts = readNum('points') ?? 500;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} pts`;
+    }
+    case 'TEAM1_MEGA_2000':
+    case 'TEAM2_MEGA_2000': {
+      const pts = readNum('points') ?? 2000;
+      return `+${Math.max(1, Math.floor(pts)).toLocaleString()} pts`;
+    }
+    case 'TEAM1_ATTACK_RIVAL_300':
+    case 'TEAM2_ATTACK_RIVAL_300': {
+      const dmg = readNum('damage') ?? 300;
+      return `-${Math.max(1, Math.floor(dmg)).toLocaleString()} Rival`;
+    }
+
     // --- ROBOT CLEANER: 5 SABOTAJES ---
     case 'MUD_SPLASH': {
       const dirt = readNum('dirtAmount') ?? 1200;
@@ -259,6 +292,161 @@ export function buildGameActionShortDetail(
 }
 
 export class WebGameBridgeService {
+  private readonly liveAccessCache = new Map<
+    string,
+    { expiresAtMs: number | null; checkedAt: number }
+  >();
+
+  public invalidateAccessCache(userId?: string, gameId?: string): void {
+    if (!userId) {
+      this.liveAccessCache.clear();
+      return;
+    }
+    if (gameId) {
+      this.liveAccessCache.delete(`${userId}:${gameId}`);
+      return;
+    }
+    const prefix = `${userId}:`;
+    for (const key of this.liveAccessCache.keys()) {
+      if (key.startsWith(prefix)) {
+        this.liveAccessCache.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Verificación estricta de suscripción activa para un juego web:
+   * - Permite acceso completo si `user.role === 'ADMIN'`.
+   * - Ejecuta Lazy Expiration y exige una `UserSubscription` en estado `ACTIVE`
+   *   con `expiresAt > now` cuyo plan incluya explícitamente `gameId`.
+   */
+  public async hasStrictActiveGameSubscription(
+    user: { id: string; role: 'ADMIN' | 'STREAMER' },
+    gameId: string,
+  ): Promise<{ hasAccess: boolean; expiresAtMs: number | null }> {
+    if (user.role === 'ADMIN') {
+      return { hasAccess: true, expiresAtMs: null };
+    }
+
+    await subscriptionService.syncExpiredSubscriptions(user.id);
+    const now = new Date();
+
+    const activeSub = await prisma.userSubscription.findFirst({
+      where: {
+        userId: user.id,
+        status: 'ACTIVE',
+        expiresAt: { gt: now },
+        plan: {
+          planGames: {
+            some: { id: gameId },
+          },
+        },
+      },
+      select: {
+        id: true,
+        expiresAt: true,
+      },
+      orderBy: { expiresAt: 'desc' },
+    });
+
+    if (!activeSub || !activeSub.expiresAt) {
+      return { hasAccess: false, expiresAtMs: null };
+    }
+
+    return {
+      hasAccess: true,
+      expiresAtMs: activeSub.expiresAt.getTime(),
+    };
+  }
+
+  /**
+   * Verifica antes de despachar `game:event` o `game:chat` hacia una sala de juego web
+   * que el streamer siga activo y conserve una suscripción ACTIVE (`expiresAt > now`)
+   * para ese `gameId` (o sea `ADMIN`).
+   */
+  public async verifyLiveRoomAccess(
+    userId: string,
+    gameId: string,
+    maxCacheMs = 0,
+  ): Promise<
+    { authorized: true } | { authorized: false; unauthorized: WebGameUnauthorizedPayload }
+  > {
+    const cacheKey = `${userId}:${gameId}`;
+    const nowMs = Date.now();
+
+    if (maxCacheMs > 0) {
+      const cached = this.liveAccessCache.get(cacheKey);
+      if (
+        cached &&
+        nowMs - cached.checkedAt < maxCacheMs &&
+        (cached.expiresAtMs === null || cached.expiresAtMs > nowMs)
+      ) {
+        return { authorized: true };
+      }
+    }
+
+    const [game, user] = await Promise.all([
+      prisma.game.findUnique({
+        where: { id: gameId },
+        select: { id: true, name: true, isActive: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true, isActive: true },
+      }),
+    ]);
+
+    if (!game || !game.isActive) {
+      this.liveAccessCache.delete(cacheKey);
+      return {
+        authorized: false,
+        unauthorized: {
+          code: !game ? 'GAME_NOT_FOUND' : 'GAME_DISABLED',
+          message: 'El juego ya no se encuentra disponible.',
+          gameId,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (!user || !user.isActive) {
+      this.liveAccessCache.delete(cacheKey);
+      return {
+        authorized: false,
+        unauthorized: {
+          code: !user ? 'USER_NOT_FOUND' : 'ACCOUNT_DISABLED',
+          message: 'Tu cuenta no se encuentra activa.',
+          gameId,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    const subCheck = await this.hasStrictActiveGameSubscription(
+      { id: user.id, role: user.role },
+      game.id,
+    );
+
+    if (!subCheck.hasAccess) {
+      this.liveAccessCache.delete(cacheKey);
+      return {
+        authorized: false,
+        unauthorized: {
+          code: 'SUBSCRIPTION_REQUIRED',
+          message: `Suscripción inactiva — Activa un plan que incluya "${game.name}" en apptiksync.com para habilitar las interacciones en vivo.`,
+          gameId: game.id,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    this.liveAccessCache.set(cacheKey, {
+      expiresAtMs: subCheck.expiresAtMs,
+      checkedAt: Date.now(),
+    });
+
+    return { authorized: true };
+  }
   /**
    * Autentica una conexión Socket.IO entrante de un Juego Web.
    * Soporta dos flujos complementarios:
@@ -417,19 +605,25 @@ export class WebGameBridgeService {
       );
     }
 
-    // 3. Validación estricta de suscripción activa (Lazy Expiration incluida) o rol ADMIN
-    const hasAccess = await subscriptionService.userHasGameAccess(
+    // 3. Validación estricta de suscripción activa (`ACTIVE` + `expiresAt > now`) o rol ADMIN
+    this.invalidateAccessCache(resolvedUser.id, game.id);
+    const subCheck = await this.hasStrictActiveGameSubscription(
       { id: resolvedUser.id, role: resolvedUser.role },
       game.id,
     );
 
-    if (!hasAccess) {
+    if (!subCheck.hasAccess) {
       return buildUnauthorized(
         'SUBSCRIPTION_REQUIRED',
-        `No tienes una suscripción activa para jugar "${game.name}". Activa un plan en TikSync para desbloquearlo.`,
+        `Suscripción inactiva — Activa un plan que incluya "${game.name}" en apptiksync.com para habilitar las interacciones en vivo.`,
         game.id,
       );
     }
+
+    this.liveAccessCache.set(`${resolvedUser.id}:${game.id}`, {
+      expiresAtMs: subCheck.expiresAtMs,
+      checkedAt: Date.now(),
+    });
 
     return {
       authorized: true,
@@ -499,22 +693,28 @@ export class WebGameBridgeService {
       };
     }
 
-    const hasAccess = await subscriptionService.userHasGameAccess(
+    this.invalidateAccessCache(user.id, game.id);
+    const subCheck = await this.hasStrictActiveGameSubscription(
       { id: user.id, role: user.role },
       game.id,
     );
 
-    if (!hasAccess) {
+    if (!subCheck.hasAccess) {
       return {
         authorized: false,
         unauthorized: {
           code: 'SUBSCRIPTION_REQUIRED',
-          message: `Tu suscripción para "${game.name}" expiró o no está activa.`,
+          message: `Suscripción inactiva — Activa un plan que incluya "${game.name}" en apptiksync.com para habilitar las interacciones en vivo.`,
           gameId: game.id,
           timestamp: new Date().toISOString(),
         },
       };
     }
+
+    this.liveAccessCache.set(`${user.id}:${game.id}`, {
+      expiresAtMs: subCheck.expiresAtMs,
+      checkedAt: Date.now(),
+    });
 
     const [customConfig, mappings, catalogImages] = await Promise.all([
       prisma.streamerGameConfig.findUnique({
