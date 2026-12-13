@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Versus Arena TikTok — TikSync Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="workspace-shell" class="workspace-shell layout-landscape subscription-locked">
+      <!-- Lienzo Fullscreen Responsive (100vw x 100vh) -->
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+
+      <!-- HUD Superior Configurable (Oculto hasta validar suscripción) -->
+      <header id="hud-top" class="hud-top">
+        <!-- Fila Superior: Wins / Copas y Ronda -->
+        <div class="hud-wins-bar">
+          <span id="conn-dot" class="conn-dot disconnected" title="Estado de conexión TikSync"></span>
+          <span id="hud-wins-summary" class="hud-wins-summary">🏆 WINS: 0 - 0</span>
+          <span class="hud-sep">•</span>
+          <span id="hud-round-label" class="hud-round-pill">RONDA 1</span>
+          <span class="hud-sep">•</span>
+          <span id="hud-target-wins-label" class="hud-target-pill">META: 10 WINS</span>
+        </div>
+
+        <!-- Marcador Gigante Central: [4,550] VS [4,316] -->
+        <div class="hud-scoreboard">
+          <div class="hud-team-side team-left">
+            <div class="hud-team-name-row">
+              <span id="hud-crown-1" class="hud-crown" aria-hidden="true">👑</span>
+              <span id="hud-team1-label" class="hud-team-name">MESSI</span>
+            </div>
+            <div id="hud-team1-score" class="hud-score-giant">0</div>
+          </div>
+
+          <div class="hud-vs-center">
+            <div class="hud-vs-badge">VS</div>
+            <div id="hud-chat-hint" class="hud-chat-hint">💬 Escribe "MESSI" o "CR7" (+4)</div>
+          </div>
+
+          <div class="hud-team-side team-right">
+            <div class="hud-team-name-row">
+              <span id="hud-team2-label" class="hud-team-name">CR7</span>
+              <span id="hud-crown-2" class="hud-crown" aria-hidden="true">👑</span>
+            </div>
+            <div id="hud-team2-score" class="hud-score-giant">0</div>
+          </div>
+        </div>
+
+        <!-- Barra de Progreso Dinámica del Empuje del Balón -->
+        <div class="hud-tug-progress-wrap">
+          <div class="hud-tug-labels">
+            <span id="hud-goal-left" class="hud-goal-tag team1-tag">◀ GOL / WIN</span>
+            <span id="hud-push-status" class="hud-push-status">EMPATE · META EMPUJE: 5K</span>
+            <span id="hud-goal-right" class="hud-goal-tag team2-tag">GOL / WIN ▶</span>
+          </div>
+          <div class="hud-tug-track">
+            <div id="hud-tug-fill-left" class="hud-tug-fill-left" style="width: 0%"></div>
+            <div id="hud-tug-fill-right" class="hud-tug-fill-right" style="width: 0%"></div>
+            <div class="hud-tug-center-tick"></div>
+            <div id="hud-tug-knob" class="hud-tug-knob" style="left: 50%"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Columna Exterior Izquierda de Regalos (Equipo 1) -->
+      <aside id="gifts-left" class="gifts-column gifts-left" aria-label="Regalos Equipo 1">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-team1-title" class="gifts-col-title">MESSI</span>
+        </div>
+        <div class="gifts-chat-card">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-team1-kw">"MESSI"</strong>
+            <span id="gifts-chat-team1-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-team1-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Columna Exterior Derecha de Regalos (Equipo 2) -->
+      <aside id="gifts-right" class="gifts-column gifts-right" aria-label="Regalos Equipo 2">
+        <div class="gifts-col-header">
+          <span class="gifts-col-dot"></span>
+          <span id="overlay-team2-title" class="gifts-col-title">CR7</span>
+        </div>
+        <div class="gifts-chat-card">
+          <span class="gifts-chat-icon">💬</span>
+          <div class="gifts-chat-copy">
+            <strong id="gifts-chat-team2-kw">"CR7"</strong>
+            <span id="gifts-chat-team2-pts">+4 pts</span>
+          </div>
+        </div>
+        <div id="overlay-team2-list" class="gifts-rule-list"></div>
+      </aside>
+
+      <!-- Pila de Alertas de Eventos / Regalos Grandes -->
+      <div id="alerts-stack" class="alerts-stack" aria-live="polite"></div>
+
+      <!-- Banner Central de Victoria de Ronda / Campeón -->
+      <div id="celebration-banner" class="celebration-banner hidden">
+        <div id="celebration-badge" class="celebration-badge">🏆 ¡WIN ANOTADO!</div>
+        <h2 id="celebration-title" class="celebration-title">¡MESSI GANA LA RONDA!</h2>
+        <p id="celebration-subtitle" class="celebration-subtitle">Preparando siguiente ronda...</p>
+      </div>
+
+      <!-- Controles Flotantes Discretos (Ocultables con Tecla H para OBS) -->
+      <div id="corner-controls" class="corner-controls hidden">
+        <button
+          id="btn-open-panel"
+          class="ctrl-btn ctrl-primary"
+          type="button"
+          title="Abrir Panel de Streamer (Tecla P)"
+        >
+          <span>⚙️</span>
+          <span class="ctrl-label">Panel</span>
+        </button>
+        <button
+          id="btn-toggle-overlay"
+          class="ctrl-btn"
+          type="button"
+          title="Mostrar/Ocultar Regalos (Tecla O)"
+        >
+          <span id="overlay-icon">👁️</span>
+          <span class="ctrl-label">Regalos</span>
+        </button>
+        <button
+          id="btn-toggle-mute"
+          class="ctrl-btn"
+          type="button"
+          title="Silenciar/Activar Sonido (Tecla M)"
+        >
+          <span id="mute-icon">🔊</span>
+        </button>
+        <button id="btn-quick-round" class="ctrl-btn" type="button" title="Reiniciar Ronda Actual">
+          <span>🔄</span>
+        </button>
+      </div>
+
+      <!-- Modal / Panel de Configuración en Vivo del Streamer -->
+      <div id="streamer-panel-backdrop" class="panel-backdrop hidden">
+        <div class="streamer-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+          <div class="panel-header">
+            <div>
+              <h2 id="panel-title" class="panel-title">⚔️ Versus Arena TikTok — Panel Streamer</h2>
+              <p id="panel-conn-summary" class="panel-subtitle">Verificando conexión...</p>
+            </div>
+            <button id="btn-close-panel" class="btn-icon-close" type="button" aria-label="Cerrar panel">
+              ✕
+            </button>
+          </div>
+
+          <div class="panel-body">
+            <!-- Sección 1: Temas y Personajes Intercambiables al Instante -->
+            <section class="panel-section">
+              <h3 class="section-heading">🎭 Personajes y Temas (Cambio Instantáneo)</h3>
+              <div class="theme-grid" id="theme-selector-grid">
+                <button type="button" class="theme-card active" data-theme="football">
+                  <span class="theme-card-icon">⚽</span>
+                  <strong>Fútbol</strong>
+                  <small>Messi #10 vs CR7 #7</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="gender">
+                  <span class="theme-card-icon">💖</span>
+                  <strong>Género</strong>
+                  <small>Chibi Girl vs Boy</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="flags">
+                  <span class="theme-card-icon">🏳️</span>
+                  <strong>Banderas</strong>
+                  <small>Países Ondeando</small>
+                </button>
+                <button type="button" class="theme-card" data-theme="anime">
+                  <span class="theme-card-icon">⚡</span>
+                  <strong>Anime</strong>
+                  <small>Leyendas &amp; Ninjas</small>
+                </button>
+              </div>
+
+              <!-- Sub-opciones Fútbol -->
+              <div id="subopt-football" class="theme-suboptions">
+                <span class="subopt-label">Equipación:</span>
+                <button type="button" class="subopt-chip" data-football-kit="national">
+                  🇦🇷 Argentina vs 🇵🇹 Portugal
+                </button>
+                <button type="button" class="subopt-chip" data-football-kit="club">
+                  🔵🔴 Barça vs ⚪👑 Real Madrid
+                </button>
+              </div>
+
+              <!-- Sub-opciones Banderas -->
+              <div id="subopt-flags" class="theme-suboptions hidden">
+                <div class="flags-pickers-row">
+                  <label class="flag-select-group">
+                    <span>Bandera Izquierda (Equipo 1)</span>
+                    <select id="select-flag-1" class="text-input"></select>
+                  </label>
+                  <label class="flag-select-group">
+                    <span>Bandera Derecha (Equipo 2)</span>
+                    <select id="select-flag-2" class="text-input"></select>
+                  </label>
+                </div>
+                <div class="preset-row">
+                  <span class="preset-label">Clásicos:</span>
+                  <button type="button" class="preset-chip" data-flag-pair="VE,CO">🇻🇪 VE vs 🇨🇴 CO</button>
+                  <button type="button" class="preset-chip" data-flag-pair="AR,BR">🇦🇷 AR vs 🇧🇷 BR</button>
+                  <button type="button" class="preset-chip" data-flag-pair="MX,ES">🇲🇽 MX vs 🇪🇸 ES</button>
+                </div>
+              </div>
+
+              <!-- Sub-opciones Anime -->
+              <div id="subopt-anime" class="theme-suboptions hidden">
+                <span class="subopt-label">Duelo Anime:</span>
+                <button type="button" class="subopt-chip" data-anime-style="saiyan">
+                  🔥 Saiyajin (Goku vs Vegeta)
+                </button>
+                <button type="button" class="subopt-chip" data-anime-style="ninja">
+                  🥷 Ninjas (Rojo vs Azul)
+                </button>
+              </div>
+
+              <!-- Presets Rápidos de Duelo Completo (Tema + Textos + Colores) -->
+              <div class="preset-row" style="margin-top: 10px">
+                <span class="preset-label">Duelos rápidos:</span>
+                <button type="button" class="preset-chip" data-matchup="messi-cr7">⚽ MESSI vs CR7</button>
+                <button type="button" class="preset-chip" data-matchup="girls-boys">💖 GIRLS vs BOYS</button>
+                <button type="button" class="preset-chip" data-matchup="ve-co">🇻🇪 VE vs CO</button>
+                <button type="button" class="preset-chip" data-matchup="goku-vegeta">⚡ GOKU vs VEGETA</button>
+                <button type="button" class="preset-chip" data-matchup="13-22">🔥 13 vs 22</button>
+              </div>
+            </section>
+
+            <!-- Sección 2: Textos Configurables y Colores -->
+            <section class="panel-section">
+              <h3 class="section-heading">✏️ Nombres de Equipos, Palabras Clave y Colores</h3>
+              <div class="teams-config-grid">
+                <div class="team-config-box">
+                  <label class="field-label" for="input-team1-label">
+                    Equipo 1 (Izquierdo · Palabra Clave Chat)
+                  </label>
+                  <div class="team-input-row">
+                    <input
+                      id="input-team1-label"
+                      type="text"
+                      maxlength="18"
+                      placeholder="MESSI"
+                      class="text-input"
+                    />
+                    <input
+                      id="input-team1-color"
+                      type="color"
+                      value="#ff2e5b"
+                      class="color-input"
+                      title="Color Equipo 1"
+                    />
+                  </div>
+                  <div class="swatch-row" data-team="1">
+                    <button type="button" class="swatch-btn" data-color="#ff2e5b" style="background:#ff2e5b"></button>
+                    <button type="button" class="swatch-btn" data-color="#f97316" style="background:#f97316"></button>
+                    <button type="button" class="swatch-btn" data-color="#ec4899" style="background:#ec4899"></button>
+                    <button type="button" class="swatch-btn" data-color="#facc15" style="background:#facc15"></button>
+                    <button type="button" class="swatch-btn" data-color="#38bdf8" style="background:#38bdf8"></button>
+                  </div>
+                </div>
+
+                <div class="team-config-box">
+                  <label class="field-label" for="input-team2-label">
+                    Equipo 2 (Derecho · Palabra Clave Chat)
+                  </label>
+                  <div class="team-input-row">
+                    <input
+                      id="input-team2-label"
+                      type="text"
+                      maxlength="18"
+                      placeholder="CR7"
+                      class="text-input"
+                    />
+                    <input
+                      id="input-team2-color"
+                      type="color"
+                      value="#1e90ff"
+                      class="color-input"
+                      title="Color Equipo 2"
+                    />
+                  </div>
+                  <div class="swatch-row" data-team="2">
+                    <button type="button" class="swatch-btn" data-color="#1e90ff" style="background:#1e90ff"></button>
+                    <button type="button" class="swatch-btn" data-color="#06b6d4" style="background:#06b6d4"></button>
+                    <button type="button" class="swatch-btn" data-color="#22c55e" style="background:#22c55e"></button>
+                    <button type="button" class="swatch-btn" data-color="#8b5cf6" style="background:#8b5cf6"></button>
+                    <button type="button" class="swatch-btn" data-color="#ef4444" style="background:#ef4444"></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 3: Metas de Puntos y Wins -->
+            <section class="panel-section">
+              <h3 class="section-heading">🎯 Meta de Empuje por Ronda y Wins</h3>
+              <div class="rules-grid">
+                <div class="field-group">
+                  <label class="field-label" for="input-chat-points">Puntos por Chat</label>
+                  <input id="input-chat-points" type="number" min="1" max="500" step="1" class="text-input" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-round-goal">Meta Puntos / Ronda</label>
+                  <input id="input-round-goal" type="number" min="100" max="500000" step="100" class="text-input" />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="input-target-wins">Meta Wins (1-50)</label>
+                  <div class="stepper-row">
+                    <button id="btn-wins-dec" type="button" class="stepper-btn">−</button>
+                    <input
+                      id="input-target-wins"
+                      type="number"
+                      min="1"
+                      max="50"
+                      step="1"
+                      class="text-input stepper-input"
+                    />
+                    <button id="btn-wins-inc" type="button" class="stepper-btn">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preset-row">
+                <span class="preset-label">Metas rápidas:</span>
+                <button type="button" class="preset-chip" data-goal="1000">1,000</button>
+                <button type="button" class="preset-chip" data-goal="5000">5,000</button>
+                <button type="button" class="preset-chip" data-goal="10000">10,000</button>
+                <button type="button" class="preset-chip" data-goal="25000">25,000</button>
+              </div>
+
+              <div class="toggles-row">
+                <label class="toggle-item">
+                  <input id="chk-show-overlay" type="checkbox" checked />
+                  <span>Mostrar columnas laterales de Regalos</span>
+                </label>
+                <label class="toggle-item">
+                  <input id="chk-sound-enabled" type="checkbox" checked />
+                  <span>Sonidos sintetizados (Web Audio)</span>
+                </label>
+              </div>
+            </section>
+
+            <!-- Sección 4: Simulador Rápido (solo activo con suscripción válida) -->
+            <section id="simulator-section" class="panel-section hidden">
+              <h3 class="section-heading">🧪 Simulador Rápido (Chat y Regalos)</h3>
+              <div class="sim-chat-row">
+                <button id="btn-sim-chat-1" type="button" class="sim-btn sim-team1">
+                  💬 Chat "<span id="sim-kw-1">MESSI</span>" (+<span id="sim-pts-1">4</span>)
+                </button>
+                <button id="btn-sim-chat-2" type="button" class="sim-btn sim-team2">
+                  💬 Chat "<span id="sim-kw-2">CR7</span>" (+<span id="sim-pts-2">4</span>)
+                </button>
+              </div>
+
+              <div class="sim-gifts-grid">
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-1">Acciones Equipo 1</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_PUSH_20">+20</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_PUSH_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_MEGA_PUSH_500">+500 👑</button>
+                    <button type="button" class="sim-chip sim-team1" data-sim-action="TEAM1_ULTIMATE_2000">+2K 💥</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="TEAM1_SABOTAGE_OPPONENT_300">
+                      🎉 -300 Rival
+                    </button>
+                  </div>
+                </div>
+                <div class="sim-team-col">
+                  <div class="sim-col-label" id="sim-col-label-2">Acciones Equipo 2</div>
+                  <div class="sim-btn-wrap">
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_PUSH_20">+20</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_PUSH_100">+100 ⚡</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_MEGA_PUSH_500">+500 👑</button>
+                    <button type="button" class="sim-chip sim-team2" data-sim-action="TEAM2_ULTIMATE_2000">+2K 💥</button>
+                    <button type="button" class="sim-chip sim-attack" data-sim-action="TEAM2_SABOTAGE_OPPONENT_300">
+                      🎉 -300 Rival
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sección 5: Controles de Partida y OBS -->
+            <section class="panel-section">
+              <div class="actions-grid">
+                <button id="btn-restart-round" type="button" class="action-btn btn-warn">🔄 Reiniciar Ronda</button>
+                <button id="btn-reset-wins" type="button" class="action-btn btn-danger">🏆 Reiniciar Wins</button>
+                <button id="btn-sync-rules" type="button" class="action-btn btn-secondary">📡 Sincronizar Reglas</button>
+                <button id="btn-copy-obs" type="button" class="action-btn btn-secondary">📋 Copiar URL OBS</button>
+              </div>
+              <p class="hotkeys-note">
+                Atajos: <kbd>P</kbd> Panel · <kbd>O</kbd> Regalos · <kbd>M</kbd> Mute · <kbd>H</kbd> Ocultar botones · <kbd>1</kbd>/<kbd>2</kbd> Chat demo
+              </p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pantalla de Bloqueo Estricto por Suscripción Inactiva -->
+      <div
+        id="unauthorized-overlay"
+        class="unauthorized-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="unauthorized-title"
+      >
+        <div class="unauthorized-card">
+          <div id="unauthorized-icon" class="unauthorized-icon">🔒</div>
+          <h2 id="unauthorized-title">Verificando suscripción...</h2>
+          <p id="unauthorized-message">
+            Suscripción Inactiva - Activa un plan que incluya Versus Arena en apptiksync.com
+          </p>
+          <div id="unauthorized-feedback" class="unauthorized-feedback hidden" role="status" aria-live="polite"></div>
+          <div class="unauthorized-actions">
+            <button id="btn-recheck-subscription" type="button" class="btn-recheck-sub" disabled>
+              🔄 Verificar Suscripción / Refrescar
+            </button>
+            <a
+              id="link-go-subscriptions"
+              href="https://apptiksync.com/dashboard?tab=subscriptions"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-go-subscriptions"
+            >
+              Ver Planes / Suscripciones ↗
+            </a>
+          </div>
+          <div id="unauthorized-code" class="unauthorized-code">CHECKING_SUBSCRIPTION</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
