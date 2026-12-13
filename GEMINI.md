@@ -59,6 +59,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
    - Autenticación Social OAuth 2.0 y Sesiones (dinámica): `enableGoogleAuth` (Boolean default `true`), `enableDiscordAuth` (Boolean default `true`), `sessionExpirationMinutes` (Int default `120` = 2 horas), `googleClientId`, `googleClientSecret` (secreto), `discordClientId`, `discordClientSecret` (secreto).
    - Pasarelas de Pago: `paypalClientId`, `paypalClientSecret` (secreto), `paypalMode` (`SANDBOX` | `LIVE`), `binancePayApiKey`, `binancePaySecretKey` (secreto).
    - Integración Roblox Open Cloud (Imágenes Automáticas): `robloxOpenCloudKey` (secreto blindado, nunca expuesto al frontend), `robloxCreatorType` (`"USER"` | `"GROUP"`, por defecto `"USER"`), `robloxCreatorId` (ID numérico del usuario o grupo creador en Roblox).
+   - Conexión TikTok Live (Euler Stream y Sesión +18): `tiktokSignApiKey` (secreto blindado, API Key de Euler Stream `SIGN_API_KEY` leída dinámicamente al conectar o sincronizar regalos con respaldo en `.env`), `tiktokSessionId` (secreto blindado, cookie `sessionId` opcional de respaldo para directos con restricción de edad +18).
    - `createdAt`, `updatedAt`.
 
 3. **`Game`**:
@@ -149,7 +150,7 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   - `GET /api/auth/oauth/:provider` y `GET /api/auth/oauth/:provider/callback`: flujo OAuth 2.0 completo con estado anti-CSRF, creación/vinculación de cuenta con alias único y envío automático de la plantilla `WELCOME` al crearse la cuenta por primera vez.
 - **Plataforma Pública, Admin y Correos Dinámicos (`src/routes/platform.routes.ts`, `src/routes/adminPlatform.routes.ts`, `src/services/emailService.ts`)**:
   - `GET /api/platform/public`: entrega únicamente Términos y Condiciones vigentes y redes sociales activas al Registro y al Sidebar.
-  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, `trialWarningDaysBefore`, OAuth, pasarelas de pago, Roblox Open Cloud (`robloxOpenCloudKey`, `robloxCreatorType`, `robloxCreatorId`), Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`, `hasRobloxOpenCloudKey`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
+  - `GET /api/admin/platform` y `PUT /api/admin/platform` (`requireAdmin`): gestión en caliente de SMTP, `trialWarningDaysBefore`, OAuth, pasarelas de pago, Conexión TikTok Live (`tiktokSignApiKey`, `tiktokSessionId` con opciones de limpieza `clearTiktokSignApiKey`/`clearTiktokSessionId`), Roblox Open Cloud (`robloxOpenCloudKey`, `robloxCreatorType`, `robloxCreatorId`), Términos y Condiciones y redes sociales; **blindaje de secretos** devolviendo solo indicadores booleanos (`hasSmtpPass`, `hasGoogleClientSecret`, `hasDiscordClientSecret`, `hasPaypalClientSecret`, `hasBinancePaySecretKey`, `hasRobloxOpenCloudKey`, `hasTiktokSignApiKey`, `hasTiktokSessionId`) y preservando los valores en base de datos si llegan vacíos o enmascarados.
   - `POST /api/admin/platform/test-email` (`requireAdmin`): valida y envía un correo real de prueba con la configuración SMTP activa.
   - **Plantillas de Correo Editables y Motor Unificado (`src/services/email/`)**:
     - Endpoints Admin: `GET /api/admin/platform/email-templates`, `PATCH /api/admin/platform/email-templates/:key` (toggle `isActive` y edición de `subject`/`bodyHtml`), `POST /api/admin/platform/email-templates/:key/restore` (restaurar original) y `POST /api/admin/platform/email-templates/:key/test` (envío de prueba real con datos ficticios).
@@ -243,10 +244,11 @@ Al iniciar conexión con SQLite se ejecuta automáticamente `PRAGMA journal_mode
   5. **Comunidad y Novedades**:
      - *Mejoras y Errores* (`AdminFeedbackPage.tsx`): Badge numérico en tiempo real de reportes `OPEN`, filtros y notas administrativas.
      - *Novedades / Anuncios* (`AdminAnnouncementsPage.tsx`): CRUD completo de publicaciones y changelog.
-  6. **Configuración de Plataforma (`AdminPlatformPanel.tsx` dividida en 5 submenús independientes)**:
+  6. **Configuración de Plataforma (`AdminPlatformPanel.tsx` dividida en 6 submenús independientes)**:
      - *General y Marca*: Editor Markdown con vista previa de Términos y Condiciones + Redes Sociales Oficiales.
      - *Autenticación y Sesiones*: Interruptores `enableGoogleAuth` / `enableDiscordAuth`, credenciales OAuth 2.0 y configuración de `sessionExpirationMinutes` en minutos u horas con accesos rápidos.
      - *Correo (SMTP y Plantillas)*: Credenciales SMTP, `trialWarningDaysBefore`, prueba de envío y `AdminEmailTemplatesSection.tsx` (10 plantillas editables/activables).
+     - *TikTok Live (Euler Stream)*: `tiktokSignApiKey` (`SIGN_API_KEY` con ayuda de `eulerstream.com`) y `tiktokSessionId` (`sessionId` opcional para directos +18), con indicadores de estado (`Configurada`/`Sin configurar`) y opción de limpieza segura.
      - *Integración Roblox (Open Cloud)*: `robloxOpenCloudKey`, `robloxCreatorType` y `robloxCreatorId`.
      - *Pasarelas y Webhooks*: Credenciales PayPal / Binance Pay + URLs copiables de webhooks (`/api/webhooks/paypal`, `/api/webhooks/binance-pay`).
 - **`/dashboard` (`STREAMER`, accesible también por `ADMIN`)** — renderizado dinámicamente según `user.allowedMenus`, con posicionamiento multi-juego (`WEB` + `ROBLOX`) en textos, tutoriales y traducciones (`es.ts` / `en.ts`), y botón discreto **`? Ver Tutorial`** (`TutorialButton.tsx` + `data/streamerTutorials.ts`) en la cabecera de cada sección:

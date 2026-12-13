@@ -15,6 +15,7 @@ import {
   CloudUpload,
   Copy,
   CreditCard,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
@@ -24,11 +25,14 @@ import {
   Lock,
   Mail,
   Pencil,
+  Radio,
+  RotateCcw,
   Save,
   Send,
   Share2,
   ShieldCheck,
   Timer,
+  Trash2,
   Webhook,
 } from 'lucide-react';
 import { API_BASE_URL, api } from '../lib/api';
@@ -36,7 +40,7 @@ import { useTranslation } from '../i18n';
 import { useTikSyncStore } from '../store/useTikSyncStore';
 import { AdminEmailTemplatesSection } from './AdminEmailTemplatesSection';
 
-export type PlatformConfigSection = 'general' | 'auth' | 'email' | 'roblox' | 'payments';
+export type PlatformConfigSection = 'general' | 'auth' | 'email' | 'tiktok' | 'roblox' | 'payments';
 
 interface AdminPlatformPanelProps {
   section?: PlatformConfigSection;
@@ -50,6 +54,8 @@ interface SecretFlags {
   hasPaypalClientSecret: boolean;
   hasBinancePaySecretKey: boolean;
   hasRobloxOpenCloudKey: boolean;
+  hasTiktokSignApiKey: boolean;
+  hasTiktokSessionId: boolean;
 }
 
 const INITIAL_SECRET_FLAGS: SecretFlags = {
@@ -59,6 +65,8 @@ const INITIAL_SECRET_FLAGS: SecretFlags = {
   hasPaypalClientSecret: false,
   hasBinancePaySecretKey: false,
   hasRobloxOpenCloudKey: false,
+  hasTiktokSignApiKey: false,
+  hasTiktokSessionId: false,
 };
 
 function SecretStatusBadge({ configured }: { configured: boolean }) {
@@ -120,6 +128,14 @@ export function AdminPlatformPanel({
       ),
       tabLabel: t('nav.admin.platformEmail'),
     },
+    tiktok: {
+      title: tr('Conexión TikTok Live (Euler Stream)', 'TikTok Live Connection (Euler Stream)'),
+      subtitle: tr(
+        'Configura tu API Key de Euler Stream para firmar peticiones de TikTok Live y una cookie sessionId opcional para directos +18.',
+        'Configure your Euler Stream API Key to sign TikTok Live requests and an optional sessionId cookie for 18+ livestreams.',
+      ),
+      tabLabel: t('nav.admin.platformTiktok'),
+    },
     roblox: {
       title: t('nav.admin.platformRoblox'),
       subtitle: tr(
@@ -167,7 +183,13 @@ export function AdminPlatformPanel({
   const [testEmailRecipient, setTestEmailRecipient] = useState('');
   const [isTestingEmail, setIsTestingEmail] = useState(false);
 
-  // 4. Integración Roblox Open Cloud
+  // 4. Conexión TikTok Live (Euler Stream & Sesión +18)
+  const [tiktokSignApiKey, setTiktokSignApiKey] = useState('');
+  const [clearTiktokSignApiKey, setClearTiktokSignApiKey] = useState(false);
+  const [tiktokSessionId, setTiktokSessionId] = useState('');
+  const [clearTiktokSessionId, setClearTiktokSessionId] = useState(false);
+
+  // 5. Integración Roblox Open Cloud
   const [robloxOpenCloudKey, setRobloxOpenCloudKey] = useState('');
   const [robloxCreatorType, setRobloxCreatorType] = useState<RobloxCreatorType>('USER');
   const [robloxCreatorId, setRobloxCreatorId] = useState('');
@@ -228,6 +250,8 @@ export function AdminPlatformPanel({
       hasPaypalClientSecret: cfg.hasPaypalClientSecret,
       hasBinancePaySecretKey: cfg.hasBinancePaySecretKey,
       hasRobloxOpenCloudKey: cfg.hasRobloxOpenCloudKey,
+      hasTiktokSignApiKey: cfg.hasTiktokSignApiKey,
+      hasTiktokSessionId: cfg.hasTiktokSessionId,
     });
 
     setSmtpPass('');
@@ -236,6 +260,10 @@ export function AdminPlatformPanel({
     setPaypalClientSecret('');
     setBinancePaySecretKey('');
     setRobloxOpenCloudKey('');
+    setTiktokSignApiKey('');
+    setClearTiktokSignApiKey(false);
+    setTiktokSessionId('');
+    setClearTiktokSessionId(false);
   };
 
   const fetchConfig = async (): Promise<void> => {
@@ -331,6 +359,19 @@ export function AdminPlatformPanel({
           smtpFrom: smtpFrom.trim() || null,
           adminNotificationEmail: adminNotificationEmail.trim() || null,
           trialWarningDaysBefore: parsedTrialWarningDays,
+        });
+      } else if (section === 'tiktok') {
+        updated = await api.adminUpdatePlatformConfig({
+          ...(tiktokSignApiKey.trim()
+            ? { tiktokSignApiKey: tiktokSignApiKey.trim() }
+            : clearTiktokSignApiKey
+              ? { clearTiktokSignApiKey: true }
+              : {}),
+          ...(tiktokSessionId.trim()
+            ? { tiktokSessionId: tiktokSessionId.trim() }
+            : clearTiktokSessionId
+              ? { clearTiktokSessionId: true }
+              : {}),
         });
       } else if (section === 'roblox') {
         updated = await api.adminUpdatePlatformConfig({
@@ -444,10 +485,10 @@ export function AdminPlatformPanel({
         </button>
       </div>
 
-      {/* Pestañas rápidas entre las 5 subsecciones */}
+      {/* Pestañas rápidas entre las 6 subsecciones */}
       {onChangeSection && (
         <div className="flex flex-wrap gap-1.5 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-1.5">
-          {(['general', 'auth', 'email', 'roblox', 'payments'] as const).map((key) => {
+          {(['general', 'auth', 'email', 'tiktok', 'roblox', 'payments'] as const).map((key) => {
             const active = section === key;
             return (
               <button
@@ -1194,7 +1235,236 @@ export function AdminPlatformPanel({
       )}
 
       {/* =================================================================== */}
-      {/* SUBSECCIÓN 4: Integración Roblox (Open Cloud)                       */}
+      {/* SUBSECCIÓN 4: Conexión TikTok Live (Euler Stream)                   */}
+      {/* =================================================================== */}
+      {section === 'tiktok' && (
+        <section className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+          <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/15 text-fuchsia-300">
+                <Radio className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  {tr(
+                    'Conexión TikTok Live (Euler Stream)',
+                    'TikTok Live Connection (Euler Stream)',
+                  )}
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  {tr(
+                    'Las credenciales guardadas aquí se aplican en tiempo real al conectar transmisiones en vivo y sincronizar regalos, con respaldo en variables de entorno.',
+                    'Credentials saved here apply dynamically when connecting livestreams and syncing gifts, with environment variables as fallback.',
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
+                secretFlags.hasTiktokSignApiKey && !clearTiktokSignApiKey
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'border-zinc-700 bg-zinc-950 text-zinc-400'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {secretFlags.hasTiktokSignApiKey && !clearTiktokSignApiKey
+                ? tr('Configurada', 'Configured')
+                : tr('Sin configurar', 'Not configured')}
+            </span>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            {/* Euler Stream Sign API Key */}
+            <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950/75 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-zinc-200">
+                  {tr('Euler Stream Sign API Key', 'Euler Stream Sign API Key')} (
+                  <code className="text-fuchsia-300">SIGN_API_KEY</code>)
+                </label>
+
+                <div className="flex items-center gap-2">
+                  {clearTiktokSignApiKey ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                      {tr('Se eliminará al guardar', 'Will clear on save')}
+                    </span>
+                  ) : secretFlags.hasTiktokSignApiKey ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <Lock className="h-2.5 w-2.5" />
+                      {tr('Configurada', 'Configured')}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
+                      {tr('Sin configurar', 'Not configured')}
+                    </span>
+                  )}
+
+                  {secretFlags.hasTiktokSignApiKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearTiktokSignApiKey((prev) => !prev);
+                        setTiktokSignApiKey('');
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
+                        clearTiktokSignApiKey
+                          ? 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white'
+                          : 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                      }`}
+                    >
+                      {clearTiktokSignApiKey ? (
+                        <>
+                          <RotateCcw className="h-2.5 w-2.5" />
+                          {tr('Deshacer', 'Undo')}
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 className="h-2.5 w-2.5" />
+                          {tr('Limpiar', 'Clear')}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={tiktokSignApiKey}
+                onChange={(e) => {
+                  setTiktokSignApiKey(e.target.value);
+                  if (e.target.value.trim().length > 0 && clearTiktokSignApiKey) {
+                    setClearTiktokSignApiKey(false);
+                  }
+                }}
+                placeholder={
+                  secretFlags.hasTiktokSignApiKey && !clearTiktokSignApiKey
+                    ? tr(
+                        '•••••••••••• (vacío para conservar la actual)',
+                        '•••••••••••• (leave blank to keep current)',
+                      )
+                    : tr(
+                        'Pega aquí tu API Key de Euler Stream',
+                        'Paste your Euler Stream API Key here',
+                      )
+                }
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-fuchsia-400 focus:outline-none"
+              />
+
+              <p className="text-[11px] leading-relaxed text-zinc-400">
+                {tr(
+                  'Firma las peticiones a TikTok Live sin restricciones de plan compartido. Puedes obtener tu clave gratuita en ',
+                  'Signs TikTok Live requests without shared plan limits. You can get a free key at ',
+                )}
+                <a
+                  href="https://www.eulerstream.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 hover:text-cyan-200"
+                >
+                  eulerstream.com
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                .
+              </p>
+            </div>
+
+            {/* TikTok Session ID (+18) */}
+            <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950/75 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-zinc-200">
+                  {tr(
+                    'TikTok Session ID',
+                    'TikTok Session ID',
+                  )}{' '}
+                  (
+                  <code className="text-cyan-300">sessionId</code> —{' '}
+                  {tr('Opcional para directos +18', 'Optional for 18+ lives')})
+                </label>
+
+                <div className="flex items-center gap-2">
+                  {clearTiktokSessionId ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                      {tr('Se eliminará al guardar', 'Will clear on save')}
+                    </span>
+                  ) : secretFlags.hasTiktokSessionId ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <Lock className="h-2.5 w-2.5" />
+                      {tr('Configurada', 'Configured')}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-400">
+                      {tr('Sin configurar', 'Not configured')}
+                    </span>
+                  )}
+
+                  {secretFlags.hasTiktokSessionId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearTiktokSessionId((prev) => !prev);
+                        setTiktokSessionId('');
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
+                        clearTiktokSessionId
+                          ? 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white'
+                          : 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                      }`}
+                    >
+                      {clearTiktokSessionId ? (
+                        <>
+                          <RotateCcw className="h-2.5 w-2.5" />
+                          {tr('Deshacer', 'Undo')}
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 className="h-2.5 w-2.5" />
+                          {tr('Limpiar', 'Clear')}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={tiktokSessionId}
+                onChange={(e) => {
+                  setTiktokSessionId(e.target.value);
+                  if (e.target.value.trim().length > 0 && clearTiktokSessionId) {
+                    setClearTiktokSessionId(false);
+                  }
+                }}
+                placeholder={
+                  secretFlags.hasTiktokSessionId && !clearTiktokSessionId
+                    ? tr(
+                        '•••••••••••• (vacío para conservar el actual)',
+                        '•••••••••••• (leave blank to keep current)',
+                      )
+                    : tr(
+                        'Opcional: pega el valor de la cookie sessionid de TikTok',
+                        'Optional: paste the TikTok sessionid cookie value',
+                      )
+                }
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400 focus:outline-none"
+              />
+
+              <p className="text-[11px] leading-relaxed text-zinc-400">
+                {tr(
+                  'Cookie de respaldo opcional para permitir conectar transmisiones de TikTok Live marcadas con restricción de edad (+18). Nunca se expone en el frontend.',
+                  'Optional fallback cookie to allow connecting to age-restricted (+18) TikTok livestreams. Never exposed to the frontend.',
+                )}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =================================================================== */}
+      {/* SUBSECCIÓN 5: Integración Roblox (Open Cloud)                       */}
       {/* =================================================================== */}
       {section === 'roblox' && (
         <section className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">

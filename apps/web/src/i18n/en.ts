@@ -115,6 +115,7 @@ export const en: Record<TranslationKey, string> = {
   'nav.admin.platformGeneral': 'General & Brand',
   'nav.admin.platformAuth': 'Authentication & Sessions',
   'nav.admin.platformEmail': 'Email (SMTP & Templates)',
+  'nav.admin.platformTiktok': 'TikTok Live (Euler Stream)',
   'nav.admin.platformRoblox': 'Roblox Integration (Open Cloud)',
   'nav.admin.platformGateways': 'Gateways & Webhooks',
 

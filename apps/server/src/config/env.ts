@@ -24,7 +24,9 @@ const EnvSchema = z.object({
     .min(16, 'JWT_SECRET debe tener al menos 16 caracteres')
     .default('tiksync-dev-jwt-secret-cambia-esto-en-produccion'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  SIGN_API_KEY: z.string().optional().default(''),
   TIKTOK_SIGN_API_KEY: z.string().optional().default(''),
+  TIKTOK_SESSION_ID: z.string().optional().default(''),
   ROBLOX_OPEN_CLOUD_API_KEY: z.string().optional().default(''),
 
   // OAuth 2.0 (Google & Discord)

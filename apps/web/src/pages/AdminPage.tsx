@@ -11,6 +11,7 @@ import {
   Mail,
   Megaphone,
   MessageSquareWarning,
+  Radio,
   Receipt,
   Settings,
   ShieldCheck,
@@ -49,6 +50,7 @@ export type AdminTab =
   | 'platform-general'
   | 'platform-auth'
   | 'platform-email'
+  | 'platform-tiktok'
   | 'platform-roblox'
   | 'platform-payments';
 
@@ -66,6 +68,7 @@ const VALID_ADMIN_TABS: readonly AdminTab[] = [
   'platform-general',
   'platform-auth',
   'platform-email',
+  'platform-tiktok',
   'platform-roblox',
   'platform-payments',
 ];
@@ -94,6 +97,8 @@ function getPlatformSection(tab: AdminTab): PlatformConfigSection | null {
       return 'auth';
     case 'platform-email':
       return 'email';
+    case 'platform-tiktok':
+      return 'tiktok';
     case 'platform-roblox':
       return 'roblox';
     case 'platform-payments':
@@ -205,6 +210,7 @@ export function AdminPage() {
           { id: 'platform-general', label: t('nav.admin.platformGeneral'), icon: Globe2 },
           { id: 'platform-auth', label: t('nav.admin.platformAuth'), icon: KeyRound },
           { id: 'platform-email', label: t('nav.admin.platformEmail'), icon: Mail },
+          { id: 'platform-tiktok', label: t('nav.admin.platformTiktok'), icon: Radio },
           { id: 'platform-roblox', label: t('nav.admin.platformRoblox'), icon: CloudUpload },
           { id: 'platform-payments', label: t('nav.admin.platformGateways'), icon: Webhook },
         ],
