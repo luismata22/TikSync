@@ -593,41 +593,41 @@ const TERRITORY_CLASH_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   // --- 5 ACCIONES EQUIPO IZQUIERDO ---
   {
     actionKey: 'LEFT_PUSH_20',
-    displayName: '✨ Empuje +20 Equipo Izquierdo',
+    displayName: '👊 +20 Empuje — Equipo Izquierdo',
     description:
-      'Suma +20 puntos y expande el bloque territorial del Equipo Izquierdo hacia el centro.',
+      'Empuje +20 con onda de choque y avatar del espectador expandiendo el bloque del Equipo Izquierdo.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ points: 20 }),
   },
   {
     actionKey: 'LEFT_PUSH_100',
-    displayName: '⚡ Súper Empuje +100 Equipo Izquierdo',
+    displayName: '✨ +100 Súper Empuje — Equipo Izquierdo',
     description:
-      'Suma +100 puntos con un súper empuje que hace avanzar rápidamente el territorio del Equipo Izquierdo.',
+      'Súper empuje +100 con destello de energía en la línea central para el Equipo Izquierdo.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ points: 100 }),
   },
   {
     actionKey: 'LEFT_MULTIPLIER_X4',
-    displayName: '🔥 Multiplicador X4 Equipo Izquierdo',
+    displayName: '⚡ Multiplicador X4 (12s) — Equipo Izquierdo',
     description:
-      'Activa un multiplicador x4 durante 12 segundos para todos los puntos y comentarios del Equipo Izquierdo.',
+      'Activa Multiplicador X4 ⚡ por 12 segundos (acumulable hasta X12 ⚡) para todos los puntos del Equipo Izquierdo.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ multiplier: 4, duration: 12 }),
   },
   {
     actionKey: 'LEFT_MEGA_INVASION_1000',
-    displayName: '🚀 Invasión Masiva +1,000 Equipo Izquierdo',
+    displayName: '🔥 +1,000 Invasión Masiva — Equipo Izquierdo',
     description:
-      'Desata una invasión masiva de +1,000 puntos que arrasa gran parte del mapa a favor del Equipo Izquierdo.',
+      'Invasión masiva +1,000 con lluvia de partículas y temblor de pantalla empujando al rival.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ points: 1000 }),
   },
   {
     actionKey: 'LEFT_SHRINK_RIVAL_300',
-    displayName: '💥 Retroceso -300 al Rival Derecho',
+    displayName: '💥 Retroceso Rival (-300) — Equipo Izquierdo',
     description:
-      'Lanza un contraataque que reduce en -300 puntos el territorio conquistado por el Equipo Derecho.',
+      'Resta -300 puntos al Equipo Derecho haciendo retroceder su bloque de territorio.',
     category: 'Sabotaje',
     defaultParamsJson: JSON.stringify({ damage: 300 }),
   },
@@ -635,41 +635,41 @@ const TERRITORY_CLASH_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   // --- 5 ACCIONES EQUIPO DERECHO ---
   {
     actionKey: 'RIGHT_PUSH_20',
-    displayName: '✨ Empuje +20 Equipo Derecho',
+    displayName: '👊 +20 Empuje — Equipo Derecho',
     description:
-      'Suma +20 puntos y expande el bloque territorial del Equipo Derecho hacia el centro.',
+      'Empuje +20 con onda de choque y avatar del espectador expandiendo el bloque del Equipo Derecho.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ points: 20 }),
   },
   {
     actionKey: 'RIGHT_PUSH_100',
-    displayName: '⚡ Súper Empuje +100 Equipo Derecho',
+    displayName: '✨ +100 Súper Empuje — Equipo Derecho',
     description:
-      'Suma +100 puntos con un súper empuje que hace avanzar rápidamente el territorio del Equipo Derecho.',
+      'Súper empuje +100 con destello de energía en la línea central para el Equipo Derecho.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ points: 100 }),
   },
   {
     actionKey: 'RIGHT_MULTIPLIER_X4',
-    displayName: '🔥 Multiplicador X4 Equipo Derecho',
+    displayName: '⚡ Multiplicador X4 (12s) — Equipo Derecho',
     description:
-      'Activa un multiplicador x4 durante 12 segundos para todos los puntos y comentarios del Equipo Derecho.',
+      'Activa Multiplicador X4 ⚡ por 12 segundos (acumulable hasta X12 ⚡) para todos los puntos del Equipo Derecho.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ multiplier: 4, duration: 12 }),
   },
   {
     actionKey: 'RIGHT_MEGA_INVASION_1000',
-    displayName: '🚀 Invasión Masiva +1,000 Equipo Derecho',
+    displayName: '🔥 +1,000 Invasión Masiva — Equipo Derecho',
     description:
-      'Desata una invasión masiva de +1,000 puntos que arrasa gran parte del mapa a favor del Equipo Derecho.',
+      'Invasión masiva +1,000 con lluvia de partículas y temblor de pantalla empujando al rival.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ points: 1000 }),
   },
   {
     actionKey: 'RIGHT_SHRINK_RIVAL_300',
-    displayName: '💥 Retroceso -300 al Rival Izquierdo',
+    displayName: '💥 Retroceso Rival (-300) — Equipo Derecho',
     description:
-      'Lanza un contraataque que reduce en -300 puntos el territorio conquistado por el Equipo Izquierdo.',
+      'Resta -300 puntos al Equipo Izquierdo haciendo retroceder su bloque de territorio.',
     category: 'Ayuda',
     defaultParamsJson: JSON.stringify({ damage: 300 }),
   },
@@ -1035,12 +1035,12 @@ async function main(): Promise<void> {
 
   console.log(
     `Acciones temáticas sincronizadas: ${actionMap.size} acciones (8 Sabotajes, 8 Ayudas).` +
-      (migratedMappingsCount > 0
-        ? ` Reglas preservadas y actualizadas: ${migratedMappingsCount}.`
-        : '') +
-      (cleanedLegacyActionsCount > 0
-        ? ` Claves legacy retiradas: ${cleanedLegacyActionsCount}.`
-        : ''),
+    (migratedMappingsCount > 0
+      ? ` Reglas preservadas y actualizadas: ${migratedMappingsCount}.`
+      : '') +
+    (cleanedLegacyActionsCount > 0
+      ? ` Claves legacy retiradas: ${cleanedLegacyActionsCount}.`
+      : ''),
   );
 
   // 6. Crear configuración personalizada por defecto para el Streamer de prueba
@@ -2053,15 +2053,26 @@ async function main(): Promise<void> {
   const territoryClashSlug = 'territory-clash';
   const defaultTerritoryClashPlayUrl =
     process.env['TERRITORY_CLASH_PLAY_URL']?.trim() || '/play/territory-clash/';
+  const existingTerritoryClash = await prisma.game.findUnique({
+    where: { slug: territoryClashSlug },
+    select: { playUrl: true },
+  });
 
   const territoryClashGame = await prisma.game.upsert({
     where: { slug: territoryClashSlug },
-    update: {},
+    update: {
+      name: 'Territory Clash VS',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingTerritoryClash?.playUrl ? {} : { playUrl: defaultTerritoryClashPlayUrl }),
+    },
     create: {
       name: 'Territory Clash VS',
       slug: territoryClashSlug,
       description:
-        'Batalla de conquista de territorio en pantalla dividida donde los comentarios y regalos expanden tu bloque hasta invadir al rival.',
+        'Conquista de territorio en pantalla dividida dinámica (responsive 16:9 y 9:16) para TikTok Live: dos bloques vibrantes se expanden con física de resorte empujando la línea central luminosa, personajes frente a frente, multitudes animadas con pancartas, multiplicadores X4/X12 y alerta DOMINATING!!.',
       thumbnailUrl: null,
       imageUrl: null,
       isBeta: false,
@@ -2079,7 +2090,7 @@ async function main(): Promise<void> {
     `Juego web asegurado: ${territoryClashGame.name} (${territoryClashGame.slug} -> ${territoryClashGame.playUrl})`,
   );
 
-  const territoryClashActionMap = new Map<string, string>();
+  const territoryActionMap = new Map<string, string>();
   for (const action of TERRITORY_CLASH_ACTIONS) {
     const saved = await prisma.gameAction.upsert({
       where: {
@@ -2088,7 +2099,12 @@ async function main(): Promise<void> {
           actionKey: action.actionKey,
         },
       },
-      update: {},
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
       create: {
         gameId: territoryClashGame.id,
         actionKey: action.actionKey,
@@ -2098,10 +2114,10 @@ async function main(): Promise<void> {
         defaultParamsJson: action.defaultParamsJson,
       },
     });
-    territoryClashActionMap.set(saved.actionKey, saved.id);
+    territoryActionMap.set(saved.actionKey, saved.id);
   }
   console.log(
-    `Acciones de Territory Clash VS sincronizadas: ${territoryClashActionMap.size} acciones (5 Equipo Izquierdo, 5 Equipo Derecho).`,
+    `Acciones de Territory Clash VS sincronizadas: ${territoryActionMap.size} acciones (5 Izquierda, 5 Derecha).`,
   );
 
   await prisma.streamerGameConfig.upsert({
@@ -2115,12 +2131,12 @@ async function main(): Promise<void> {
     create: {
       userId: streamerUser.id,
       gameId: territoryClashGame.id,
-      sabotageColumnTitle: 'EQUIPO IZQ',
-      helpColumnTitle: 'EQUIPO DER',
+      sabotageColumnTitle: 'TEAM G (IZQ)',
+      helpColumnTitle: 'TEAM B (DER)',
     },
   });
 
-  const TERRITORY_CLASH_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+  const TERRITORY_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
     // Equipo Izquierdo
     {
       actionKey: 'LEFT_PUSH_20',
@@ -2152,7 +2168,7 @@ async function main(): Promise<void> {
       giftCoinValue: 99,
       giftImageUrl: findGift(5659)?.imageUrl,
       cooldownMs: 800,
-      priority: 55,
+      priority: 60,
       streakMode: 'ON_REPEAT_END',
     },
     {
@@ -2208,7 +2224,7 @@ async function main(): Promise<void> {
       giftCoinValue: 100,
       giftImageUrl: findGift(5762)?.imageUrl,
       cooldownMs: 800,
-      priority: 55,
+      priority: 60,
       streakMode: 'ON_REPEAT_END',
     },
     {
@@ -2235,16 +2251,16 @@ async function main(): Promise<void> {
     },
   ];
 
-  const existingTerritoryClashMappings = await prisma.eventMapping.count({
+  const existingTerritoryMappings = await prisma.eventMapping.count({
     where: {
       userId: streamerUser.id,
       gameId: territoryClashGame.id,
     },
   });
 
-  if (existingTerritoryClashMappings === 0) {
-    for (const mapping of TERRITORY_CLASH_EXAMPLE_MAPPINGS) {
-      const gameActionId = territoryClashActionMap.get(mapping.actionKey);
+  if (existingTerritoryMappings === 0) {
+    for (const mapping of TERRITORY_EXAMPLE_MAPPINGS) {
+      const gameActionId = territoryActionMap.get(mapping.actionKey);
       if (!gameActionId) continue;
       await prisma.eventMapping.create({
         data: {
@@ -2268,7 +2284,7 @@ async function main(): Promise<void> {
       });
     }
     console.log(
-      `Mapeos de ejemplo de Territory Clash VS creados para ${streamerUser.email}: ${TERRITORY_CLASH_EXAMPLE_MAPPINGS.length} reglas.`,
+      `Mapeos de ejemplo de Territory Clash VS creados para ${streamerUser.email}: ${TERRITORY_EXAMPLE_MAPPINGS.length} reglas.`,
     );
   }
 
