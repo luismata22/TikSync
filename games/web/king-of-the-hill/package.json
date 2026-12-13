@@ -1,0 +1,21 @@
+{
+  "name": "@tiksync/king-of-the-hill",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web interactivo pantalla completa (16:9 y 9:16) Rey de la Colina VS con podio central, corona real, banderas del chat, Salón de la Fama y 10 acciones en tiempo real mediante TikSync",
+  "scripts": {
+    "dev": "vite --port 5183",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4183",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@tiksync/shared": "*",
+    "@tiksync/web-sdk": "*"
+  },
+  "devDependencies": {
+    "vite": "^6.2.6"
+  }
+}

@@ -1099,6 +1099,96 @@ const LAVA_CLIMB_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
   },
 ];
 
+/**
+ * Catálogo oficial de 10 acciones interactivas de "Rey de la Colina VS"
+ * (6 Ataques / Caos / Sabotaje al Rey + 4 Defensa del Rey).
+ */
+const KING_OF_THE_HILL_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
+  // --- 6 ATAQUES / CAOS / SABOTAJE AL REY ---
+  {
+    actionKey: 'CHALLENGE_PUSH',
+    displayName: '🥊 Reto al Trono',
+    description:
+      'Lanza un guante/esfera con el avatar del espectador que golpea el podio y toma la corona si no tiene escudo.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ power: 1 }),
+  },
+  {
+    actionKey: 'SUPER_KNOCKOUT',
+    displayName: '⚡ Rayo Destronador (+10s)',
+    description:
+      'Envía un rayo épico que destrona al rey actual incluso si tiene escudo, poniendo al atacante con +10s iniciales.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ bonusSeconds: 10 }),
+  },
+  {
+    actionKey: 'BOMBARDMENT_CROWD',
+    displayName: '☄️ Bombardeo del Chat (×5)',
+    description:
+      'Lluvia de 5 proyectiles de espectadores aleatorios del chat disputándose el podio.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ count: 5 }),
+  },
+  {
+    actionKey: 'STEAL_15_SECONDS',
+    displayName: '🏴‍☠️ Robar Corona +15s',
+    description:
+      'Toma la corona y roba 15 segundos del contador del rey anterior.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ seconds: 15 }),
+  },
+  {
+    actionKey: 'EARTHQUAKE_RESET',
+    displayName: '🌋 Terremoto Reset',
+    description:
+      'Terremoto que derriba al rey actual dejando el trono vacío y reiniciando el reloj de la ronda.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ intensity: 1 }),
+  },
+  {
+    actionKey: 'FREEZE_CLOCK',
+    displayName: '❄️ Congelar Reloj (10s)',
+    description:
+      'Congela el cronómetro del rey actual durante 10 segundos para que no pueda sumar hacia la Win.',
+    category: 'Sabotaje',
+    defaultParamsJson: JSON.stringify({ duration: 10 }),
+  },
+
+  // --- 4 DEFENSA DEL REY ---
+  {
+    actionKey: 'KING_SHIELD',
+    displayName: '🛡️ Escudo Real (3 Golpes)',
+    description:
+      'Otorga una cúpula protectora al rey actual que bloquea los próximos 3 ataques.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ blocks: 3 }),
+  },
+  {
+    actionKey: 'DOUBLE_TIME_X2',
+    displayName: '⏱️ Reloj Turbo X2 (15s)',
+    description:
+      'Hace que el reloj del rey actual avance al doble de velocidad (2s por segundo) durante 15 segundos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 15 }),
+  },
+  {
+    actionKey: 'HEAL_PODIUM',
+    displayName: '✨ Podio Dorado + Onda',
+    description:
+      'Refuerza el podio con armadura dorada y envía una onda que repele ataques cercanos.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ duration: 12 }),
+  },
+  {
+    actionKey: 'GIANT_KING_MODE',
+    displayName: '🔥 Rey Gigante (+20s)',
+    description:
+      'Agranda al avatar del rey actual con aura de fuego y suma +20 segundos directos hacia la victoria.',
+    category: 'Ayuda',
+    defaultParamsJson: JSON.stringify({ bonusSeconds: 20, duration: 15 }),
+  },
+];
+
 function findGift(giftId: number) {
   return DEFAULT_TIKTOK_GIFTS.find((g) => g.giftId === giftId);
 }
@@ -3685,6 +3775,245 @@ async function main(): Promise<void> {
     );
   }
 
+  // 7.10 Registrar juego web "Rey de la Colina VS" (idempotente con upsert) + 10 acciones interactivas
+  const kingHillSlug = 'king-of-the-hill';
+  const defaultKingHillPlayUrl =
+    process.env['KING_OF_THE_HILL_PLAY_URL']?.trim() || '/play/king-of-the-hill/';
+  const existingKingHill = await prisma.game.findUnique({
+    where: { slug: kingHillSlug },
+    select: { playUrl: true },
+  });
+
+  const kingOfTheHillGame = await prisma.game.upsert({
+    where: { slug: kingHillSlug },
+    update: {
+      name: 'Rey de la Colina VS',
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      ...(existingKingHill?.playUrl ? {} : { playUrl: defaultKingHillPlayUrl }),
+    },
+    create: {
+      name: 'Rey de la Colina VS',
+      slug: kingHillSlug,
+      description:
+        'Coliseo competitivo a pantalla completa fluida (100vw x 100vh) para 16:9 y 9:16: conquista el podio central con corona real, avatar y bandera del chat, defiende el trono hasta completar la meta de segundos para ganar +1 WIN y domina el Salón de la Fama con 10 acciones interactivas.',
+      thumbnailUrl: null,
+      imageUrl: null,
+      isBeta: false,
+      platform: 'WEB',
+      robloxUniverseId: null,
+      robloxPlaceId: null,
+      robloxUrl: null,
+      playUrl: defaultKingHillPlayUrl,
+      apiKey: generateGameApiKey(),
+      isActive: true,
+      deliveryMode: 'POLLING',
+    },
+  });
+  console.log(
+    `Juego web asegurado: ${kingOfTheHillGame.name} (${kingOfTheHillGame.slug} -> ${kingOfTheHillGame.playUrl})`,
+  );
+
+  const kingHillActionMap = new Map<string, string>();
+  for (const action of KING_OF_THE_HILL_ACTIONS) {
+    const saved = await prisma.gameAction.upsert({
+      where: {
+        gameId_actionKey: {
+          gameId: kingOfTheHillGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      update: {
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+      create: {
+        gameId: kingOfTheHillGame.id,
+        actionKey: action.actionKey,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        category: action.category,
+        defaultParamsJson: action.defaultParamsJson,
+      },
+    });
+    kingHillActionMap.set(saved.actionKey, saved.id);
+  }
+  console.log(
+    `Acciones de Rey de la Colina VS sincronizadas: ${kingHillActionMap.size} acciones (6 Ataques/Caos, 4 Defensa del Rey).`,
+  );
+
+  await prisma.streamerGameConfig.upsert({
+    where: {
+      userId_gameId: {
+        userId: streamerUser.id,
+        gameId: kingOfTheHillGame.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: streamerUser.id,
+      gameId: kingOfTheHillGame.id,
+      sabotageColumnTitle: 'ATAQUES Y CAOS',
+      helpColumnTitle: 'DEFENSA DEL REY',
+    },
+  });
+
+  const KING_HILL_EXAMPLE_MAPPINGS: ReadonlyArray<SeedMappingDefinition> = [
+    // 6 Ataques / Caos / Sabotaje al Rey
+    {
+      actionKey: 'CHALLENGE_PUSH',
+      eventType: 'GIFT',
+      tiktokGiftId: 5655,
+      tiktokGiftName: 'Rosa',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5655)?.imageUrl,
+      cooldownMs: 350,
+      priority: 15,
+      streakMode: 'PER_UNIT',
+    },
+    {
+      actionKey: 'FREEZE_CLOCK',
+      eventType: 'GIFT',
+      tiktokGiftId: 5827,
+      tiktokGiftName: 'Helado',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(5827)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 30,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'BOMBARDMENT_CROWD',
+      eventType: 'GIFT',
+      tiktokGiftId: 5658,
+      tiktokGiftName: 'Perfume',
+      giftCoinValue: 20,
+      giftImageUrl: findGift(5658)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 50,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'STEAL_15_SECONDS',
+      eventType: 'GIFT',
+      tiktokGiftId: 5879,
+      tiktokGiftName: 'Dona',
+      giftCoinValue: 30,
+      giftImageUrl: findGift(5879)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 65,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'SUPER_KNOCKOUT',
+      eventType: 'GIFT',
+      tiktokGiftId: 5659,
+      tiktokGiftName: 'Gorra',
+      giftCoinValue: 99,
+      giftImageUrl: findGift(5659)?.imageUrl,
+      cooldownMs: 1400,
+      priority: 80,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'EARTHQUAKE_RESET',
+      eventType: 'GIFT',
+      tiktokGiftId: 6070,
+      tiktokGiftName: 'Pistola de Dinero',
+      giftCoinValue: 500,
+      giftImageUrl: findGift(6070)?.imageUrl,
+      cooldownMs: 2000,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+    // 4 Defensa del Rey
+    {
+      actionKey: 'KING_SHIELD',
+      eventType: 'GIFT',
+      tiktokGiftId: 6064,
+      tiktokGiftName: 'GG',
+      giftCoinValue: 1,
+      giftImageUrl: findGift(6064)?.imageUrl,
+      cooldownMs: 1000,
+      priority: 25,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'HEAL_PODIUM',
+      eventType: 'GIFT',
+      tiktokGiftId: 5487,
+      tiktokGiftName: 'Dedo Corazón',
+      giftCoinValue: 5,
+      giftImageUrl: findGift(5487)?.imageUrl,
+      cooldownMs: 1200,
+      priority: 40,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'DOUBLE_TIME_X2',
+      eventType: 'GIFT',
+      tiktokGiftId: 5762,
+      tiktokGiftName: 'Confeti',
+      giftCoinValue: 100,
+      giftImageUrl: findGift(5762)?.imageUrl,
+      cooldownMs: 1500,
+      priority: 70,
+      streakMode: 'ON_REPEAT_END',
+    },
+    {
+      actionKey: 'GIANT_KING_MODE',
+      eventType: 'GIFT',
+      tiktokGiftId: 5650,
+      tiktokGiftName: 'Galaxia',
+      giftCoinValue: 1000,
+      giftImageUrl: findGift(5650)?.imageUrl,
+      cooldownMs: 2000,
+      priority: 95,
+      streakMode: 'ON_REPEAT_END',
+    },
+  ];
+
+  const existingKingHillMappings = await prisma.eventMapping.count({
+    where: {
+      userId: streamerUser.id,
+      gameId: kingOfTheHillGame.id,
+    },
+  });
+
+  if (existingKingHillMappings === 0) {
+    for (const mapping of KING_HILL_EXAMPLE_MAPPINGS) {
+      const gameActionId = kingHillActionMap.get(mapping.actionKey);
+      if (!gameActionId) continue;
+      await prisma.eventMapping.create({
+        data: {
+          userId: streamerUser.id,
+          gameId: kingOfTheHillGame.id,
+          gameActionId,
+          eventType: mapping.eventType,
+          tiktokGiftId: mapping.tiktokGiftId ?? null,
+          tiktokGiftName: mapping.tiktokGiftName ?? null,
+          giftCoinValue: mapping.giftCoinValue ?? null,
+          giftImageUrl: mapping.giftImageUrl ?? null,
+          robloxAssetId: null,
+          threshold: mapping.threshold ?? null,
+          chatKeyword: mapping.chatKeyword ?? null,
+          paramsOverrideJson: mapping.paramsOverrideJson ?? null,
+          cooldownMs: mapping.cooldownMs,
+          priority: mapping.priority,
+          isEnabled: true,
+          streakMode: mapping.streakMode,
+        },
+      });
+    }
+    console.log(
+      `Mapeos de ejemplo de Rey de la Colina VS creados para ${streamerUser.email}: ${KING_HILL_EXAMPLE_MAPPINGS.length} reglas.`,
+    );
+  }
+
   // 8. Asegurar claves 'games' y 'subscriptions' habilitadas por defecto en todos los STREAMER existentes
   const existingStreamers = await prisma.user.findMany({
     where: { role: 'STREAMER' },
@@ -3731,6 +4060,7 @@ async function main(): Promise<void> {
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
           { id: lavaClimbGame.id },
+          { id: kingOfTheHillGame.id },
         ],
       },
     },
@@ -3756,6 +4086,7 @@ async function main(): Promise<void> {
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
           { id: lavaClimbGame.id },
+          { id: kingOfTheHillGame.id },
         ],
       },
     },
@@ -3776,6 +4107,7 @@ async function main(): Promise<void> {
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
           { id: lavaClimbGame.id },
+          { id: kingOfTheHillGame.id },
         ],
       },
     },
@@ -3801,6 +4133,7 @@ async function main(): Promise<void> {
           { id: plinkoChaosGame.id },
           { id: penaltyShootoutGame.id },
           { id: lavaClimbGame.id },
+          { id: kingOfTheHillGame.id },
         ],
       },
     },
