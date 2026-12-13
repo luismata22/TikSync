@@ -8,6 +8,7 @@ import {
   type WebGameRuleItem,
 } from '@tiksync/web-sdk';
 import { hexToRgba } from './CharacterRenderer';
+import { GiftListAutoScroller } from './giftAutoScroll';
 import { SoundEngine } from './SoundEngine';
 import { loadPreferences, savePreferences } from './storage';
 import { TerritoryClashEngine } from './TerritoryClashEngine';
@@ -95,6 +96,10 @@ function bootstrapTerritoryClash(): void {
   const giftsChatRightKw = mustGetElement<HTMLElement>('gifts-chat-right-kw');
   const giftsChatLeftPts = mustGetElement<HTMLSpanElement>('gifts-chat-left-pts');
   const giftsChatRightPts = mustGetElement<HTMLSpanElement>('gifts-chat-right-pts');
+
+  const giftAutoScroller = new GiftListAutoScroller(3400);
+  giftAutoScroller.register(overlayLeftList);
+  giftAutoScroller.register(overlayRightList);
 
   // Alertas y celebración
   const alertsStack = mustGetElement<HTMLDivElement>('alerts-stack');
@@ -394,99 +399,117 @@ function bootstrapTerritoryClash(): void {
     const isSabotage = rule.actionKey.includes('SHRINK_RIVAL');
     const isMult = rule.actionKey.includes('MULTIPLIER');
     const row = document.createElement('div');
-    row.className = `gift-rule-row${isSabotage ? ' is-sabotage' : isMult ? ' is-mult' : ''}`;
+    row.className = `gift-rule-row${isSabotage ? ' is-sabotage' : isMult ? ' is-mult' : ' is-help'}`;
+
+    const visualWrap = document.createElement('div');
+    visualWrap.className = 'gift-visual-wrap';
+
+    const fallbackEmoji = isSabotage
+      ? '💥'
+      : isMult
+        ? '⚡'
+        : rule.actionKey.includes('MEGA_INVASION')
+          ? '🔥'
+          : rule.actionKey.includes('PUSH_100')
+            ? '✨'
+            : rule.eventType === 'LIKE_THRESHOLD'
+              ? '❤️'
+              : rule.eventType === 'CHAT_COMMAND'
+                ? '💬'
+                : '👊';
 
     if (rule.eventType === 'GIFT' && rule.giftImageUrl) {
       const img = document.createElement('img');
       img.className = 'gift-thumb';
       img.src = rule.giftImageUrl;
-      img.alt = rule.tiktokGiftName || 'Regalo';
+      img.alt = rule.actionShortDetail || rule.actionDisplayName || 'Regalo';
       img.loading = 'lazy';
       img.onerror = () => {
         const fb = document.createElement('div');
         fb.className = 'gift-thumb-fallback';
-        fb.textContent = isSabotage ? '💥' : isMult ? '⚡' : '🎁';
+        fb.textContent = fallbackEmoji;
         img.replaceWith(fb);
       };
-      row.appendChild(img);
+      visualWrap.appendChild(img);
     } else {
       const fb = document.createElement('div');
       fb.className = 'gift-thumb-fallback';
-      fb.textContent = isSabotage
-        ? '💥'
-        : isMult
-          ? '⚡'
-          : rule.actionKey.includes('MEGA_INVASION')
-            ? '🔥'
-            : rule.actionKey.includes('PUSH_100')
-              ? '✨'
-              : '👊';
-      row.appendChild(fb);
+      fb.textContent = fallbackEmoji;
+      visualWrap.appendChild(fb);
     }
+
+    if (rule.eventType === 'GIFT' && rule.giftCoinValue !== null && rule.giftCoinValue > 0) {
+      const coinPill = document.createElement('span');
+      coinPill.className = 'gift-coin-pill';
+      coinPill.textContent = `${rule.giftCoinValue}🪙`;
+      visualWrap.appendChild(coinPill);
+    } else if (rule.eventType !== 'GIFT') {
+      const triggerPill = document.createElement('span');
+      triggerPill.className = 'gift-trigger-pill';
+      if (rule.eventType === 'LIKE_THRESHOLD') {
+        triggerPill.textContent = `${rule.threshold ?? 100}❤️`;
+      } else if (rule.eventType === 'CHAT_COMMAND') {
+        triggerPill.textContent = rule.chatKeyword || 'CHAT';
+      } else {
+        triggerPill.textContent = rule.eventType;
+      }
+      visualWrap.appendChild(triggerPill);
+    }
+
+    row.appendChild(visualWrap);
 
     const info = document.createElement('div');
     info.className = 'gift-rule-info';
 
-    const triggerLine = document.createElement('div');
-    triggerLine.className = 'gift-rule-trigger';
-    if (rule.eventType === 'GIFT') {
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = rule.tiktokGiftName || 'Regalo';
-      triggerLine.appendChild(nameSpan);
-      if (rule.giftCoinValue !== null) {
-        const coinSpan = document.createElement('span');
-        coinSpan.className = 'gift-rule-coins';
-        coinSpan.textContent = ` · ${rule.giftCoinValue}🪙`;
-        triggerLine.appendChild(coinSpan);
-      }
-    } else if (rule.eventType === 'LIKE_THRESHOLD') {
-      triggerLine.textContent = `${rule.threshold ?? 100} Likes`;
-    } else if (rule.eventType === 'CHAT_COMMAND') {
-      triggerLine.textContent = rule.chatKeyword || 'Chat';
-    } else {
-      triggerLine.textContent = rule.eventType;
-    }
+    const badge = document.createElement('span');
+    badge.className = `gift-action-badge ${isSabotage ? 'sabotage' : isMult ? 'mult' : 'help'}`;
+    badge.textContent = isSabotage ? '💥 RIVAL' : isMult ? '⚡ BOOST' : '✨ AYUDA';
 
     const effectLine = document.createElement('div');
     effectLine.className = 'gift-rule-effect';
     effectLine.textContent = rule.actionShortDetail || rule.actionDisplayName;
 
-    info.appendChild(triggerLine);
+    info.appendChild(badge);
     info.appendChild(effectLine);
     row.appendChild(info);
     return row;
   };
 
   const buildFallbackDemoRows = (side: TeamSide): HTMLDivElement[] => {
-    const items: Array<{ icon: string; name: string; effect: string; cls?: string }> = [
-      { icon: '👊', name: 'Empuje', effect: '+20' },
-      { icon: '✨', name: 'Súper Empuje', effect: '+100 ⚡' },
-      { icon: '⚡', name: 'Multiplicador', effect: 'X4 ⚡ 12s', cls: ' is-mult' },
-      { icon: '🔥', name: 'Mega Invasión', effect: '+1,000 🔥' },
-      { icon: '💥', name: 'Retroceso Rival', effect: '-300 Rival', cls: ' is-sabotage' },
+    const items: Array<{ icon: string; effect: string; variant: 'help' | 'mult' | 'sabotage' }> = [
+      { icon: '👊', effect: '+20', variant: 'help' },
+      { icon: '✨', effect: '+100 ⚡', variant: 'help' },
+      { icon: '⚡', effect: 'X4 ⚡ 12S', variant: 'mult' },
+      { icon: '🔥', effect: '+1,000 🔥', variant: 'help' },
+      { icon: '💥', effect: '-300 RIVAL', variant: 'sabotage' },
     ];
     return items.map((item) => {
       const row = document.createElement('div');
-      row.className = `gift-rule-row${item.cls ?? ''}`;
+      row.className = `gift-rule-row is-${item.variant}`;
       row.dataset['side'] = side;
+
+      const visualWrap = document.createElement('div');
+      visualWrap.className = 'gift-visual-wrap';
 
       const fb = document.createElement('div');
       fb.className = 'gift-thumb-fallback';
       fb.textContent = item.icon;
-      row.appendChild(fb);
+      visualWrap.appendChild(fb);
+      row.appendChild(visualWrap);
 
       const info = document.createElement('div');
       info.className = 'gift-rule-info';
 
-      const trig = document.createElement('div');
-      trig.className = 'gift-rule-trigger';
-      trig.textContent = item.name;
+      const badge = document.createElement('span');
+      badge.className = `gift-action-badge ${item.variant}`;
+      badge.textContent =
+        item.variant === 'sabotage' ? '💥 RIVAL' : item.variant === 'mult' ? '⚡ BOOST' : '✨ AYUDA';
 
       const eff = document.createElement('div');
       eff.className = 'gift-rule-effect';
       eff.textContent = item.effect;
 
-      info.appendChild(trig);
+      info.appendChild(badge);
       info.appendChild(eff);
       row.appendChild(info);
       return row;
@@ -502,6 +525,7 @@ function bootstrapTerritoryClash(): void {
     if (rules.length === 0) {
       overlayLeftList.replaceChildren(...buildFallbackDemoRows('left'));
       overlayRightList.replaceChildren(...buildFallbackDemoRows('right'));
+      giftAutoScroller.resetPositions();
       return;
     }
 
@@ -533,6 +557,7 @@ function bootstrapTerritoryClash(): void {
       empty.textContent = 'Configura regalos Derecha en TikSync';
       overlayRightList.replaceChildren(empty);
     }
+    giftAutoScroller.resetPositions();
   };
 
   // ==========================================================================
@@ -635,6 +660,7 @@ function bootstrapTerritoryClash(): void {
     unauthorizedOverlay.classList.add('hidden');
     simulatorSection.classList.remove('hidden');
     cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+    workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
     engine.start();
     engine.handleResize();
   };
@@ -1183,6 +1209,7 @@ function bootstrapTerritoryClash(): void {
     } else if (key === 'h') {
       prefs.hideCornerControls = !prefs.hideCornerControls;
       cornerControls.classList.toggle('hidden', prefs.hideCornerControls);
+      workspaceShell.classList.toggle('controls-hidden', prefs.hideCornerControls);
       persistPrefs();
     } else if (key === '1') {
       sound.unlock();

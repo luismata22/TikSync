@@ -6,6 +6,7 @@ import {
   type WebGameEventPayload,
   type WebGameRuleItem,
 } from '@tiksync/web-sdk';
+import { GiftListAutoScroller } from './giftAutoScroll';
 import { RobotCleaner3DEngine } from './RobotCleaner3DEngine';
 import { SoundEngine } from './SoundEngine';
 import {
@@ -99,6 +100,10 @@ function bootstrapRobotCleaner3D(): void {
   const overlayHelpTitle = mustGetElement<HTMLSpanElement>('overlay-help-title');
   const overlaySabotageList = mustGetElement<HTMLDivElement>('overlay-sabotage-list');
   const overlayHelpList = mustGetElement<HTMLDivElement>('overlay-help-list');
+
+  const giftAutoScroller = new GiftListAutoScroller(3400);
+  giftAutoScroller.register(overlaySabotageList);
+  giftAutoScroller.register(overlayHelpList);
 
   const cornerControls = mustGetElement<HTMLDivElement>('corner-controls');
   const btnOpenPanel = mustGetElement<HTMLButtonElement>('btn-open-panel');
@@ -282,71 +287,83 @@ function bootstrapRobotCleaner3D(): void {
   // ==========================================================================
 
   const buildRuleRowElement = (rule: WebGameRuleItem): HTMLDivElement => {
+    const isSabotage = rule.actionType === 'SABOTAGE';
     const row = document.createElement('div');
-    row.className = 'gift-rule-row';
+    row.className = `gift-rule-row ${isSabotage ? 'is-sabotage' : 'is-help'}`;
+
+    const visualWrap = document.createElement('div');
+    visualWrap.className = 'gift-visual-wrap';
+
+    const fallbackEmoji =
+      rule.eventType === 'LIKE_THRESHOLD'
+        ? '❤️'
+        : rule.eventType === 'FOLLOW'
+          ? '➕'
+          : rule.eventType === 'SHARE'
+            ? '🔁'
+            : rule.eventType === 'CHAT_COMMAND'
+              ? '💬'
+              : ACTION_ICONS[rule.actionKey] ?? '🎁';
 
     if (rule.eventType === 'GIFT' && rule.giftImageUrl) {
       const img = document.createElement('img');
       img.className = 'gift-thumb';
       img.src = rule.giftImageUrl;
-      img.alt = rule.tiktokGiftName || 'Gift';
+      img.alt = rule.actionShortDetail || rule.actionDisplayName || 'Gift';
       img.loading = 'lazy';
       img.onerror = () => {
         const fallback = document.createElement('div');
         fallback.className = 'gift-thumb-fallback';
-        fallback.textContent = '🎁';
+        fallback.textContent = fallbackEmoji;
         img.replaceWith(fallback);
       };
-      row.appendChild(img);
+      visualWrap.appendChild(img);
     } else {
       const fallback = document.createElement('div');
       fallback.className = 'gift-thumb-fallback';
-      fallback.textContent =
-        rule.eventType === 'LIKE_THRESHOLD'
-          ? '❤️'
-          : rule.eventType === 'FOLLOW'
-            ? '➕'
-            : rule.eventType === 'SHARE'
-              ? '🔁'
-              : rule.eventType === 'CHAT_COMMAND'
-                ? '💬'
-                : '🎁';
-      row.appendChild(fallback);
+      fallback.textContent = fallbackEmoji;
+      visualWrap.appendChild(fallback);
     }
+
+    if (rule.eventType === 'GIFT' && rule.giftCoinValue !== null && rule.giftCoinValue > 0) {
+      const coinPill = document.createElement('span');
+      coinPill.className = 'gift-coin-pill';
+      coinPill.textContent = `${rule.giftCoinValue}🪙`;
+      visualWrap.appendChild(coinPill);
+    } else if (rule.eventType !== 'GIFT') {
+      const triggerPill = document.createElement('span');
+      triggerPill.className = 'gift-trigger-pill';
+      if (rule.eventType === 'LIKE_THRESHOLD') {
+        triggerPill.textContent = `${rule.threshold ?? 100}❤️`;
+      } else if (rule.eventType === 'CHAT_COMMAND') {
+        triggerPill.textContent = rule.chatKeyword || '!cmd';
+      } else if (rule.eventType === 'FOLLOW') {
+        triggerPill.textContent = 'SEGUIR';
+      } else if (rule.eventType === 'SHARE') {
+        triggerPill.textContent = 'SHARE';
+      } else {
+        triggerPill.textContent = 'UNIRSE';
+      }
+      visualWrap.appendChild(triggerPill);
+    }
+
+    row.appendChild(visualWrap);
 
     const info = document.createElement('div');
     info.className = 'gift-rule-info';
 
-    const triggerLine = document.createElement('div');
-    triggerLine.className = 'gift-rule-trigger';
-    if (rule.eventType === 'GIFT') {
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = rule.tiktokGiftName || 'Regalo';
-      triggerLine.appendChild(nameSpan);
-      if (rule.giftCoinValue !== null) {
-        const coinSpan = document.createElement('span');
-        coinSpan.className = 'gift-rule-coins';
-        coinSpan.textContent = ` · ${rule.giftCoinValue}🪙`;
-        triggerLine.appendChild(coinSpan);
-      }
-    } else if (rule.eventType === 'LIKE_THRESHOLD') {
-      triggerLine.textContent = `${rule.threshold ?? 100} Likes`;
-    } else if (rule.eventType === 'CHAT_COMMAND') {
-      triggerLine.textContent = rule.chatKeyword || '!comando';
-    } else if (rule.eventType === 'FOLLOW') {
-      triggerLine.textContent = 'Seguir canal';
-    } else if (rule.eventType === 'SHARE') {
-      triggerLine.textContent = 'Compartir Live';
-    } else {
-      triggerLine.textContent = 'Unirse al Live';
-    }
+    const badge = document.createElement('span');
+    badge.className = `gift-action-badge ${isSabotage ? 'sabotage' : 'help'}`;
+    badge.textContent = isSabotage ? '🔥 SABOTAJE' : '⚡ AYUDA';
 
     const effectLine = document.createElement('div');
     effectLine.className = 'gift-rule-effect';
-    const icon = ACTION_ICONS[rule.actionKey] ?? '⚡';
-    effectLine.textContent = `→ ${icon} ${rule.actionShortDetail}`;
+    const cleanDetail = (rule.actionShortDetail || rule.actionDisplayName || rule.actionKey)
+      .replace(/^[→\->\s]+/, '')
+      .trim();
+    effectLine.textContent = cleanDetail;
 
-    info.appendChild(triggerLine);
+    info.appendChild(badge);
     info.appendChild(effectLine);
     row.appendChild(info);
     return row;
@@ -384,6 +401,7 @@ function bootstrapRobotCleaner3D(): void {
     helpGroup.classList.toggle('hidden', helpRules.length === 0);
     giftsOverlay.classList.remove('hidden');
     workspaceShell.classList.add('has-side-overlay');
+    giftAutoScroller.resetPositions();
   };
 
   // ==========================================================================
