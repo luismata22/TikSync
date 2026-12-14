@@ -60,6 +60,10 @@ export interface ViewerContext {
 export interface ActionExecutionOutcome {
   executed: boolean;
   blockedByShield: boolean;
+  /** Variación exacta aplicada a `SUCIDAD RESTANTE` (`+amount` sabotaje, `-amount` ayuda, `0` bloqueado). */
+  scoreDelta: number;
+  /** Magnitud positiva leída desde `params.amount`. */
+  amount: number;
   centerAlert?: {
     title: string;
     subtitle?: string;

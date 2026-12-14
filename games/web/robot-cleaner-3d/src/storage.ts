@@ -2,9 +2,17 @@ import type { StreamerGamePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_robot_cleaner_3d_prefs_v1';
 
-export const DEFAULT_BASE_DIRT_CAPACITY = 25000;
-export const MIN_BASE_DIRT_CAPACITY = 5000;
-export const MAX_BASE_DIRT_CAPACITY = 100000;
+export const DEFAULT_BASE_DIRT_CAPACITY = 10_000_000;
+export const MIN_BASE_DIRT_CAPACITY = 1_000;
+export const MAX_BASE_DIRT_CAPACITY = 1_000_000_000;
+
+export const DIRT_CAPACITY_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: '10K', value: 10_000 },
+  { label: '100K', value: 100_000 },
+  { label: '1M', value: 1_000_000 },
+  { label: '10M', value: 10_000_000 },
+  { label: '100M', value: 100_000_000 },
+];
 
 export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   targetWins: 10,

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { EventType, GiftCatalogItem } from '@tiksync/shared';
+import {
+  parseActionParamsJson,
+  type EventType,
+  type GameAction,
+  type GiftCatalogItem,
+} from '@tiksync/shared';
 import {
   Check,
   Coins,
@@ -12,6 +17,7 @@ import {
   Save,
   Search,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -33,6 +39,66 @@ const EVENT_TYPE_LABELS: Record<EventType, string> = {
   JOIN: 'Ingreso al Live',
 };
 
+const ROBOT_CLEANER_3D_SLUG = 'robot-cleaner-3d';
+
+const ROBOT_3D_AMOUNT_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: '100', value: 100 },
+  { label: '1K', value: 1_000 },
+  { label: '10K', value: 10_000 },
+  { label: '100K', value: 100_000 },
+  { label: '300K', value: 300_000 },
+  { label: '1M', value: 1_000_000 },
+  { label: '5M', value: 5_000_000 },
+  { label: '30M', value: 30_000_000 },
+];
+
+function readPositiveAmount(paramsJson: string | null | undefined): number | null {
+  const parsed = parseActionParamsJson(paramsJson);
+  const raw = parsed['amount'];
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return Math.round(raw);
+  }
+  return null;
+}
+
+function resolveActionDefaultAmount(action: GameAction | null | undefined): number | null {
+  if (!action) return null;
+  const parsed = parseActionParamsJson(action.defaultParamsJson);
+  for (const key of ['amount', 'dirtAmount', 'cleanAmount'] as const) {
+    const raw = parsed[key];
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+      return Math.round(raw);
+    }
+  }
+  return null;
+}
+
+function resolveMappingAmount(mapping: EventMappingWithAction): number | null {
+  return readPositiveAmount(mapping.paramsOverrideJson) ?? resolveActionDefaultAmount(mapping.gameAction);
+}
+
+function formatCompactAmount(value: number): string {
+  const abs = Math.abs(Math.round(value));
+  if (abs >= 1_000_000_000) {
+    const n = abs / 1_000_000_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}B`;
+  }
+  if (abs >= 1_000_000) {
+    const n = abs / 1_000_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}M`;
+  }
+  if (abs >= 1_000) {
+    const n = abs / 1_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}K`;
+  }
+  return String(abs);
+}
+
+function formatSignedDirtAmount(amount: number, category: string): string {
+  const isSabotage = category.toLowerCase().includes('sabot');
+  return `${isSabotage ? '+' : '-'}${formatCompactAmount(amount)}`;
+}
+
 interface MappingFormState {
   id: string | null;
   gameActionId: string;
@@ -43,6 +109,9 @@ interface MappingFormState {
   giftImageUrl: string;
   threshold: string;
   chatKeyword: string;
+  dirtAmount: string;
+  dirtAmountTouched: boolean;
+  existingParamsOverrideJson: string | null;
   isEnabled: boolean;
 }
 
@@ -56,6 +125,9 @@ const EMPTY_FORM: MappingFormState = {
   giftImageUrl: '',
   threshold: '100',
   chatKeyword: '!caos',
+  dirtAmount: '10000',
+  dirtAmountTouched: false,
+  existingParamsOverrideJson: null,
   isEnabled: true,
 };
 
@@ -160,6 +232,7 @@ export function MappingsView() {
 
   const actions = selectedGameDetail?.actions ?? [];
   const mappings = selectedGameDetail?.mappings ?? [];
+  const isRobotCleaner3D = selectedGameDetail?.slug === ROBOT_CLEANER_3D_SLUG;
 
   const sabotageActions = useMemo(
     () => actions.filter((a) => a.category.toLowerCase().includes('sabot')),
@@ -228,9 +301,13 @@ export function MappingsView() {
           : undefined);
 
     const firstAction = preferredAction ?? actions[0];
+    const defaultAmount = resolveActionDefaultAmount(firstAction) ?? 10_000;
     setForm({
       ...EMPTY_FORM,
       gameActionId: firstAction?.id ?? '',
+      dirtAmount: String(defaultAmount),
+      dirtAmountTouched: false,
+      existingParamsOverrideJson: null,
       ...(preselectedGift
         ? {
             eventType: 'GIFT',
@@ -245,6 +322,7 @@ export function MappingsView() {
   };
 
   const openEditModal = (mapping: EventMappingWithAction): void => {
+    const resolvedAmount = resolveMappingAmount(mapping) ?? 10_000;
     setForm({
       id: mapping.id,
       gameActionId: mapping.gameActionId,
@@ -255,9 +333,22 @@ export function MappingsView() {
       giftImageUrl: mapping.giftImageUrl ?? '',
       threshold: mapping.threshold !== null ? String(mapping.threshold) : '100',
       chatKeyword: mapping.chatKeyword ?? '',
+      dirtAmount: String(resolvedAmount),
+      dirtAmountTouched: true,
+      existingParamsOverrideJson: mapping.paramsOverrideJson,
       isEnabled: mapping.isEnabled,
     });
     setIsModalOpen(true);
+  };
+
+  const handleSelectActionInForm = (action: GameAction): void => {
+    setForm((prev) => ({
+      ...prev,
+      gameActionId: action.id,
+      ...(isRobotCleaner3D && !prev.dirtAmountTouched
+        ? { dirtAmount: String(resolveActionDefaultAmount(action) ?? 10_000) }
+        : {}),
+    }));
   };
 
   const handleSelectGiftInForm = (gift: GiftCatalogItem): void => {
@@ -282,6 +373,26 @@ export function MappingsView() {
     if (!form.gameActionId) {
       pushToast('warning', t('mappings.selectActionError'));
       return;
+    }
+
+    let resolvedParamsOverrideJson: string | null = null;
+    if (isRobotCleaner3D) {
+      const parsedAmount = Number(form.dirtAmount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        pushToast(
+          'warning',
+          tr(
+            'Ingresa una cantidad válida de puntos de suciedad / limpieza mayor a 0.',
+            'Enter a valid dirt / cleaning amount greater than 0.',
+          ),
+        );
+        return;
+      }
+      const existingOverride = parseActionParamsJson(form.existingParamsOverrideJson);
+      resolvedParamsOverrideJson = JSON.stringify({
+        ...existingOverride,
+        amount: Math.round(parsedAmount),
+      });
     }
 
     setIsSavingMapping(true);
@@ -313,8 +424,7 @@ export function MappingsView() {
           form.eventType === 'CHAT_COMMAND' && form.chatKeyword.trim()
             ? form.chatKeyword.trim()
             : null,
-        // Hereda automáticamente los parámetros globales configurados por el Administrador
-        paramsOverrideJson: null,
+        paramsOverrideJson: resolvedParamsOverrideJson,
         cooldownMs: 1500,
         priority: 10,
         streakMode: 'ON_REPEAT_END' as const,
@@ -331,7 +441,7 @@ export function MappingsView() {
           giftImageUrl: payload.giftImageUrl,
           threshold: payload.threshold,
           chatKeyword: payload.chatKeyword,
-          paramsOverrideJson: null,
+          paramsOverrideJson: resolvedParamsOverrideJson,
           isEnabled: payload.isEnabled,
         });
         pushToast('success', t('mappings.ruleUpdated'));
@@ -580,97 +690,125 @@ export function MappingsView() {
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {column.items.map((mapping) => (
-                    <div
-                      key={mapping.id}
-                      className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${
-                        mapping.isEnabled
-                          ? 'border-zinc-800 bg-zinc-950/70'
-                          : 'border-zinc-800/50 bg-zinc-950/40 opacity-60'
-                      }`}
-                    >
-                      {mapping.eventType === 'GIFT' ? (
-                        <GiftAvatar
-                          name={mapping.tiktokGiftName ?? tr('Regalo', 'Gift')}
-                          imageUrl={mapping.giftImageUrl}
-                          diamondCount={mapping.giftCoinValue}
-                          size="md"
-                        />
-                      ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-fuchsia-400">
-                          <Gift className="h-5 w-5" />
-                        </div>
-                      )}
+                  {column.items.map((mapping) => {
+                    const configuredAmount = isRobotCleaner3D ? resolveMappingAmount(mapping) : null;
+                    const isSabotageMapping = mapping.gameAction.category
+                      .toLowerCase()
+                      .includes('sabot');
+                    return (
+                      <div
+                        key={mapping.id}
+                        className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${
+                          mapping.isEnabled
+                            ? 'border-zinc-800 bg-zinc-950/70'
+                            : 'border-zinc-800/50 bg-zinc-950/40 opacity-60'
+                        }`}
+                      >
+                        {mapping.eventType === 'GIFT' ? (
+                          <GiftAvatar
+                            name={mapping.tiktokGiftName ?? tr('Regalo', 'Gift')}
+                            imageUrl={mapping.giftImageUrl}
+                            diamondCount={mapping.giftCoinValue}
+                            size="md"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-fuchsia-400">
+                            <Gift className="h-5 w-5" />
+                          </div>
+                        )}
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-bold text-white">
-                            {mapping.eventType === 'GIFT'
-                              ? mapping.tiktokGiftName ?? `${tr('Regalo', 'Gift')} #${mapping.tiktokGiftId}`
-                              : mapping.eventType === 'LIKE_THRESHOLD'
-                                ? tr(`Cada ${mapping.threshold} Likes`, `Every ${mapping.threshold} Likes`)
-                                : mapping.eventType === 'CHAT_COMMAND'
-                                  ? `Chat: ${mapping.chatKeyword}`
-                                  : eventTypeLabel(mapping.eventType)}
-                          </span>
-                          {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                              <Coins className="h-2.5 w-2.5" />
-                              {mapping.giftCoinValue}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-white">
+                              {mapping.eventType === 'GIFT'
+                                ? mapping.tiktokGiftName ?? `${tr('Regalo', 'Gift')} #${mapping.tiktokGiftId}`
+                                : mapping.eventType === 'LIKE_THRESHOLD'
+                                  ? tr(`Cada ${mapping.threshold} Likes`, `Every ${mapping.threshold} Likes`)
+                                  : mapping.eventType === 'CHAT_COMMAND'
+                                    ? `Chat: ${mapping.chatKeyword}`
+                                    : eventTypeLabel(mapping.eventType)}
                             </span>
+                            {mapping.giftCoinValue !== null && mapping.eventType === 'GIFT' && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                                <Coins className="h-2.5 w-2.5" />
+                                {mapping.giftCoinValue}
+                              </span>
+                            )}
+                            {configuredAmount !== null && (
+                              <span
+                                title={
+                                  isSabotageMapping
+                                    ? tr(
+                                        `+${configuredAmount.toLocaleString()} puntos de suciedad`,
+                                        `+${configuredAmount.toLocaleString()} dirt points`,
+                                      )
+                                    : tr(
+                                        `-${configuredAmount.toLocaleString()} puntos de limpieza`,
+                                        `-${configuredAmount.toLocaleString()} cleaning points`,
+                                      )
+                                }
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-extrabold ${
+                                  isSabotageMapping
+                                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                }`}
+                              >
+                                {formatSignedDirtAmount(configuredAmount, mapping.gameAction.category)}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-0.5 truncate text-xs text-zinc-200">
+                            → <strong>{mapping.gameAction.displayName}</strong>
+                          </p>
+                          {mapping.gameAction.description && (
+                            <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                              {mapping.gameAction.description}
+                            </p>
                           )}
                         </div>
 
-                        <p className="mt-0.5 truncate text-xs text-zinc-200">
-                          → <strong>{mapping.gameAction.displayName}</strong>
-                        </p>
-                        {mapping.gameAction.description && (
-                          <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
-                            {mapping.gameAction.description}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleMapping(mapping)}
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                            mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
-                          }`}
-                          title={
-                            mapping.isEnabled
-                              ? tr('Desactivar regla', 'Disable rule')
-                              : tr('Activar regla', 'Enable rule')
-                          }
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                              mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleMapping(mapping)}
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                              mapping.isEnabled ? 'bg-emerald-500' : 'bg-zinc-700'
                             }`}
-                          />
-                        </button>
+                            title={
+                              mapping.isEnabled
+                                ? tr('Desactivar regla', 'Disable rule')
+                                : tr('Activar regla', 'Enable rule')
+                            }
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                                mapping.isEnabled ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(mapping)}
-                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-                          title={t('mappings.editRuleTitle')}
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(mapping)}
+                            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                            title={t('mappings.editRuleTitle')}
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteMapping(mapping)}
-                          className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
-                          title={tr('Eliminar regla', 'Delete rule')}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMapping(mapping)}
+                            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                            title={tr('Eliminar regla', 'Delete rule')}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -756,6 +894,9 @@ export function MappingsView() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {group.list.map((action) => {
                       const assignedCount = mappedActionCounts.get(action.id) ?? 0;
+                      const defaultActionAmount = isRobotCleaner3D
+                        ? resolveActionDefaultAmount(action)
+                        : null;
                       return (
                         <button
                           key={action.id}
@@ -781,7 +922,17 @@ export function MappingsView() {
                               </p>
                             )}
                           </div>
-                          <div className="mt-2 flex items-center justify-end pt-1">
+                          <div className="mt-2 flex items-center justify-between gap-2 pt-1">
+                            {defaultActionAmount !== null ? (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${group.badgeClass}`}
+                              >
+                                {tr('Base', 'Base')}{' '}
+                                {formatSignedDirtAmount(defaultActionAmount, action.category)}
+                              </span>
+                            ) : (
+                              <span />
+                            )}
                             <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-fuchsia-300 opacity-80 group-hover:opacity-100">
                               <Plus className="h-3 w-3" />
                               {tr('Asignar regalo', 'Assign gift')}
@@ -1051,9 +1202,7 @@ export function MappingsView() {
                             <button
                               key={action.id}
                               type="button"
-                              onClick={() =>
-                                setForm((prev) => ({ ...prev, gameActionId: action.id }))
-                              }
+                              onClick={() => handleSelectActionInForm(action)}
                               className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
                                 selected
                                   ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40'
@@ -1100,9 +1249,7 @@ export function MappingsView() {
                             <button
                               key={action.id}
                               type="button"
-                              onClick={() =>
-                                setForm((prev) => ({ ...prev, gameActionId: action.id }))
-                              }
+                              onClick={() => handleSelectActionInForm(action)}
                               className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
                                 selected
                                   ? 'border-rose-400 bg-rose-500/15 ring-1 ring-rose-400/40'
@@ -1157,6 +1304,112 @@ export function MappingsView() {
                   </div>
                 )}
               </div>
+
+              {/* Campo visual de Cantidad (Suciedad / Limpieza) exclusivo para Robot Cleaner 3D */}
+              {isRobotCleaner3D && (() => {
+                const isSabotageSelected = selectedFormAction
+                  ? selectedFormAction.category.toLowerCase().includes('sabot')
+                  : true;
+                const parsedPreview = Number(form.dirtAmount);
+                const hasValidPreview = Number.isFinite(parsedPreview) && parsedPreview > 0;
+                const signedPreview = hasValidPreview
+                  ? `${isSabotageSelected ? '+' : '-'}${formatCompactAmount(parsedPreview)}`
+                  : null;
+
+                return (
+                  <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="robot3d-dirt-amount"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-amber-300 uppercase"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        {tr(
+                          '3. Cantidad (puntos de suciedad / limpieza)',
+                          '3. Amount (dirt / cleaning points)',
+                        )}
+                      </label>
+                      {signedPreview && (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-extrabold ${
+                            isSabotageSelected
+                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                              : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {signedPreview}{' '}
+                          {isSabotageSelected
+                            ? tr('suciedad', 'dirt')
+                            : tr('limpieza', 'clean')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        id="robot3d-dirt-amount"
+                        type="number"
+                        min={1}
+                        step={1}
+                        required
+                        value={form.dirtAmount}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            dirtAmount: e.target.value,
+                            dirtAmountTouched: true,
+                          }))
+                        }
+                        placeholder="10000"
+                        className="w-full rounded-xl border border-zinc-700 bg-zinc-900 py-2.5 pr-16 pl-3.5 font-mono text-sm font-bold text-white focus:border-fuchsia-500 focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[11px] font-semibold text-zinc-400">
+                        {tr('pts', 'pts')}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                      {ROBOT_3D_AMOUNT_PRESETS.map((preset) => {
+                        const isActive = Number(form.dirtAmount) === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              setForm((prev) => ({
+                                ...prev,
+                                dirtAmount: String(preset.value),
+                                dirtAmountTouched: true,
+                              }))
+                            }
+                            className={`rounded-lg border px-2 py-1.5 font-mono text-xs font-bold transition ${
+                              isActive
+                                ? isSabotageSelected
+                                  ? 'border-rose-400 bg-rose-500/25 text-rose-200 shadow-sm shadow-rose-500/20'
+                                  : 'border-emerald-400 bg-emerald-500/25 text-emerald-200 shadow-sm shadow-emerald-500/20'
+                                : 'border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-fuchsia-500/50 hover:text-white'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-[11px] leading-relaxed text-zinc-400">
+                      {isSabotageSelected
+                        ? tr(
+                            'Esta acción es de sabotaje: al activarse sumará esta cantidad de suciedad al contador del juego.',
+                            'This is a sabotage action: when triggered it will add this amount of dirt to the game counter.',
+                          )
+                        : tr(
+                            'Esta acción es de ayuda: al activarse restará esta cantidad de suciedad del contador del juego.',
+                            'This is a boost action: when triggered it will subtract this amount of dirt from the game counter.',
+                          )}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Paso 3: Interruptor simple Activa / Inactiva */}
               <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-950/70 px-4 py-3.5">
