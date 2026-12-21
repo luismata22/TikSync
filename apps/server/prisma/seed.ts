@@ -7,6 +7,7 @@ import {
   DEFAULT_SOCIAL_LINKS,
   DEFAULT_TIKTOK_GIFTS,
   calculateDiscountedPrice,
+  parseActionParamsJson,
   sanitizeAllowedMenus,
   type CreateGameActionInput,
   type EventType,
@@ -327,7 +328,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Lanza manchas grandes de barro y derrames en los pasillos del supermercado aumentando la Suciedad Restante.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ splatCount: 6, dirtAmount: 1800 }),
+    defaultParamsJson: JSON.stringify({ splatCount: 6, dirtAmount: 1800, amount: 1000 }),
   },
   {
     actionKey: 'SOCK_JAM',
@@ -335,7 +336,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Lanza un calcetín/objeto que atasca el cepillo del robot por 6 segundos reduciendo su velocidad al 15%.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 6 }),
+    defaultParamsJson: JSON.stringify({ duration: 6, amount: 10000 }),
   },
   {
     actionKey: 'TRASH_RAIN',
@@ -343,7 +344,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Caen cajas, latas y botellas desde las estanterías 3D ensuciando los pasillos durante 8 segundos.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 8 }),
+    defaultParamsJson: JSON.stringify({ duration: 8, amount: 100000 }),
   },
   {
     actionKey: 'SHRINK_ROBOT',
@@ -351,7 +352,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Reduce el tamaño del robot 3D y su radio de limpieza a la mitad durante 10 segundos.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 10 }),
+    defaultParamsJson: JSON.stringify({ duration: 10, amount: 10000 }),
   },
   {
     actionKey: 'CONFUSE_PATH',
@@ -359,7 +360,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Altera temporalmente la dirección y navegación del robot por los pasillos durante 8 segundos.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 8 }),
+    defaultParamsJson: JSON.stringify({ duration: 8, amount: 10000 }),
   },
   {
     actionKey: 'MOUSE_INVASION',
@@ -367,7 +368,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Suelta entre 5 y 8 ratones 3D animados corriendo en zig-zag por todo el escenario dejando un rastro continuo de manchas y migajas antes de escapar.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ count: 6, duration: 8 }),
+    defaultParamsJson: JSON.stringify({ count: 6, duration: 8, amount: 100000 }),
   },
   {
     actionKey: 'GARBAGE_TRUCK',
@@ -375,7 +376,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Un camión de basura 3D con luces intermitentes entra al escenario, levanta su compuerta trasera y descarga una gran pila de bolsas, cajas y manchas con temblor de cámara.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({}),
+    defaultParamsJson: JSON.stringify({ amount: 300000 }),
   },
   {
     actionKey: 'MUD_BUCKETS',
@@ -383,7 +384,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Caen desde arriba varios botes 3D inclinados que golpean el suelo, ruedan varios metros y derraman amplios charcos de lodo y pintura brillante.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ count: 6 }),
+    defaultParamsJson: JSON.stringify({ count: 6, amount: 100000 }),
   },
   {
     actionKey: 'OIL_SPILL',
@@ -391,7 +392,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Un bidón derrama un enorme charco brillante de aceite en el centro del mapa que aumenta la suciedad y hace patinar al robot haciéndole perder el control brevemente.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 16 }),
+    defaultParamsJson: JSON.stringify({ duration: 16, amount: 100000 }),
   },
   {
     actionKey: 'MISCHIEVOUS_PET',
@@ -399,7 +400,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Un perro o gato 3D cruza corriendo a toda velocidad derrapando por los pasillos, tumbando objetos y dejando huellas de barro por todo el recorrido.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({}),
+    defaultParamsJson: JSON.stringify({ amount: 10000 }),
   },
   {
     actionKey: 'DUST_TORNADO',
@@ -407,7 +408,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Un torbellino grisáceo 3D recorre el escenario esparciendo basura y manchas en múltiples puntos aleatorios mientras empuja ligeramente al robot.',
     category: 'Sabotaje',
-    defaultParamsJson: JSON.stringify({ duration: 9 }),
+    defaultParamsJson: JSON.stringify({ duration: 9, amount: 300000 }),
   },
 
   // --- 5 AYUDAS ---
@@ -417,7 +418,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Despliega 3 mini-robots 3D autónomos con la foto de perfil y nombre del espectador encima que limpian los pasillos por 15 segundos.',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ count: 3, duration: 15 }),
+    defaultParamsJson: JSON.stringify({ count: 3, duration: 15, amount: 300000 }),
   },
   {
     actionKey: 'TURBO_BOOST',
@@ -425,7 +426,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Duplica la velocidad y el radio de limpieza con estela de neón y fuego por 12 segundos.',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ duration: 12 }),
+    defaultParamsJson: JSON.stringify({ duration: 12, amount: 10000 }),
   },
   {
     actionKey: 'MOP_MODE',
@@ -433,7 +434,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Acopla una mopa gigante 3D al robot que limpia el triple de ancho y deja el piso reluciente por 12 segundos.',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ duration: 12 }),
+    defaultParamsJson: JSON.stringify({ duration: 12, amount: 100000 }),
   },
   {
     actionKey: 'CLEAN_BOMB',
@@ -441,7 +442,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Explosión de espuma limpiadora que despeja al instante un pasillo entero (-1,500 de suciedad).',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ cleanAmount: 1500 }),
+    defaultParamsJson: JSON.stringify({ cleanAmount: 1500, amount: 1000000 }),
   },
   {
     actionKey: 'SHIELD_BUBBLE',
@@ -449,7 +450,7 @@ const ROBOT_CLEANER_3D_ACTIONS: ReadonlyArray<CreateGameActionInput> = [
     description:
       'Activa una cúpula de energía azul 3D alrededor del robot que bloquea los próximos 2 sabotajes.',
     category: 'Ayuda',
-    defaultParamsJson: JSON.stringify({ charges: 2 }),
+    defaultParamsJson: JSON.stringify({ charges: 2, amount: 100000 }),
   },
 ];
 
@@ -1894,6 +1895,28 @@ async function main(): Promise<void> {
 
   const robot3DActionMap = new Map<string, string>();
   for (const action of ROBOT_CLEANER_3D_ACTIONS) {
+    const existingAction = await prisma.gameAction.findUnique({
+      where: {
+        gameId_actionKey: {
+          gameId: robotCleaner3DGame.id,
+          actionKey: action.actionKey,
+        },
+      },
+      select: { id: true, defaultParamsJson: true },
+    });
+
+    const seedParams = parseActionParamsJson(action.defaultParamsJson);
+    const existingParams = parseActionParamsJson(existingAction?.defaultParamsJson);
+    const hasValidExistingAmount =
+      typeof existingParams['amount'] === 'number' &&
+      Number.isFinite(existingParams['amount']) &&
+      existingParams['amount'] > 0;
+    const mergedDefaultParamsJson = JSON.stringify({
+      ...seedParams,
+      ...existingParams,
+      ...(hasValidExistingAmount ? {} : { amount: seedParams['amount'] }),
+    });
+
     const saved = await prisma.gameAction.upsert({
       where: {
         gameId_actionKey: {
@@ -1901,7 +1924,11 @@ async function main(): Promise<void> {
           actionKey: action.actionKey,
         },
       },
-      update: {},
+      update: hasValidExistingAmount
+        ? {}
+        : {
+            defaultParamsJson: mergedDefaultParamsJson,
+          },
       create: {
         gameId: robotCleaner3DGame.id,
         actionKey: action.actionKey,

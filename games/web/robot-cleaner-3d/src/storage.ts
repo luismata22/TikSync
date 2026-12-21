@@ -2,9 +2,22 @@ import type { StreamerGamePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_robot_cleaner_3d_prefs_v1';
 
-export const DEFAULT_BASE_DIRT_CAPACITY = 25000;
-export const MIN_BASE_DIRT_CAPACITY = 5000;
-export const MAX_BASE_DIRT_CAPACITY = 100000;
+export const DEFAULT_BASE_DIRT_CAPACITY = 10_000_000;
+export const MIN_BASE_DIRT_CAPACITY = 1_000;
+export const MAX_BASE_DIRT_CAPACITY = 1_000_000_000;
+
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
+export const DIRT_CAPACITY_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: '10K', value: 10_000 },
+  { label: '100K', value: 100_000 },
+  { label: '1M', value: 1_000_000 },
+  { label: '10M', value: 10_000_000 },
+  { label: '100M', value: 100_000_000 },
+];
 
 export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   targetWins: 10,
@@ -13,6 +26,8 @@ export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   maxLevels: 10,
   infiniteLevels: false,
   baseDirtCapacity: DEFAULT_BASE_DIRT_CAPACITY,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
   showOverlay: true,
   overlayScale: 1,
   hideCornerControls: false,
@@ -59,6 +74,16 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
         MIN_BASE_DIRT_CAPACITY,
         MAX_BASE_DIRT_CAPACITY,
         DEFAULT_BASE_DIRT_CAPACITY,
+      ),
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: clampInt(
+        parsed.winTimerDurationSec,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
       ),
       showOverlay:
         typeof parsed.showOverlay === 'boolean'

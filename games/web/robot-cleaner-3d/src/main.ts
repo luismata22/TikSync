@@ -11,16 +11,22 @@ import { RobotCleaner3DEngine } from './RobotCleaner3DEngine';
 import { SoundEngine } from './SoundEngine';
 import {
   DEFAULT_BASE_DIRT_CAPACITY,
+  DEFAULT_WIN_TIMER_DURATION_SEC,
   loadStreamerPreferences,
   MAX_BASE_DIRT_CAPACITY,
+  MAX_WIN_TIMER_DURATION_SEC,
   MIN_BASE_DIRT_CAPACITY,
+  MIN_WIN_TIMER_DURATION_SEC,
   saveStreamerPreferences,
 } from './storage';
-import type {
-  EngineSnapshot,
-  RobotCleaner3DActionKey,
-  VictoryCallbackPayload,
-} from './types';
+import {
+  formatCompactAmount,
+  formatDirtCounter,
+  formatSignedCompactAmount,
+  getDirtStepForValue,
+  resolveActionAmount,
+} from './scoreUtils';
+import type { EngineSnapshot, VictoryCallbackPayload } from './types';
 
 function mustGetElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -49,24 +55,59 @@ const ACTION_ICONS: Record<string, string> = {
   SHIELD_BUBBLE: '🛡️',
 };
 
-const ALL_ROBOT_3D_ACTIONS: readonly RobotCleaner3DActionKey[] = [
+const SABOTAGE_ACTION_KEYS = new Set<string>([
   'MUD_SPLASH',
   'SOCK_JAM',
   'TRASH_RAIN',
   'SHRINK_ROBOT',
   'CONFUSE_PATH',
+  'REVERSE_CONTROLS',
   'MOUSE_INVASION',
   'GARBAGE_TRUCK',
   'MUD_BUCKETS',
   'OIL_SPILL',
   'MISCHIEVOUS_PET',
   'DUST_TORNADO',
-  'ROBOT_SQUAD',
-  'TURBO_BOOST',
-  'MOP_MODE',
-  'CLEAN_BOMB',
-  'SHIELD_BUBBLE',
-];
+]);
+
+function resolveColumnTitle(
+  customLocal: string,
+  serverTitle: string | undefined,
+  genericServerDefault: string,
+  defaultTitle: string,
+): string {
+  const localTrimmed = customLocal.trim();
+  if (localTrimmed) return localTrimmed;
+  const serverTrimmed = serverTitle?.trim() ?? '';
+  if (serverTrimmed && serverTrimmed.toUpperCase() !== genericServerDefault) {
+    return serverTrimmed;
+  }
+  return defaultTitle;
+}
+
+function normalizeViewerHandle(username: string): string {
+  const cleaned = username.trim().replace(/^@+/, '');
+  return `@${cleaned || 'espectador'}`;
+}
+
+function formatEngagementTrigger(rule: WebGameRuleItem): { icon: string; label: string } {
+  switch (rule.eventType) {
+    case 'LIKE_THRESHOLD':
+      return { icon: '❤️', label: `${formatCompactAmount(rule.threshold ?? 100)} LIKES` };
+    case 'FOLLOW':
+      return { icon: '➕', label: 'FOLLOW' };
+    case 'SHARE':
+      return { icon: '🔁', label: 'SHARE' };
+    case 'CHAT_COMMAND': {
+      const kw = rule.chatKeyword?.trim();
+      return { icon: '💬', label: kw ? kw.toUpperCase() : 'CHAT' };
+    }
+    case 'JOIN':
+      return { icon: '👋', label: 'JOIN' };
+    default:
+      return { icon: '⚡', label: rule.eventType };
+  }
+}
 
 function bootstrapRobotCleaner3D(): void {
   const prefs = loadStreamerPreferences();
@@ -78,10 +119,18 @@ function bootstrapRobotCleaner3D(): void {
   const connDot = mustGetElement<HTMLSpanElement>('conn-dot');
   const hudLevelText = mustGetElement<HTMLSpanElement>('hud-level-text');
   const hudWinsText = mustGetElement<HTMLSpanElement>('hud-wins-text');
+  const dirtCounterCard = mustGetElement<HTMLDivElement>('dirt-counter-card');
   const hudDirtValue = mustGetElement<HTMLSpanElement>('hud-dirt-value');
   const hudDirtBar = mustGetElement<HTMLDivElement>('hud-dirt-bar');
   const hudDirtPercent = mustGetElement<HTMLSpanElement>('hud-dirt-percent');
   const activeEffectsBar = mustGetElement<HTMLDivElement>('active-effects-bar');
+
+  const floatingScoreLayer = mustGetElement<HTMLDivElement>('floating-score-layer');
+
+  const winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  const winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  const winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  const winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
 
   const centerAlert = mustGetElement<HTMLDivElement>('center-alert');
   const centerAlertTitle = mustGetElement<HTMLDivElement>('center-alert-title');
@@ -98,6 +147,8 @@ function bootstrapRobotCleaner3D(): void {
   const helpGroup = mustGetElement<HTMLDivElement>('gifts-help-group');
   const overlaySabotageTitle = mustGetElement<HTMLSpanElement>('overlay-sabotage-title');
   const overlayHelpTitle = mustGetElement<HTMLSpanElement>('overlay-help-title');
+  const overlaySabotageEngagement = mustGetElement<HTMLDivElement>('overlay-sabotage-engagement');
+  const overlayHelpEngagement = mustGetElement<HTMLDivElement>('overlay-help-engagement');
   const overlaySabotageList = mustGetElement<HTMLDivElement>('overlay-sabotage-list');
   const overlayHelpList = mustGetElement<HTMLDivElement>('overlay-help-list');
 
@@ -120,6 +171,10 @@ function bootstrapRobotCleaner3D(): void {
   const btnWinsDec = mustGetElement<HTMLButtonElement>('btn-wins-dec');
   const btnWinsInc = mustGetElement<HTMLButtonElement>('btn-wins-inc');
   const inputTargetWins = mustGetElement<HTMLInputElement>('input-target-wins');
+  const chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  const btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  const btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  const inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
   const btnDirtDec = mustGetElement<HTMLButtonElement>('btn-dirt-dec');
   const btnDirtInc = mustGetElement<HTMLButtonElement>('btn-dirt-inc');
   const inputBaseDirt = mustGetElement<HTMLInputElement>('input-base-dirt');
@@ -162,20 +217,99 @@ function bootstrapRobotCleaner3D(): void {
   let latestServerConfig: WebGameConfigPayload | null = null;
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
+  let interruptFlashHideTimeout: number | null = null;
+  let counterPulseTimeout: number | null = null;
+  let floatingLaneIndex = 0;
+  let simAmountOverride: number | null = null;
   let lastEffectsHash = '';
+  let lastDisplayedCountdownSec = -1;
+
+  const winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
+  const dirtPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-dirt-preset]'),
+  );
+  const simAmountPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-sim-amount]'),
+  );
+  const simButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-sim-action]'),
+  );
+  const simButtonBaseLabels = new Map<HTMLButtonElement, string>();
+  for (const btn of simButtons) {
+    simButtonBaseLabels.set(btn, (btn.textContent ?? '').trim());
+  }
 
   const persistPrefs = (): void => {
     saveStreamerPreferences(prefs);
   };
 
   // ==========================================================================
-  // Renderizado del HUD y Alertas Rápidas en Tiempo Real
+  // Renderizado del HUD, Texto Flotante y Alertas Rápidas en Tiempo Real
   // ==========================================================================
+
+  const pulseDirtCounter = (variant: 'help' | 'sabotage'): void => {
+    if (counterPulseTimeout !== null) {
+      window.clearTimeout(counterPulseTimeout);
+    }
+    dirtCounterCard.classList.remove('pulse-help', 'pulse-sabotage');
+    void dirtCounterCard.offsetWidth;
+    dirtCounterCard.classList.add(variant === 'help' ? 'pulse-help' : 'pulse-sabotage');
+    counterPulseTimeout = window.setTimeout(() => {
+      dirtCounterCard.classList.remove('pulse-help', 'pulse-sabotage');
+    }, 360);
+  };
+
+  const spawnFloatingScore = (options: {
+    scoreDelta: number;
+    username: string;
+    blockedByShield?: boolean;
+  }): void => {
+    const { scoreDelta, username, blockedByShield = false } = options;
+    if (!blockedByShield && scoreDelta === 0) return;
+
+    const pop = document.createElement('div');
+    const variantClass = blockedByShield ? 'shield' : scoreDelta > 0 ? 'sabotage' : 'help';
+    pop.className = `floating-score-pop ${variantClass}`;
+
+    // Distribuir en carriles suaves para evitar colisiones en ráfagas de regalos
+    const laneOffsets = [0, -10, 10, -5, 5, -13, 13];
+    const laneX = laneOffsets[floatingLaneIndex % laneOffsets.length] ?? 0;
+    const jitterX = (Math.random() - 0.5) * 4;
+    const staggerY = (floatingLaneIndex % 3) * 14;
+    floatingLaneIndex = (floatingLaneIndex + 1) % 21;
+
+    pop.style.left = `calc(50% + ${(laneX + jitterX).toFixed(1)}%)`;
+    pop.style.top = `${staggerY}px`;
+
+    const amountEl = document.createElement('div');
+    amountEl.className = 'floating-score-amount';
+    amountEl.textContent = blockedByShield
+      ? '🛡️ BLOQUEADO'
+      : formatSignedCompactAmount(Math.abs(scoreDelta), scoreDelta > 0);
+
+    const userEl = document.createElement('div');
+    userEl.className = 'floating-score-user';
+    userEl.textContent = normalizeViewerHandle(username);
+
+    pop.appendChild(amountEl);
+    pop.appendChild(userEl);
+    floatingScoreLayer.appendChild(pop);
+
+    while (floatingScoreLayer.children.length > 12) {
+      floatingScoreLayer.firstElementChild?.remove();
+    }
+
+    window.setTimeout(() => {
+      pop.remove();
+    }, 1780);
+  };
 
   const showCenterAlert = (
     title: string,
     subtitle: string | undefined,
-    variant: 'sabotage' | 'help' | 'shield',
+    variant: 'sabotage' | 'help' | 'shield' | 'interrupt',
   ): void => {
     if (centerAlertHideTimeout !== null) {
       window.clearTimeout(centerAlertHideTimeout);
@@ -187,9 +321,36 @@ function bootstrapRobotCleaner3D(): void {
 
     // Reiniciar animación CSS
     void centerAlert.offsetWidth;
-    centerAlertHideTimeout = window.setTimeout(() => {
-      centerAlert.classList.add('hidden');
-    }, 1850);
+    centerAlertHideTimeout = window.setTimeout(
+      () => {
+        centerAlert.classList.add('hidden');
+      },
+      variant === 'interrupt' ? 2100 : 1850,
+    );
+  };
+
+  const triggerWinInterruptedFeedback = (username: string): void => {
+    // Ocultar de inmediato el temporizador central
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    lastDisplayedCountdownSec = -1;
+
+    // Destello rojo rápido en pantalla
+    if (interruptFlashHideTimeout !== null) {
+      window.clearTimeout(interruptFlashHideTimeout);
+    }
+    winInterruptFlash.classList.add('hidden');
+    void winInterruptFlash.offsetWidth;
+    winInterruptFlash.classList.remove('hidden');
+    interruptFlashHideTimeout = window.setTimeout(() => {
+      winInterruptFlash.classList.add('hidden');
+    }, 700);
+
+    showCenterAlert(
+      '🚨 ¡WIN INTERRUMPIDA!',
+      `${normalizeViewerHandle(username)} envió suciedad · ¡Limpia todo de nuevo!`,
+      'interrupt',
+    );
   };
 
   const updateHudFromSnapshot = (snap: EngineSnapshot): void => {
@@ -197,11 +358,37 @@ function bootstrapRobotCleaner3D(): void {
       ? `NIVEL ${snap.level}`
       : `NIVEL ${snap.level} / ${snap.maxLevels}`;
     hudWinsText.textContent = `VICTORIAS ${snap.wins} / ${snap.targetWins}`;
-    hudDirtValue.textContent = snap.dirtLeft.toLocaleString('es-MX');
+    hudDirtValue.textContent = formatDirtCounter(snap.dirtLeft);
 
     const pct = Math.max(0, Math.min(100, snap.dirtPercent));
     hudDirtBar.style.width = `${pct.toFixed(1)}%`;
     hudDirtPercent.textContent = `${Math.ceil(pct)}%`;
+
+    // Temporizador Central de Win: oculto y detenido mientras haya suciedad (`dirtLeft > 0`)
+    if (!snap.isCountdownActive || snap.dirtLeft > 0) {
+      if (!winCountdownOverlay.classList.contains('hidden')) {
+        winCountdownOverlay.classList.add('hidden');
+      }
+      winCountdownOverlay.classList.remove('urgent');
+      lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snap.winTimerRemainingSec));
+      const barPct =
+        snap.winTimerDurationSec > 0
+          ? Math.max(0, Math.min(100, (snap.winTimerRemainingSec / snap.winTimerDurationSec) * 100))
+          : 0;
+      winCountdownOverlay.classList.remove('hidden');
+      winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== lastDisplayedCountdownSec) {
+        lastDisplayedCountdownSec = secDisplay;
+        winCountdownValue.textContent = `${secDisplay}s`;
+        winCountdownValue.classList.remove('tick-pulse');
+        void winCountdownValue.offsetWidth;
+        winCountdownValue.classList.add('tick-pulse');
+      }
+    }
 
     const effectsHash = snap.activeEffects.map((e) => `${e.key}:${e.label}`).join('|');
     if (effectsHash !== lastEffectsHash) {
@@ -257,6 +444,8 @@ function bootstrapRobotCleaner3D(): void {
     maxLevels: prefs.maxLevels,
     infiniteLevels: prefs.infiniteLevels,
     baseDirtCapacity: prefs.baseDirtCapacity,
+    winTimerEnabled: prefs.winTimerEnabled,
+    winTimerDurationSec: prefs.winTimerDurationSec,
     wins: prefs.wins,
     targetWins: prefs.targetWins,
     autoMode: prefs.autoMode,
@@ -283,33 +472,51 @@ function bootstrapRobotCleaner3D(): void {
   window.addEventListener('orientationchange', syncViewportLayout);
 
   // ==========================================================================
-  // Panel Lateral Externo Sincronizado (`game:config`)
+  // Columnas Laterales Sincronizadas (`HÉROES` vs `VILLANOS` — `game:config`)
   // ==========================================================================
 
-  const buildRuleRowElement = (rule: WebGameRuleItem): HTMLDivElement => {
+  const buildEngagementRuleElement = (rule: WebGameRuleItem): HTMLDivElement => {
     const isSabotage = rule.actionType === 'SABOTAGE';
+    const amount = resolveActionAmount(rule.actionKey, rule.params);
+    const trigger = formatEngagementTrigger(rule);
+
+    const pill = document.createElement('div');
+    pill.className = `engagement-rule-row ${isSabotage ? 'is-sabotage' : 'is-help'}`;
+
+    const triggerEl = document.createElement('span');
+    triggerEl.className = 'engagement-trigger';
+    triggerEl.textContent = `${trigger.icon} ${trigger.label}`;
+
+    const arrowEl = document.createElement('span');
+    arrowEl.className = 'engagement-arrow';
+    arrowEl.textContent = '→';
+
+    const valueEl = document.createElement('span');
+    valueEl.className = `engagement-value ${isSabotage ? 'is-sabotage' : 'is-help'}`;
+    valueEl.textContent = formatSignedCompactAmount(amount, isSabotage);
+
+    pill.appendChild(triggerEl);
+    pill.appendChild(arrowEl);
+    pill.appendChild(valueEl);
+    return pill;
+  };
+
+  const buildGiftRuleRowElement = (rule: WebGameRuleItem): HTMLDivElement => {
+    const isSabotage = rule.actionType === 'SABOTAGE';
+    const amount = resolveActionAmount(rule.actionKey, rule.params);
     const row = document.createElement('div');
     row.className = `gift-rule-row ${isSabotage ? 'is-sabotage' : 'is-help'}`;
 
     const visualWrap = document.createElement('div');
     visualWrap.className = 'gift-visual-wrap';
 
-    const fallbackEmoji =
-      rule.eventType === 'LIKE_THRESHOLD'
-        ? '❤️'
-        : rule.eventType === 'FOLLOW'
-          ? '➕'
-          : rule.eventType === 'SHARE'
-            ? '🔁'
-            : rule.eventType === 'CHAT_COMMAND'
-              ? '💬'
-              : ACTION_ICONS[rule.actionKey] ?? '🎁';
+    const fallbackEmoji = ACTION_ICONS[rule.actionKey] ?? '🎁';
 
-    if (rule.eventType === 'GIFT' && rule.giftImageUrl) {
+    if (rule.giftImageUrl) {
       const img = document.createElement('img');
       img.className = 'gift-thumb';
       img.src = rule.giftImageUrl;
-      img.alt = rule.actionShortDetail || rule.actionDisplayName || 'Gift';
+      img.alt = formatSignedCompactAmount(amount, isSabotage);
       img.loading = 'lazy';
       img.onerror = () => {
         const fallback = document.createElement('div');
@@ -325,48 +532,23 @@ function bootstrapRobotCleaner3D(): void {
       visualWrap.appendChild(fallback);
     }
 
-    if (rule.eventType === 'GIFT' && rule.giftCoinValue !== null && rule.giftCoinValue > 0) {
-      const coinPill = document.createElement('span');
-      coinPill.className = 'gift-coin-pill';
-      coinPill.textContent = `${rule.giftCoinValue}🪙`;
-      visualWrap.appendChild(coinPill);
-    } else if (rule.eventType !== 'GIFT') {
-      const triggerPill = document.createElement('span');
-      triggerPill.className = 'gift-trigger-pill';
-      if (rule.eventType === 'LIKE_THRESHOLD') {
-        triggerPill.textContent = `${rule.threshold ?? 100}❤️`;
-      } else if (rule.eventType === 'CHAT_COMMAND') {
-        triggerPill.textContent = rule.chatKeyword || '!cmd';
-      } else if (rule.eventType === 'FOLLOW') {
-        triggerPill.textContent = 'SEGUIR';
-      } else if (rule.eventType === 'SHARE') {
-        triggerPill.textContent = 'SHARE';
-      } else {
-        triggerPill.textContent = 'UNIRSE';
-      }
-      visualWrap.appendChild(triggerPill);
-    }
-
     row.appendChild(visualWrap);
 
-    const info = document.createElement('div');
-    info.className = 'gift-rule-info';
+    const amountEl = document.createElement('div');
+    amountEl.className = `gift-amount-value ${isSabotage ? 'is-sabotage' : 'is-help'}`;
+    amountEl.textContent = formatSignedCompactAmount(amount, isSabotage);
+    row.appendChild(amountEl);
 
-    const badge = document.createElement('span');
-    badge.className = `gift-action-badge ${isSabotage ? 'sabotage' : 'help'}`;
-    badge.textContent = isSabotage ? '🔥 SABOTAJE' : '⚡ AYUDA';
-
-    const effectLine = document.createElement('div');
-    effectLine.className = 'gift-rule-effect';
-    const cleanDetail = (rule.actionShortDetail || rule.actionDisplayName || rule.actionKey)
-      .replace(/^[→\->\s]+/, '')
-      .trim();
-    effectLine.textContent = cleanDetail;
-
-    info.appendChild(badge);
-    info.appendChild(effectLine);
-    row.appendChild(info);
     return row;
+  };
+
+  const sortGiftRules = (list: readonly WebGameRuleItem[]): WebGameRuleItem[] => {
+    return [...list].sort((a, b) => {
+      const amtDiff =
+        resolveActionAmount(a.actionKey, a.params) - resolveActionAmount(b.actionKey, b.params);
+      if (amtDiff !== 0) return amtDiff;
+      return (a.giftCoinValue ?? 0) - (b.giftCoinValue ?? 0);
+    });
   };
 
   const renderGiftsOverlay = (): void => {
@@ -383,22 +565,44 @@ function bootstrapRobotCleaner3D(): void {
       return;
     }
 
-    const sabTitle =
-      prefs.customSabotageTitle.trim() || latestServerConfig?.sabotageColumnTitle || 'SABOTAJES';
-    const hlpTitle =
-      prefs.customHelpTitle.trim() || latestServerConfig?.helpColumnTitle || 'AYUDAS';
+    const hlpTitle = resolveColumnTitle(
+      prefs.customHelpTitle,
+      latestServerConfig?.helpColumnTitle,
+      'AYUDAS',
+      'HÉROES',
+    );
+    const sabTitle = resolveColumnTitle(
+      prefs.customSabotageTitle,
+      latestServerConfig?.sabotageColumnTitle,
+      'SABOTAJES',
+      'VILLANOS',
+    );
 
-    overlaySabotageTitle.textContent = sabTitle;
     overlayHelpTitle.textContent = hlpTitle;
+    overlaySabotageTitle.textContent = sabTitle;
 
-    const sabotageRules = rules.filter((r) => r.actionType === 'SABOTAGE');
     const helpRules = rules.filter((r) => r.actionType === 'HELP');
+    const sabotageRules = rules.filter((r) => r.actionType === 'SABOTAGE');
 
-    overlaySabotageList.replaceChildren(...sabotageRules.map(buildRuleRowElement));
-    overlayHelpList.replaceChildren(...helpRules.map(buildRuleRowElement));
+    const helpEngagement = helpRules.filter((r) => r.eventType !== 'GIFT');
+    const helpGifts = sortGiftRules(helpRules.filter((r) => r.eventType === 'GIFT'));
 
-    sabotageGroup.classList.toggle('hidden', sabotageRules.length === 0);
+    const sabotageEngagement = sabotageRules.filter((r) => r.eventType !== 'GIFT');
+    const sabotageGifts = sortGiftRules(sabotageRules.filter((r) => r.eventType === 'GIFT'));
+
+    overlayHelpEngagement.replaceChildren(...helpEngagement.map(buildEngagementRuleElement));
+    overlayHelpEngagement.classList.toggle('hidden', helpEngagement.length === 0);
+
+    overlaySabotageEngagement.replaceChildren(
+      ...sabotageEngagement.map(buildEngagementRuleElement),
+    );
+    overlaySabotageEngagement.classList.toggle('hidden', sabotageEngagement.length === 0);
+
+    overlayHelpList.replaceChildren(...helpGifts.map(buildGiftRuleRowElement));
+    overlaySabotageList.replaceChildren(...sabotageGifts.map(buildGiftRuleRowElement));
+
     helpGroup.classList.toggle('hidden', helpRules.length === 0);
+    sabotageGroup.classList.toggle('hidden', sabotageRules.length === 0);
     giftsOverlay.classList.remove('hidden');
     workspaceShell.classList.add('has-side-overlay');
     giftAutoScroller.resetPositions();
@@ -408,7 +612,11 @@ function bootstrapRobotCleaner3D(): void {
   // Banners Flotantes de Regalos y Espectadores de TikTok
   // ==========================================================================
 
-  const showViewerAlert = (event: WebGameEventPayload, blockedByShield: boolean): void => {
+  const showViewerAlert = (
+    event: WebGameEventPayload,
+    blockedByShield: boolean,
+    scoreDelta: number,
+  ): void => {
     const card = document.createElement('div');
     const variantClass = blockedByShield
       ? 'blocked'
@@ -445,21 +653,22 @@ function bootstrapRobotCleaner3D(): void {
 
     const userEl = document.createElement('div');
     userEl.className = 'alert-user';
-    const giftPart = event.source.giftName
-      ? ` · ${event.source.giftName}${
-          event.source.repeatCount && event.source.repeatCount > 1
-            ? ` x${event.source.repeatCount}`
-            : ''
-        }`
-      : '';
-    userEl.textContent = `@${event.source.tiktokUser}${giftPart}`;
+    userEl.textContent = normalizeViewerHandle(event.source.tiktokUser);
 
     const actionEl = document.createElement('div');
     actionEl.className = 'alert-action';
     const icon = ACTION_ICONS[event.actionKey] ?? '⚡';
-    actionEl.textContent = blockedByShield
-      ? '🛡️ ¡Bloqueado por Escudo!'
-      : `${icon} ${event.actionDisplayName.replace(/^[^\p{L}\p{N}]+/u, '').trim()}`;
+    if (blockedByShield) {
+      actionEl.textContent = '🛡️ ¡Bloqueado por Escudo!';
+    } else {
+      const deltaLabel =
+        scoreDelta !== 0
+          ? ` ${formatSignedCompactAmount(Math.abs(scoreDelta), scoreDelta > 0)}`
+          : '';
+      actionEl.textContent = `${icon}${deltaLabel} · ${event.actionDisplayName
+        .replace(/^[^\p{L}\p{N}]+/u, '')
+        .trim()}`;
+    }
 
     content.appendChild(userEl);
     content.appendChild(actionEl);
@@ -469,7 +678,7 @@ function bootstrapRobotCleaner3D(): void {
       const giftImg = document.createElement('img');
       giftImg.className = 'alert-gift-img';
       giftImg.src = event.source.giftImageUrl;
-      giftImg.alt = event.source.giftName || 'Gift';
+      giftImg.alt = 'Gift';
       giftImg.onerror = () => giftImg.remove();
       card.appendChild(giftImg);
     }
@@ -543,6 +752,8 @@ function bootstrapRobotCleaner3D(): void {
   const setCheckingOverlayState = (): void => {
     isSubscriptionAuthorized = false;
     engine.stop();
+    winCountdownOverlay.classList.add('hidden');
+    winInterruptFlash.classList.add('hidden');
     panelBackdrop.classList.add('hidden');
     cornerControls.classList.add('hidden');
     workspaceShell.classList.add('controls-hidden');
@@ -560,6 +771,8 @@ function bootstrapRobotCleaner3D(): void {
     isSubscriptionAuthorized = false;
     latestServerConfig = null;
     engine.stop();
+    winCountdownOverlay.classList.add('hidden');
+    winInterruptFlash.classList.add('hidden');
     panelBackdrop.classList.add('hidden');
     cornerControls.classList.add('hidden');
     workspaceShell.classList.add('controls-hidden');
@@ -585,29 +798,48 @@ function bootstrapRobotCleaner3D(): void {
     engine.start();
   };
 
-  const actionHandlerMap: Record<string, (ev: WebGameEventPayload) => boolean> = {};
-  for (const key of ALL_ROBOT_3D_ACTIONS) {
-    actionHandlerMap[key] = (ev: WebGameEventPayload) => {
-      if (!isSubscriptionAuthorized || !sdkClient.isSubscriptionActive()) {
-        return false;
-      }
-      const outcome = engine.executeAction(ev.actionKey, ev.params, {
+  sdkClient.registerAction('*', (ev: WebGameEventPayload) => {
+    if (!isSubscriptionAuthorized || !sdkClient.isSubscriptionActive()) {
+      return false;
+    }
+    const outcome = engine.executeAction(
+      ev.actionKey,
+      ev.params,
+      {
         username: ev.source.tiktokUser,
         displayName: ev.source.tiktokDisplayName ?? undefined,
         avatarUrl: ev.source.avatarUrl,
+      },
+      ev.actionType,
+    );
+    if (!outcome.executed) {
+      return false;
+    }
+    if (outcome.blockedByShield) {
+      spawnFloatingScore({
+        scoreDelta: 0,
+        username: ev.source.tiktokUser,
+        blockedByShield: true,
       });
-      if (outcome.centerAlert) {
-        showCenterAlert(
-          outcome.centerAlert.title,
-          outcome.centerAlert.subtitle,
-          outcome.centerAlert.variant,
-        );
-      }
-      showViewerAlert(ev, outcome.blockedByShield);
-      return outcome.executed;
-    };
-  }
-  sdkClient.registerActions(actionHandlerMap);
+    } else if (outcome.scoreDelta !== 0) {
+      spawnFloatingScore({
+        scoreDelta: outcome.scoreDelta,
+        username: ev.source.tiktokUser,
+      });
+      pulseDirtCounter(outcome.scoreDelta > 0 ? 'sabotage' : 'help');
+    }
+    if (outcome.interruptedWinCountdown) {
+      triggerWinInterruptedFeedback(ev.source.tiktokUser);
+    } else if (outcome.centerAlert) {
+      showCenterAlert(
+        outcome.centerAlert.title,
+        outcome.centerAlert.subtitle,
+        outcome.centerAlert.variant,
+      );
+    }
+    showViewerAlert(ev, outcome.blockedByShield, outcome.scoreDelta);
+    return true;
+  });
 
   const updateConnectionBadge = (status: TikSyncWebConnectionStatus, detail?: string): void => {
     connDot.className = 'conn-dot';
@@ -655,14 +887,25 @@ function bootstrapRobotCleaner3D(): void {
     }
     latestServerConfig = config;
     if (!inputSabotageTitle.value && !prefs.customSabotageTitle) {
-      inputSabotageTitle.placeholder = config.sabotageColumnTitle;
+      inputSabotageTitle.placeholder = resolveColumnTitle(
+        '',
+        config.sabotageColumnTitle,
+        'SABOTAJES',
+        'VILLANOS',
+      );
     }
     if (!inputHelpTitle.value && !prefs.customHelpTitle) {
-      inputHelpTitle.placeholder = config.helpColumnTitle;
+      inputHelpTitle.placeholder = resolveColumnTitle(
+        '',
+        config.helpColumnTitle,
+        'AYUDAS',
+        'HÉROES',
+      );
     }
     unlockForActiveSubscription();
     updateConnectionBadge('CONNECTED');
     renderGiftsOverlay();
+    syncSimulatorButtonsUi();
   });
 
   sdkClient.onSubscriptionInactive((payload) => {
@@ -727,9 +970,61 @@ function bootstrapRobotCleaner3D(): void {
     }
   };
 
+  const syncWinTimerControlsUi = (): void => {
+    chkWinTimerEnabled.checked = prefs.winTimerEnabled;
+    inputWinTimerSec.value = String(prefs.winTimerDurationSec);
+    const disabled = !prefs.winTimerEnabled;
+    inputWinTimerSec.disabled = disabled;
+    btnWinTimerDec.disabled = disabled;
+    btnWinTimerInc.disabled = disabled;
+    for (const btn of winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      btn.disabled = disabled;
+      btn.classList.toggle('active', !disabled && presetVal === prefs.winTimerDurationSec);
+    }
+  };
+
+  const syncDirtPresetButtonsUi = (): void => {
+    for (const btn of dirtPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['dirtPreset'] ?? '', 10);
+      btn.classList.toggle('active', presetVal === prefs.baseDirtCapacity);
+    }
+  };
+
+  const resolveSimulatorAmount = (actionKey: string): number => {
+    if (simAmountOverride !== null && simAmountOverride > 0) {
+      return simAmountOverride;
+    }
+    const matchingRule = latestServerConfig?.rules.find(
+      (r) => r.actionKey.trim().toUpperCase() === actionKey.trim().toUpperCase(),
+    );
+    return resolveActionAmount(actionKey, matchingRule?.params);
+  };
+
+  const syncSimulatorButtonsUi = (): void => {
+    for (const btn of simAmountPresetButtons) {
+      const raw = btn.dataset['simAmount'] ?? 'auto';
+      const isSelected =
+        raw === 'auto' ? simAmountOverride === null : Number(raw) === simAmountOverride;
+      btn.classList.toggle('active', isSelected);
+    }
+    for (const btn of simButtons) {
+      const actionKey = btn.dataset['simAction'];
+      if (!actionKey) continue;
+      const baseLabel = simButtonBaseLabels.get(btn) ?? actionKey;
+      const isSabotage = SABOTAGE_ACTION_KEYS.has(actionKey.toUpperCase());
+      const amount = resolveSimulatorAmount(actionKey);
+      const signed = formatSignedCompactAmount(amount, isSabotage);
+      btn.textContent = `${baseLabel} (${signed})`;
+    }
+  };
+
   const syncStreamerPanelInputs = (): void => {
     inputTargetWins.value = String(prefs.targetWins);
+    syncWinTimerControlsUi();
     inputBaseDirt.value = String(prefs.baseDirtCapacity);
+    syncDirtPresetButtonsUi();
+    syncSimulatorButtonsUi();
     inputCurrentLevel.value = String(prefs.currentLevel);
     inputMaxLevels.value = String(prefs.maxLevels);
     inputMaxLevels.disabled = prefs.infiniteLevels;
@@ -800,6 +1095,47 @@ function bootstrapRobotCleaner3D(): void {
     applyTargetWins(Number.parseInt(inputTargetWins.value, 10));
   });
 
+  const applyWinTimerEnabled = (enabled: boolean): void => {
+    prefs.winTimerEnabled = enabled;
+    syncWinTimerControlsUi();
+    engine.setWinTimerConfig({ enabled });
+    persistPrefs();
+  };
+
+  const applyWinTimerDurationSec = (val: number): void => {
+    const clamped = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(val) || DEFAULT_WIN_TIMER_DURATION_SEC),
+    );
+    prefs.winTimerDurationSec = clamped;
+    syncWinTimerControlsUi();
+    engine.setWinTimerConfig({ durationSec: clamped });
+    persistPrefs();
+  };
+
+  chkWinTimerEnabled.addEventListener('change', () => {
+    applyWinTimerEnabled(chkWinTimerEnabled.checked);
+  });
+
+  for (const btn of winTimerPresetButtons) {
+    btn.addEventListener('click', () => {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      if (Number.isFinite(presetVal) && presetVal > 0) {
+        applyWinTimerDurationSec(presetVal);
+      }
+    });
+  }
+
+  btnWinTimerDec.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec - 1);
+  });
+  btnWinTimerInc.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec + 1);
+  });
+  inputWinTimerSec.addEventListener('change', () => {
+    applyWinTimerDurationSec(Number.parseInt(inputWinTimerSec.value, 10));
+  });
+
   const applyBaseDirtCapacity = (val: number): void => {
     const clamped = Math.max(
       MIN_BASE_DIRT_CAPACITY,
@@ -807,29 +1143,76 @@ function bootstrapRobotCleaner3D(): void {
     );
     prefs.baseDirtCapacity = clamped;
     inputBaseDirt.value = String(clamped);
+    syncDirtPresetButtonsUi();
     engine.setBaseDirtCapacity(clamped, true);
     persistPrefs();
   };
 
-  btnDirtDec.addEventListener('click', () => applyBaseDirtCapacity(prefs.baseDirtCapacity - 2500));
-  btnDirtInc.addEventListener('click', () => applyBaseDirtCapacity(prefs.baseDirtCapacity + 2500));
+  for (const btn of dirtPresetButtons) {
+    btn.addEventListener('click', () => {
+      const presetVal = Number.parseInt(btn.dataset['dirtPreset'] ?? '', 10);
+      if (Number.isFinite(presetVal) && presetVal > 0) {
+        applyBaseDirtCapacity(presetVal);
+      }
+    });
+  }
+
+  btnDirtDec.addEventListener('click', () => {
+    const step = getDirtStepForValue(prefs.baseDirtCapacity);
+    applyBaseDirtCapacity(prefs.baseDirtCapacity - step);
+  });
+  btnDirtInc.addEventListener('click', () => {
+    const step = getDirtStepForValue(prefs.baseDirtCapacity);
+    applyBaseDirtCapacity(prefs.baseDirtCapacity + step);
+  });
   inputBaseDirt.addEventListener('change', () => {
     applyBaseDirtCapacity(Number.parseInt(inputBaseDirt.value, 10));
   });
 
-  // Botones del Simulador de Pruebas en el Panel Streamer
-  const simButtons = document.querySelectorAll<HTMLButtonElement>('[data-sim-action]');
+  // Selector de monto exacto de prueba en el Simulador
+  for (const btn of simAmountPresetButtons) {
+    btn.addEventListener('click', () => {
+      const raw = btn.dataset['simAmount'] ?? 'auto';
+      if (raw === 'auto') {
+        simAmountOverride = null;
+      } else {
+        const parsed = Number.parseInt(raw, 10);
+        simAmountOverride = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+      }
+      syncSimulatorButtonsUi();
+    });
+  }
+
+  // Botones del Simulador de Pruebas en el Panel Streamer (con params.amount exacto + texto flotante)
   simButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const actionKey = btn.dataset['simAction'];
       if (!actionKey) return;
       sound.unlock();
+      const amount = resolveSimulatorAmount(actionKey);
+      const isSabotage = SABOTAGE_ACTION_KEYS.has(actionKey.toUpperCase());
       const outcome = engine.executeAction(
         actionKey,
-        {},
+        { amount },
         { username: 'Simulador', displayName: 'Simulador' },
+        isSabotage ? 'SABOTAGE' : 'HELP',
       );
-      if (outcome.centerAlert) {
+      if (outcome.blockedByShield) {
+        spawnFloatingScore({
+          scoreDelta: 0,
+          username: 'Simulador',
+          blockedByShield: true,
+        });
+      } else if (outcome.scoreDelta !== 0) {
+        spawnFloatingScore({
+          scoreDelta: outcome.scoreDelta,
+          username: 'Simulador',
+        });
+        pulseDirtCounter(outcome.scoreDelta > 0 ? 'sabotage' : 'help');
+      }
+      if (outcome.interruptedWinCountdown) {
+        triggerWinInterruptedFeedback('Simulador');
+      } else if (outcome.centerAlert) {
         showCenterAlert(
           outcome.centerAlert.title,
           outcome.centerAlert.subtitle,

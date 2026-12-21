@@ -34,9 +34,14 @@ import {
 } from './SupermarketScene';
 import {
   DEFAULT_BASE_DIRT_CAPACITY,
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  DEFAULT_WIN_TIMER_ENABLED,
   MAX_BASE_DIRT_CAPACITY,
+  MAX_WIN_TIMER_DURATION_SEC,
   MIN_BASE_DIRT_CAPACITY,
+  MIN_WIN_TIMER_DURATION_SEC,
 } from './storage';
+import { formatCompactAmount, resolveActionAmount } from './scoreUtils';
 import type {
   ActionExecutionOutcome,
   ActiveEffectBadge,
@@ -53,6 +58,8 @@ export interface RobotCleaner3DEngineOptions {
   maxLevels: number;
   infiniteLevels: boolean;
   baseDirtCapacity?: number;
+  winTimerEnabled?: boolean;
+  winTimerDurationSec?: number;
   wins: number;
   targetWins: number;
   autoMode: boolean;
@@ -302,14 +309,24 @@ export class RobotCleaner3DEngine {
   private lastTruckSide: CardinalSide | null = null;
   private nextPetVariant: 'dog' | 'cat' = 'dog';
 
-  // Estado de partida / niveles / Victorias
+  // Estado de partida / niveles / Victorias / Puntaje exacto de Suciedad Restante
   private level: number;
   private maxLevels: number;
   private infiniteLevels: boolean;
   private baseDirtCapacity: number;
+  private dirtInitial: number;
+  private dirtRemaining: number;
+  private readonly visualDirtCapacity = 25_000;
   private wins: number;
   private targetWins: number;
   private autoMode: boolean;
+
+  // Temporizador Central de Win (oculto y detenido mientras SUCIDAD RESTANTE > 0)
+  private winTimerEnabled: boolean;
+  private winTimerDurationSec: number;
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
 
   // Estado físico y navegación del robot principal
   private robotX = 0;
@@ -385,9 +402,19 @@ export class RobotCleaner3DEngine {
       MIN_BASE_DIRT_CAPACITY,
       Math.min(MAX_BASE_DIRT_CAPACITY, Math.round(options.baseDirtCapacity ?? DEFAULT_BASE_DIRT_CAPACITY)),
     );
+    this.dirtInitial = this.baseDirtCapacity;
+    this.dirtRemaining = this.baseDirtCapacity;
     this.wins = Math.max(0, options.wins);
     this.targetWins = Math.max(1, options.targetWins);
     this.autoMode = options.autoMode;
+    this.winTimerEnabled = options.winTimerEnabled ?? DEFAULT_WIN_TIMER_ENABLED;
+    this.winTimerDurationSec = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(
+        MAX_WIN_TIMER_DURATION_SEC,
+        Math.round(options.winTimerDurationSec ?? DEFAULT_WIN_TIMER_DURATION_SEC),
+      ),
+    );
 
     // 1. Renderer WebGL optimizado para 60 FPS
     this.renderer = new THREE.WebGLRenderer({
@@ -442,7 +469,7 @@ export class RobotCleaner3DEngine {
     this.supermarket = buildSupermarketScene();
     this.scene.add(this.supermarket.group);
 
-    this.dirtSurface = new DirtSurface3D(this.supermarket.obstacles, this.baseDirtCapacity);
+    this.dirtSurface = new DirtSurface3D(this.supermarket.obstacles, this.visualDirtCapacity);
     this.scene.add(this.dirtSurface.mesh);
 
     this.heroRig = createHeroRobotRig();
@@ -519,15 +546,222 @@ export class RobotCleaner3DEngine {
     this.emitSnapshot();
   }
 
+  public setWinTimerConfig(config: { enabled?: boolean; durationSec?: number }): void {
+    if (typeof config.durationSec === 'number' && Number.isFinite(config.durationSec)) {
+      this.winTimerDurationSec = Math.max(
+        MIN_WIN_TIMER_DURATION_SEC,
+        Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(config.durationSec)),
+      );
+      if (this.isCountdownActive && this.winTimerRemainingSec > this.winTimerDurationSec) {
+        this.winTimerRemainingSec = this.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+    }
+
+    if (typeof config.enabled === 'boolean') {
+      this.winTimerEnabled = config.enabled;
+      // Si el streamer desactiva el temporizador mientras el reloj ya estaba corriendo (suciedad === 0),
+      // otorgar inmediatamente la +1 WIN como antes.
+      if (!this.winTimerEnabled && this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.triggerLevelVictory();
+        return;
+      }
+    }
+
+    this.emitSnapshot();
+  }
+
   public setBaseDirtCapacity(nextCapacity: number, reloadFloor = true): void {
+    this.cancelWinCountdown();
     this.baseDirtCapacity = Math.max(
       MIN_BASE_DIRT_CAPACITY,
       Math.min(MAX_BASE_DIRT_CAPACITY, Math.round(nextCapacity)),
     );
+    this.dirtInitial = this.baseDirtCapacity;
+    this.dirtRemaining = this.baseDirtCapacity;
     if (reloadFloor) {
       this.loadLevelFloor(this.level);
+    } else if (this.dirtRemaining > 0 && this.dirtSurface.getDirtyCellCount() <= 0) {
+      this.dirtSurface.populateForLevel(this.level, this.visualDirtCapacity);
     }
     this.emitSnapshot();
+  }
+
+  /**
+   * Sincroniza la variación numérica (`+amount` sabotaje o `-amount` ayuda) con la suciedad
+   * visible del suelo 3D:
+   * - Sabotajes (`+amount`): regeneran manchas y piezas de basura (re-ensuciando zonas limpias)
+   *   para que nunca existan puntos en el marcador sin suciedad visible en el piso.
+   * - Ayudas (`-amount`): eliminan al instante el porcentaje equivalente de manchas en el piso
+   *   y disparan inmediatamente la `+1 WIN` si el contador llega a `0`.
+   */
+  private applyActionScoreAndVisualSync(
+    scoreDelta: number,
+    options?: {
+      styles?: readonly DirtStyle[];
+      focusX?: number;
+      focusZ?: number;
+      spawnTrashPieces?: boolean;
+      preferNearRobot?: boolean;
+      alreadyAddedGridDirt?: number;
+    },
+  ): boolean {
+    if (!Number.isFinite(scoreDelta) || scoreDelta === 0) return false;
+    if (this.victoryCooldown > 0) return false;
+
+    if (scoreDelta > 0) {
+      if (this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.sound.playWinInterrupted();
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.55);
+      }
+
+      const dirtBefore = this.dirtRemaining;
+      this.dirtRemaining = Math.max(0, dirtBefore + scoreDelta);
+
+      const baselineFullDirt = Math.max(1000, this.dirtSurface.getBaselineFullDirt());
+      const fractionOfInitial = scoreDelta / Math.max(1, this.dirtInitial);
+      const relativeJump = scoreDelta / Math.max(1, dirtBefore + scoreDelta);
+      const roomFraction = Math.min(0.92, Math.max(fractionOfInitial, relativeJump * 0.42));
+
+      const desiredGridDirt = baselineFullDirt * roomFraction;
+      const alreadyAdded = Math.max(0, options?.alreadyAddedGridDirt ?? 0);
+      const remainingTarget = Math.max(0, desiredGridDirt - alreadyAdded);
+
+      const mustPaint =
+        remainingTarget > 0 || alreadyAdded <= 0 || this.dirtSurface.getDirtyCellCount() <= 0;
+
+      if (mustPaint) {
+        const minSplats =
+          alreadyAdded > 0 && remainingTarget <= 0
+            ? 1
+            : Math.max(3, Math.min(18, Math.round(roomFraction * 28)));
+        const maxSplats = Math.max(minSplats, Math.min(220, Math.round(roomFraction * 240)));
+
+        const regen = this.dirtSurface.regenerateDirtInCleanAreas({
+          targetGridDirt: remainingTarget,
+          minSplats,
+          maxSplats,
+          styles: options?.styles,
+          nearPoint: options?.preferNearRobot ? { x: this.robotX, z: this.robotZ } : null,
+        });
+
+        const burstLimit = Math.min(4, regen.spots.length);
+        for (let i = 0; i < burstLimit; i++) {
+          const spot = regen.spots[i]!;
+          this.spawnBurstParticles(spot.x, 0.3, spot.z, 6, 0x78350f, 3.2);
+        }
+
+        if (options?.spawnTrashPieces !== false && regen.spots.length > 0) {
+          const trashCount = Math.max(2, Math.min(8, Math.round(roomFraction * 10) + 1));
+          this.spawnSabotageTrashPieces(regen.spots, trashCount, options?.styles);
+        }
+      }
+
+      return false;
+    }
+
+    // Acción directa de limpieza (`-amount` de la columna Héroes)
+    const cleanAmount = Math.abs(scoreDelta);
+    const dirtBefore = this.dirtRemaining;
+    this.dirtRemaining = Math.max(0, dirtBefore - cleanAmount);
+
+    if (this.dirtRemaining <= 0) {
+      this.dirtRemaining = 0;
+      this.dirtSurface.clearAllImmediately();
+      this.handleAllDirtCleaned();
+      return true;
+    }
+
+    if (dirtBefore > 0) {
+      const cleanFraction = Math.min(0.995, cleanAmount / dirtBefore);
+      const focusX = options?.focusX ?? this.robotX;
+      const focusZ = options?.focusZ ?? this.robotZ;
+      const cleaned = this.dirtSurface.cleanFractionOfDirt(cleanFraction, focusX, focusZ, true);
+
+      const sparkleLimit = Math.min(10, cleaned.cleanedSpots.length);
+      for (let i = 0; i < sparkleLimit; i++) {
+        const spot = cleaned.cleanedSpots[i]!;
+        const color = i % 2 === 0 ? 0x22d3ee : 0x39ff14;
+        this.spawnBurstParticles(spot.x, 0.25, spot.z, 6, color, 3.4);
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Lanza piezas físicas de basura sobre las zonas recién re-ensuciadas por un sabotaje.
+   */
+  private spawnSabotageTrashPieces(
+    spots: ReadonlyArray<{ x: number; z: number }>,
+    count: number,
+    styles?: readonly DirtStyle[],
+  ): void {
+    const fallbackStyles: readonly DirtStyle[] =
+      styles && styles.length > 0 ? styles : ['mud', 'crumbs', 'cola', 'orange'];
+
+    for (let i = 0; i < count; i++) {
+      const target = spots[i % spots.length]!;
+      const mesh = i % 3 === 0 ? createGarbageBagMesh() : createFallingTrashMesh();
+      const startY = 3.2 + Math.random() * 2.6 + i * 0.25;
+      mesh.position.set(
+        this.clampWorldX(target.x + (Math.random() - 0.5) * 1.4, 0.5),
+        startY,
+        this.clampWorldZ(target.z + (Math.random() - 0.5) * 1.4, 0.5),
+      );
+      this.scene.add(mesh);
+
+      this.pushFallingTrash({
+        mesh,
+        vx: (Math.random() - 0.5) * 2.2,
+        vy: -1.5 - Math.random() * 1.8,
+        vz: (Math.random() - 0.5) * 2.2,
+        rotVx: (Math.random() - 0.5) * 10,
+        rotVz: (Math.random() - 0.5) * 10,
+        bounced: false,
+        lifeSec: 1.8 + Math.random() * 0.5,
+        splatRadius: 0.85 + Math.random() * 0.35,
+        splatStyle: fallbackStyles[i % fallbackStyles.length],
+      });
+    }
+  }
+
+  /**
+   * Limpia físicamente el piso bajo un robot y descuenta `SUCIDAD RESTANTE` dinámicamente
+   * en proporción exacta a la suciedad visible restante (`puntosPorUnidad = dirtRemaining / totalBefore`).
+   * Al limpiar la última celda sucia visible, `dirtRemaining` llega exactamente a `0`.
+   */
+  private cleanWithDynamicScore(
+    worldX: number,
+    worldZ: number,
+    radius: number,
+    isMop: boolean,
+  ): number {
+    if (this.victoryCooldown > 0 || this.dirtRemaining <= 0) {
+      return 0;
+    }
+
+    const totalBefore = this.dirtSurface.getTotalGridDirt();
+    const cellsBefore = this.dirtSurface.getDirtyCellCount();
+    if (totalBefore <= 0 || cellsBefore <= 0) {
+      this.dirtRemaining = 0;
+      return 0;
+    }
+
+    const result = this.dirtSurface.cleanAt(worldX, worldZ, radius, isMop);
+    if (result.removedGridDirt > 0) {
+      if (result.remainingDirtyCells <= 0 || result.remainingGridDirt <= 0) {
+        this.dirtRemaining = 0;
+      } else {
+        const pointsPerUnit = this.dirtRemaining / totalBefore;
+        const scoreRemoved = result.removedGridDirt * pointsPerUnit;
+        this.dirtRemaining = Math.max(0, this.dirtRemaining - scoreRemoved);
+      }
+    }
+
+    return result.removedGridDirt;
   }
 
   public setLevelConfig(config: {
@@ -572,9 +806,14 @@ export class RobotCleaner3DEngine {
     rawActionKey: string,
     params: ActionParams,
     viewer: ViewerContext,
+    actionTypeOverride?: 'SABOTAGE' | 'HELP',
   ): ActionExecutionOutcome {
     const key = rawActionKey.trim().toUpperCase();
-    const isSabotage = SABOTAGE_ACTIONS.has(key);
+    const isSabotage = actionTypeOverride
+      ? actionTypeOverride === 'SABOTAGE'
+      : SABOTAGE_ACTIONS.has(key);
+    const exactAmount = resolveActionAmount(key, params);
+    const scoreDelta = isSabotage ? exactAmount : -exactAmount;
 
     // 1. Si es sabotaje y el robot tiene escudo activo -> bloquearlo!
     if (isSabotage && this.shieldCharges > 0) {
@@ -586,6 +825,8 @@ export class RobotCleaner3DEngine {
       return {
         executed: true,
         blockedByShield: true,
+        scoreDelta: 0,
+        amount: exactAmount,
         centerAlert: {
           title: '🛡️ ¡SABOTAJE BLOQUEADO!',
           subtitle:
@@ -597,6 +838,43 @@ export class RobotCleaner3DEngine {
       };
     }
 
+    // Si acaba de ganar la ronda y llega una nueva acción durante el cooldown de celebración,
+    // iniciar el nuevo piso de inmediato para aplicar la regla de forma sincronizada.
+    if (this.victoryCooldown > 0) {
+      this.victoryCooldown = 0;
+      this.loadLevelFloor(this.level);
+    }
+
+    const wasCountdownActive = this.isCountdownActive;
+    const outcome = this.executeActionInternal(
+      key,
+      isSabotage,
+      exactAmount,
+      scoreDelta,
+      params,
+      viewer,
+    );
+
+    if (
+      outcome.executed &&
+      !outcome.blockedByShield &&
+      wasCountdownActive &&
+      !this.isCountdownActive
+    ) {
+      outcome.interruptedWinCountdown = true;
+    }
+
+    return outcome;
+  }
+
+  private executeActionInternal(
+    key: string,
+    isSabotage: boolean,
+    exactAmount: number,
+    scoreDelta: number,
+    params: ActionParams,
+    viewer: ViewerContext,
+  ): ActionExecutionOutcome {
     switch (key) {
       // ---------------------- 5 SABOTAJES CLÁSICOS ----------------------
       case 'MUD_SPLASH': {
@@ -605,6 +883,7 @@ export class RobotCleaner3DEngine {
           Math.min(12, Math.round(readNumberParam(params, 'splatCount', 6))),
         );
         const styles: DirtStyle[] = ['mud', 'mud', 'cola', 'orange', 'berry'];
+        const gridBefore = this.dirtSurface.getTotalGridDirt();
         for (let i = 0; i < splatCount; i++) {
           const target =
             i === 0
@@ -617,6 +896,12 @@ export class RobotCleaner3DEngine {
           this.dirtSurface.addMudSplat(target.x, target.z, 1.5 + Math.random() * 0.65, style);
           this.spawnBurstParticles(target.x, 0.35, target.z, 12, 0x78350f, 3.8);
         }
+        const alreadyAddedGridDirt = Math.max(0, this.dirtSurface.getTotalGridDirt() - gridBefore);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles,
+          alreadyAddedGridDirt,
+          spawnTrashPieces: true,
+        });
         this.sound.playMudSplat();
         this.sound.playGiftChime(false);
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.32);
@@ -624,6 +909,8 @@ export class RobotCleaner3DEngine {
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '💩 ¡SALPICADURA DE BARRO!',
             subtitle: `@${viewer.username} ensució los pasillos`,
@@ -635,6 +922,11 @@ export class RobotCleaner3DEngine {
       case 'SOCK_JAM': {
         const dur = Math.max(2, Math.min(20, readNumberParam(params, 'duration', 6)));
         this.jamRemaining = Math.max(this.jamRemaining, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'crumbs', 'cola'],
+          preferNearRobot: true,
+          spawnTrashPieces: true,
+        });
         this.sound.playJamAlert();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.48);
         this.spawnBurstParticles(this.robotX, 0.4, this.robotZ, 16, 0xef4444, 4.2);
@@ -642,6 +934,8 @@ export class RobotCleaner3DEngine {
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🧦 ¡CALCETÍN! ¡CEPILLO ATASCADO!',
             subtitle: `Cepillo atascado ${Math.round(dur)}s (Velocidad al 15%)`,
@@ -654,12 +948,18 @@ export class RobotCleaner3DEngine {
         const dur = Math.max(3, Math.min(25, readNumberParam(params, 'duration', 8)));
         this.trashRainRemaining = Math.max(this.trashRainRemaining, dur);
         this.trashSpawnCooldown = 0;
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'lime', 'orange', 'berry', 'cola'],
+          spawnTrashPieces: true,
+        });
         this.sound.playGiftChime(false);
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🗑️ ¡LLUVIA DE PRODUCTOS!',
             subtitle: `Cajas y latas cayendo de las góndolas (${Math.round(dur)}s)`,
@@ -671,12 +971,19 @@ export class RobotCleaner3DEngine {
       case 'SHRINK_ROBOT': {
         const dur = Math.max(3, Math.min(25, readNumberParam(params, 'duration', 10)));
         this.shrinkRemaining = Math.max(this.shrinkRemaining, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'berry', 'crumbs'],
+          preferNearRobot: true,
+          spawnTrashPieces: true,
+        });
         this.sound.playGiftChime(false);
         this.spawnBurstParticles(this.robotX, 0.4, this.robotZ, 14, 0xf43f5e, 3.6);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🔽 ¡MINI ROBOT 50%!',
             subtitle: `Radio de limpieza reducido por ${Math.round(dur)}s`,
@@ -689,12 +996,19 @@ export class RobotCleaner3DEngine {
       case 'REVERSE_CONTROLS': {
         const dur = Math.max(3, Math.min(20, readNumberParam(params, 'duration', 8)));
         this.confuseRemaining = Math.max(this.confuseRemaining, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['paint_magenta', 'mud', 'orange'],
+          preferNearRobot: true,
+          spawnTrashPieces: true,
+        });
         this.sound.playConfuseWarble();
         this.spawnBurstParticles(this.robotX, 0.8, this.robotZ, 16, 0xe879f9, 3.8);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '💫 ¡RUTA CONFUNDIDA!',
             subtitle: `Navegación alterada por ${Math.round(dur)}s`,
@@ -708,12 +1022,18 @@ export class RobotCleaner3DEngine {
         const count = Math.max(5, Math.min(8, Math.round(readNumberParam(params, 'count', 6))));
         const dur = Math.max(4, Math.min(18, readNumberParam(params, 'duration', 7.5)));
         this.spawnMouseInvasion(count, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['crumbs', 'mud'],
+          spawnTrashPieces: true,
+        });
         this.sound.playMouseSqueaks();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🐭 ¡INVASIÓN DE RATONES!',
             subtitle: `${count} ratones corriendo y dejando migajas por todo el mapa`,
@@ -724,12 +1044,18 @@ export class RobotCleaner3DEngine {
 
       case 'GARBAGE_TRUCK': {
         this.spawnGarbageTruck();
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'paint_dark', 'cola', 'crumbs'],
+          spawnTrashPieces: true,
+        });
         this.sound.playTruckHorn();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🚛 ¡CAMIÓN DE BASURA!',
             subtitle: `@${viewer.username} trae una descarga masiva de basura`,
@@ -741,12 +1067,18 @@ export class RobotCleaner3DEngine {
       case 'MUD_BUCKETS': {
         const count = Math.max(4, Math.min(10, Math.round(readNumberParam(params, 'count', 6))));
         this.spawnMudBuckets(count);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'paint_dark', 'paint_magenta', 'paint_cyan', 'orange'],
+          spawnTrashPieces: false,
+        });
         this.sound.playGiftChime(false);
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🪣 ¡LLUVIA DE BOTES DE PINTURA!',
             subtitle: `${count} botes rodando y derramando lodo por los pasillos`,
@@ -758,12 +1090,18 @@ export class RobotCleaner3DEngine {
       case 'OIL_SPILL': {
         const dur = Math.max(8, Math.min(30, readNumberParam(params, 'duration', 16)));
         this.spawnOilSpill(dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['oil', 'paint_dark'],
+          spawnTrashPieces: false,
+        });
         this.sound.playOilSpill();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.38);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🛢️ ¡DERRAME GIGANTE RESBALADIZO!',
             subtitle: '¡Cuidado! El robot patina al cruzar los charcos de aceite',
@@ -774,12 +1112,18 @@ export class RobotCleaner3DEngine {
 
       case 'MISCHIEVOUS_PET': {
         const variant = this.spawnMischievousPet();
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'crumbs'],
+          spawnTrashPieces: true,
+        });
         this.sound.playPetZoom(variant === 'cat');
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: variant === 'cat' ? '🐱 ¡GATO TRAVIESO SUELTO!' : '🐶 ¡PERRO TRAVIESO SUELTO!',
             subtitle: 'Derrapando, tumbando cajas y dejando huellas de barro',
@@ -791,12 +1135,18 @@ export class RobotCleaner3DEngine {
       case 'DUST_TORNADO': {
         const dur = Math.max(4, Math.min(18, readNumberParam(params, 'duration', 8.5)));
         this.spawnDustTornado(dur);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          styles: ['mud', 'crumbs', 'cola', 'paint_dark'],
+          spawnTrashPieces: true,
+        });
         this.sound.playTornadoWhoosh();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🌪️ ¡TORBELLINO DE BASURA!',
             subtitle: `Esparciendo basura y empujando al robot (${Math.round(dur)}s)`,
@@ -810,11 +1160,14 @@ export class RobotCleaner3DEngine {
         const count = Math.max(1, Math.min(6, Math.round(readNumberParam(params, 'count', 3))));
         const dur = Math.max(5, Math.min(35, readNumberParam(params, 'duration', 15)));
         this.spawnMiniRobotSquad(count, dur, viewer);
+        this.applyActionScoreAndVisualSync(scoreDelta);
         this.sound.playGiftChime(true);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: `🤖 ¡ESCUADRÓN DE ${count} MINI-ROBOTS!`,
             subtitle: `@${viewer.username} desplegó refuerzos (${Math.round(dur)}s)`,
@@ -826,12 +1179,15 @@ export class RobotCleaner3DEngine {
       case 'TURBO_BOOST': {
         const dur = Math.max(3, Math.min(30, readNumberParam(params, 'duration', 12)));
         this.turboRemaining = Math.max(this.turboRemaining, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta);
         this.sound.playTurboIgnite();
         this.spawnBurstParticles(this.robotX, 0.4, this.robotZ, 20, 0xf97316, 5.2);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🔥 ¡TURBO NEÓN x2!',
             subtitle: `Velocidad y limpieza potenciadas (${Math.round(dur)}s)`,
@@ -843,12 +1199,15 @@ export class RobotCleaner3DEngine {
       case 'MOP_MODE': {
         const dur = Math.max(3, Math.min(30, readNumberParam(params, 'duration', 12)));
         this.mopRemaining = Math.max(this.mopRemaining, dur);
+        this.applyActionScoreAndVisualSync(scoreDelta);
         this.sound.playGiftChime(true);
         this.spawnBurstParticles(this.robotX, 0.35, this.robotZ, 20, 0x22d3ee, 4.4);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🧽 ¡MODO MOPA 3D x3!',
             subtitle: `Mopa gigante reluciente por ${Math.round(dur)}s`,
@@ -859,20 +1218,22 @@ export class RobotCleaner3DEngine {
 
       case 'CLEAN_BOMB': {
         const aisleCenterX = this.findNearestAisleX(this.robotX);
-        const cleaned = this.dirtSurface.cleanAisleBlast(aisleCenterX, this.robotZ, 4.6, 11.5);
         this.spawnFoamExplosion(aisleCenterX, this.robotZ);
+        this.applyActionScoreAndVisualSync(scoreDelta, {
+          focusX: aisleCenterX,
+          focusZ: this.robotZ,
+        });
         this.sound.playFoamExplosion();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: '🫧 ¡BOMBA DE ESPUMA!',
-            subtitle:
-              cleaned > 0
-                ? `¡Zona despejada al instante (-${cleaned.toLocaleString('es-MX')})!`
-                : '¡Explosión de espuma reluciente!',
+            subtitle: `¡Zona despejada al instante (-${formatCompactAmount(exactAmount)})!`,
             variant: 'help',
           },
         };
@@ -881,12 +1242,15 @@ export class RobotCleaner3DEngine {
       case 'SHIELD_BUBBLE': {
         const charges = Math.max(1, Math.min(5, Math.round(readNumberParam(params, 'charges', 2))));
         this.shieldCharges = Math.min(5, Math.max(this.shieldCharges + charges, charges));
+        this.applyActionScoreAndVisualSync(scoreDelta);
         this.sound.playShieldActivate();
         this.spawnBurstParticles(this.robotX, 0.55, this.robotZ, 18, 0x38bdf8, 4.0);
         this.emitSnapshot();
         return {
           executed: true,
           blockedByShield: false,
+          scoreDelta,
+          amount: exactAmount,
           centerAlert: {
             title: `🛡️ ¡ESCUDO ACTIVO x${this.shieldCharges}!`,
             subtitle: `Bloquea los próximos ${this.shieldCharges} sabotajes`,
@@ -895,8 +1259,23 @@ export class RobotCleaner3DEngine {
         };
       }
 
-      default:
-        return { executed: false, blockedByShield: false };
+      default: {
+        if (exactAmount > 0 && params['amount'] !== undefined) {
+          this.applyActionScoreAndVisualSync(scoreDelta, {
+            preferNearRobot: scoreDelta > 0,
+            spawnTrashPieces: scoreDelta > 0,
+          });
+          this.sound.playGiftChime(!isSabotage);
+          this.emitSnapshot();
+          return {
+            executed: true,
+            blockedByShield: false,
+            scoreDelta,
+            amount: exactAmount,
+          };
+        }
+        return { executed: false, blockedByShield: false, scoreDelta: 0, amount: 0 };
+      }
     }
   }
 
@@ -905,7 +1284,10 @@ export class RobotCleaner3DEngine {
   // ============================================================================
 
   private loadLevelFloor(levelNum: number): void {
-    this.dirtSurface.populateForLevel(levelNum, this.baseDirtCapacity);
+    this.cancelWinCountdown();
+    this.dirtSurface.populateForLevel(levelNum, this.visualDirtCapacity);
+    this.dirtInitial = this.baseDirtCapacity;
+    this.dirtRemaining = this.dirtInitial;
     this.victoryCooldown = 0;
 
     // Colocar el robot en la plaza central mirando hacia los pasillos del fondo
@@ -973,7 +1355,7 @@ export class RobotCleaner3DEngine {
     if (this.oilSlipCooldown > 0) this.oilSlipCooldown = Math.max(0, this.oilSlipCooldown - dt);
 
     // 2. Lluvia de basura/productos desde las estanterías (`TRASH_RAIN`)
-    if (this.trashRainRemaining > 0) {
+    if (this.trashRainRemaining > 0 && this.victoryCooldown <= 0) {
       this.trashRainRemaining = Math.max(0, this.trashRainRemaining - dt);
       this.trashSpawnCooldown -= dt;
       if (this.trashSpawnCooldown <= 0) {
@@ -1016,15 +1398,36 @@ export class RobotCleaner3DEngine {
     // 9. Actualizar cámara 3D en tercera persona adaptada al mapa ampliado
     this.updateFollowCamera(dt);
 
-    // 10. Comprobar victoria de nivel (`SUCIEDAD RESTANTE === 0`)
+    // 10. Comprobar victoria de nivel y Temporizador Central de Win (`SUCIDAD RESTANTE === 0`)
     if (this.victoryCooldown > 0) {
       this.victoryCooldown -= dt;
       if (this.victoryCooldown <= 0) {
         this.loadLevelFloor(this.level);
         this.emitSnapshot();
       }
-    } else if (this.dirtSurface.getDirtLeft() <= 0) {
-      this.triggerLevelVictory();
+    } else if (this.isCountdownActive) {
+      if (this.dirtRemaining > 0) {
+        this.cancelWinCountdown();
+        this.emitSnapshot();
+      } else {
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.cancelWinCountdown();
+          this.triggerLevelVictory();
+        }
+      }
+    } else {
+      if (this.dirtRemaining > 0 && this.dirtSurface.getDirtyCellCount() <= 0) {
+        this.dirtRemaining = 0;
+      }
+      if (this.dirtRemaining <= 0) {
+        this.handleAllDirtCleaned();
+      }
     }
 
     // 11. Publicar snapshot periódico para el HUD (~15 Hz)
@@ -1169,10 +1572,10 @@ export class RobotCleaner3DEngine {
       }
     }
 
-    // Limpiar el piso bajo el robot
-    const cleaned = this.dirtSurface.cleanAt(this.robotX, this.robotZ, cleanRadius, isMop);
-    if (cleaned > 1.5) {
-      if (this.cleanPopCooldown <= 0 && cleaned > 12) {
+    // Limpiar el piso bajo el robot con ritmo sincronizado a las celdas sucias restantes
+    const cleanedGrid = this.cleanWithDynamicScore(this.robotX, this.robotZ, cleanRadius, isMop);
+    if (cleanedGrid > 0.4) {
+      if (this.cleanPopCooldown <= 0 && cleanedGrid > 3.5) {
         this.sound.playCleanPop();
         this.cleanPopCooldown = 0.22;
       }
@@ -2582,8 +2985,8 @@ export class RobotCleaner3DEngine {
       bot.rig.lidarSpinner.rotation.y += dt * 8;
       bot.rig.badgeSprite.position.y = 1.38 + Math.sin(this.elapsedTime * 4.2 + i) * 0.08;
 
-      const cleaned = this.dirtSurface.cleanAt(bot.x, bot.z, 1.0, false);
-      if (cleaned > 2 && Math.random() < 0.3) {
+      const cleanedGrid = this.cleanWithDynamicScore(bot.x, bot.z, 1.0, false);
+      if (cleanedGrid > 0.8 && Math.random() < 0.3) {
         this.spawnSparkleParticle(bot.x, 0.14, bot.z, 0x39ff14);
       }
     }
@@ -3378,8 +3781,46 @@ export class RobotCleaner3DEngine {
   // VICTORIA Y SNAPSHOT DEL HUD (100% EN ESPAÑOL)
   // ============================================================================
 
-  private triggerLevelVictory(): void {
+  private handleAllDirtCleaned(): void {
+    this.dirtRemaining = 0;
     this.dirtSurface.clearAllImmediately();
+
+    if (this.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown();
+      }
+    } else {
+      this.triggerLevelVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.trashRainRemaining = 0;
+    this.oilSlipRemaining = 0;
+    this.clearFallingTrash();
+    this.clearActiveSabotageEntities();
+    this.sound.playCountdownStart();
+    this.emitSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private triggerLevelVictory(): void {
+    this.cancelWinCountdown();
+    this.dirtRemaining = 0;
+    this.dirtSurface.clearAllImmediately();
+    this.trashRainRemaining = 0;
+    this.oilSlipRemaining = 0;
+    this.clearFallingTrash();
+    this.clearActiveSabotageEntities();
+
     const completedLevel = this.level;
     this.wins += 1;
     const reachedTargetWins = this.wins >= this.targetWins && this.wins % this.targetWins === 0;
@@ -3518,16 +3959,28 @@ export class RobotCleaner3DEngine {
       });
     }
 
+    const hasRemainingDirt =
+      this.dirtRemaining > 0 && this.dirtSurface.getDirtyCellCount() > 0;
+    const dirtLeft = hasRemainingDirt ? Math.max(1, Math.round(this.dirtRemaining)) : 0;
+    const dirtPercent =
+      this.dirtInitial > 0
+        ? Math.min(100, Math.max(0, (dirtLeft / this.dirtInitial) * 100))
+        : 0;
+
     this.onSnapshot({
       level: this.level,
       maxLevels: this.maxLevels,
       infiniteLevels: this.infiniteLevels,
       wins: this.wins,
       targetWins: this.targetWins,
-      dirtLeft: this.dirtSurface.getDirtLeft(),
-      dirtInitial: this.dirtSurface.getInitialDirt(),
-      dirtPercent: this.dirtSurface.getDirtPercent(),
+      dirtLeft,
+      dirtInitial: this.dirtInitial,
+      dirtPercent,
       autoMode: this.autoMode,
+      winTimerEnabled: this.winTimerEnabled,
+      winTimerDurationSec: this.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
     });
   }

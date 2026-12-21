@@ -94,6 +94,12 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
     'SHRINK_ROBOT',
     'REVERSE_CONTROLS',
     'CONFUSE_PATH',
+    'MOUSE_INVASION',
+    'GARBAGE_TRUCK',
+    'MUD_BUCKETS',
+    'OIL_SPILL',
+    'MISCHIEVOUS_PET',
+    'DUST_TORNADO',
     // Obby Caótico TikTok (8 Sabotajes)
     'SUKUNA_SLASH',
     'FRIEZA_DEATH_BEAM',
@@ -117,6 +123,23 @@ export function resolveGameActionType(category: string, actionKey: string): 'SAB
   return sabotageKeys.has(actionKey) ? 'SABOTAGE' : 'HELP';
 }
 
+function formatCompactAmount(value: number): string {
+  const abs = Math.abs(Math.round(value));
+  if (abs >= 1_000_000_000) {
+    const n = abs / 1_000_000_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}B`;
+  }
+  if (abs >= 1_000_000) {
+    const n = abs / 1_000_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}M`;
+  }
+  if (abs >= 1_000) {
+    const n = abs / 1_000;
+    return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}K`;
+  }
+  return String(abs);
+}
+
 /**
  * Construye una etiqueta corta y legible con el efecto/valor de la acción
  * para los overlays en pantalla de Roblox y Juegos Web.
@@ -125,6 +148,7 @@ export function buildGameActionShortDetail(
   actionKey: string,
   displayName: string,
   params: ActionParams,
+  options?: { gameSlug?: string; actionType?: 'SABOTAGE' | 'HELP' },
 ): string {
   const readNum = (key: string): number | null => {
     const raw = params[key];
@@ -134,6 +158,14 @@ export function buildGameActionShortDetail(
     const raw = params[key];
     return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   };
+
+  if (options?.gameSlug === 'robot-cleaner-3d') {
+    const amount = readNum('amount');
+    if (amount !== null && amount > 0) {
+      const sign = options.actionType === 'HELP' ? '-' : '+';
+      return `${sign}${formatCompactAmount(amount)}`;
+    }
+  }
 
   switch (actionKey) {
     // --- TERRITORY CLASH VS: EQUIPO IZQUIERDO Y EQUIPO DERECHO ---
@@ -877,6 +909,7 @@ export class WebGameBridgeService {
         mapping.gameAction.actionKey,
         mapping.gameAction.displayName,
         mergedParams,
+        { gameSlug: game.slug, actionType },
       );
       const resolvedImageUrl =
         mapping.giftImageUrl ??

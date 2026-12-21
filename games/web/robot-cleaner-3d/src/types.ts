@@ -23,6 +23,8 @@ export interface StreamerGamePreferences {
   maxLevels: number;
   infiniteLevels: boolean;
   baseDirtCapacity: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   showOverlay: boolean;
   overlayScale: number;
   hideCornerControls: boolean;
@@ -48,6 +50,10 @@ export interface EngineSnapshot {
   dirtInitial: number;
   dirtPercent: number;
   autoMode: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectBadge[];
 }
 
@@ -60,10 +66,16 @@ export interface ViewerContext {
 export interface ActionExecutionOutcome {
   executed: boolean;
   blockedByShield: boolean;
+  /** Variación exacta aplicada a `SUCIDAD RESTANTE` (`+amount` sabotaje, `-amount` ayuda, `0` bloqueado). */
+  scoreDelta: number;
+  /** Magnitud positiva leída desde `params.amount`. */
+  amount: number;
+  /** `true` si esta acción interrumpió el temporizador central de Win mientras estaba corriendo. */
+  interruptedWinCountdown?: boolean;
   centerAlert?: {
     title: string;
     subtitle?: string;
-    variant: 'sabotage' | 'help' | 'shield';
+    variant: 'sabotage' | 'help' | 'shield' | 'interrupt';
   };
 }
 

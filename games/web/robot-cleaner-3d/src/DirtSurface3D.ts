@@ -7,6 +7,34 @@ const GRID_W = 168;
 const GRID_H = 200;
 const CANVAS_W = 1024;
 const CANVAS_H = 1220;
+const DIRT_CELL_THRESHOLD = 0.08;
+
+export interface CleanAtResult {
+  removedGridDirt: number;
+  removedCells: number;
+  remainingGridDirt: number;
+  remainingDirtyCells: number;
+}
+
+export interface RegenerateDirtOptions {
+  targetGridDirt: number;
+  minSplats?: number;
+  maxSplats?: number;
+  styles?: readonly DirtStyle[];
+  nearPoint?: { x: number; z: number } | null;
+}
+
+export interface RegenerateDirtResult {
+  addedGridDirt: number;
+  splatCount: number;
+  spots: Array<{ x: number; z: number }>;
+}
+
+export interface CleanFractionResult {
+  removedGridDirt: number;
+  removedCells: number;
+  cleanedSpots: Array<{ x: number; z: number }>;
+}
 
 export type DirtStyle =
   | 'mud'
@@ -39,6 +67,8 @@ export class DirtSurface3D {
   private readonly dirtGrid: Float32Array;
 
   private totalGridDirt = 0;
+  private dirtyCellCount = 0;
+  private baselineFullDirt = 1;
   private baseDirtCapacity = DEFAULT_BASE_DIRT_CAPACITY;
   private initialDirtScore = DEFAULT_BASE_DIRT_CAPACITY;
   private dirtScoreScale = 1;
@@ -220,6 +250,7 @@ export class DirtSurface3D {
     this.ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     this.dirtGrid.fill(0);
     this.totalGridDirt = 0;
+    this.dirtyCellCount = 0;
 
     const levelStep = Math.round(this.baseDirtCapacity * 0.14);
     this.initialDirtScore = this.baseDirtCapacity + Math.max(0, level - 1) * levelStep;
@@ -260,7 +291,8 @@ export class DirtSurface3D {
 
     this.maskOutNonWalkableCanvas();
 
-    this.recomputeTotalGridDirt();
+    this.recomputeGridStats();
+    this.baselineFullDirt = Math.max(1, this.totalGridDirt);
     this.dirtScoreScale =
       this.totalGridDirt > 0.001 ? this.initialDirtScore / this.totalGridDirt : 1;
     this.textureDirty = true;
@@ -374,10 +406,363 @@ export class DirtSurface3D {
   }
 
   /**
-   * Limpia suavemente un área circular bajo el robot (o mini-robot) y retorna
-   * la cantidad de puntos de suciedad eliminados.
+   * Regenera manchas visibles en el suelo (priorizando zonas ya limpiadas) al recibir
+   * sabotajes `+amount` para garantizar que nunca existan puntos sin suciedad visible.
    */
-  public cleanAt(worldX: number, worldZ: number, worldRadius: number, isMop = false): number {
+  public regenerateDirtInCleanAreas(options: RegenerateDirtOptions): RegenerateDirtResult {
+    const targetGridDirt = Math.max(0, options.targetGridDirt);
+    const minSplats = Math.max(1, Math.round(options.minSplats ?? 3));
+    const maxSplats = Math.max(minSplats, Math.min(260, Math.round(options.maxSplats ?? 180)));
+    const styles: readonly DirtStyle[] =
+      options.styles && options.styles.length > 0
+        ? options.styles
+        : ['mud', 'cola', 'orange', 'berry', 'lime', 'crumbs', 'paint_dark'];
+
+    const cleanPool: number[] = [];
+    for (let i = 0; i < this.walkableIndices.length; i++) {
+      const idx = this.walkableIndices[i]!;
+      if (this.dirtGrid[idx]! < 0.25) {
+        cleanPool.push(idx);
+      }
+    }
+
+    const pickTargetPoint = (splatIndex: number): { x: number; z: number } => {
+      if (splatIndex === 0 && options.nearPoint) {
+        const nx = Math.max(
+          -HALF_W + 1.1,
+          Math.min(HALF_W - 1.1, options.nearPoint.x + (Math.random() - 0.5) * 4.5),
+        );
+        const nz = Math.max(
+          -HALF_D + 1.1,
+          Math.min(HALF_D - 1.1, options.nearPoint.z + (Math.random() - 0.5) * 4.5),
+        );
+        if (this.isWalkableWorld(nx, nz)) {
+          return { x: nx, z: nz };
+        }
+      }
+
+      // Priorizar zonas que ya habían sido limpiadas (85% del tiempo cuando existan)
+      const useCleanPool = cleanPool.length > 0 && Math.random() < 0.85;
+      const pool = useCleanPool ? cleanPool : this.walkableIndices;
+      if (pool.length === 0) {
+        return { x: 0, z: 0 };
+      }
+
+      // Intentar elegir una celda que siga limpia si el pool es de zonas limpias
+      let chosenIdx = pool[Math.floor(Math.random() * pool.length)]!;
+      if (useCleanPool) {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const cand = cleanPool[Math.floor(Math.random() * cleanPool.length)]!;
+          if (this.dirtGrid[cand]! < 0.25) {
+            chosenIdx = cand;
+            break;
+          }
+        }
+      }
+
+      const gx = chosenIdx % GRID_W;
+      const gy = Math.floor(chosenIdx / GRID_W);
+      return {
+        x: this.gridXToWorldX(gx + 0.5),
+        z: this.gridYToWorldZ(gy + 0.5),
+      };
+    };
+
+    const beforeTotal = this.totalGridDirt;
+    const spots: Array<{ x: number; z: number }> = [];
+    let splatCount = 0;
+
+    while (splatCount < maxSplats) {
+      const addedSoFar = this.totalGridDirt - beforeTotal;
+      if (splatCount >= minSplats && addedSoFar >= targetGridDirt && this.dirtyCellCount > 0) {
+        break;
+      }
+
+      const pt = pickTargetPoint(splatCount);
+      const style = styles[splatCount % styles.length]!;
+      const radius = 0.95 + Math.random() * 1.15;
+      this.paintDirtBlob(pt.x, pt.z, radius, style, 0.94);
+
+      if (spots.length < 18) {
+        spots.push(pt);
+      }
+      splatCount += 1;
+    }
+
+    // Garantía absoluta: si el contador > 0, siempre debe haber al menos una mancha visible
+    if (this.dirtyCellCount <= 0) {
+      const fallback = this.getRandomWalkablePoint();
+      this.paintDirtBlob(fallback.x, fallback.z, 1.45, styles[0] ?? 'mud', 0.96);
+      spots.push(fallback);
+      splatCount += 1;
+    }
+
+    this.maskOutNonWalkableCanvas();
+    this.textureDirty = true;
+
+    return {
+      addedGridDirt: Math.max(0, this.totalGridDirt - beforeTotal),
+      splatCount,
+      spots,
+    };
+  }
+
+  /**
+   * Elimina al instante una fracción (`0..1`) de la suciedad visible del piso al recibir
+   * una acción directa de limpieza (`-amount`). Si `keepAtLeastOne` es true, conserva al menos
+   * una celda sucia visible cuando todavía queda puntaje > 0 en el marcador.
+   */
+  public cleanFractionOfDirt(
+    fraction: number,
+    focusX: number,
+    focusZ: number,
+    keepAtLeastOne = true,
+  ): CleanFractionResult {
+    if (this.dirtyCellCount <= 0 || this.totalGridDirt <= 0 || fraction <= 0) {
+      return { removedGridDirt: 0, removedCells: 0, cleanedSpots: [] };
+    }
+
+    if (fraction >= 1 && !keepAtLeastOne) {
+      const prevDirt = this.totalGridDirt;
+      const prevCells = this.dirtyCellCount;
+      this.clearAllImmediately();
+      return { removedGridDirt: prevDirt, removedCells: prevCells, cleanedSpots: [{ x: focusX, z: focusZ }] };
+    }
+
+    const minKeepCells = keepAtLeastOne ? 1 : 0;
+    if (this.dirtyCellCount <= minKeepCells) {
+      return { removedGridDirt: 0, removedCells: 0, cleanedSpots: [] };
+    }
+
+    const targetRemove = this.totalGridDirt * Math.min(0.995, fraction);
+    const cleanedSpots: Array<{ x: number; z: number }> = [];
+    let removedTotal = 0;
+    let removedCellsTotal = 0;
+
+    // Caso quirúrgico: poca suciedad o fracción muy pequeña -> limpiar celda por celda
+    if (targetRemove <= 25 || this.dirtyCellCount <= 36) {
+      const res = this.cleanDirtyCellsSurgically(
+        targetRemove,
+        focusX,
+        focusZ,
+        minKeepCells,
+        cleanedSpots,
+      );
+      removedTotal += res.removedGridDirt;
+      removedCellsTotal += res.removedCells;
+    } else {
+      // Limpieza orgánica por parches irradiando desde (focusX, focusZ)
+      const candidates: Array<{ gx: number; gy: number; wx: number; wz: number; score: number }> = [];
+      for (let gy = 0; gy < GRID_H; gy += 3) {
+        const wz = this.gridYToWorldZ(gy + 0.5);
+        const dz = wz - focusZ;
+        for (let gx = 0; gx < GRID_W; gx += 3) {
+          const idx = gy * GRID_W + gx;
+          if (this.dirtGrid[idx]! < DIRT_CELL_THRESHOLD) continue;
+          const wx = this.gridXToWorldX(gx + 0.5);
+          const dx = wx - focusX;
+          const distSq = dx * dx + dz * dz;
+          candidates.push({
+            gx,
+            gy,
+            wx,
+            wz,
+            score: distSq * (0.68 + Math.random() * 0.64),
+          });
+        }
+      }
+
+      candidates.sort((a, b) => a.score - b.score);
+
+      const basePatchRadius =
+        targetRemove > 1400 ? 2.75 : targetRemove > 450 ? 2.05 : targetRemove > 120 ? 1.45 : 0.95;
+
+      for (const cand of candidates) {
+        if (removedTotal >= targetRemove) break;
+        if (this.dirtyCellCount <= minKeepCells) break;
+
+        const idx = cand.gy * GRID_W + cand.gx;
+        if (this.dirtGrid[idx]! < DIRT_CELL_THRESHOLD) continue;
+
+        const remainingNeed = targetRemove - removedTotal;
+        let patchRadius = basePatchRadius;
+        if (remainingNeed < 50 || this.dirtyCellCount <= 45) {
+          patchRadius = 0.72;
+        } else if (remainingNeed < 180) {
+          patchRadius = Math.min(patchRadius, 1.25);
+        }
+
+        const diskRes = this.erasePatchAt(cand.wx, cand.wz, patchRadius, minKeepCells);
+        if (diskRes.removedGridDirt > 0) {
+          removedTotal += diskRes.removedGridDirt;
+          removedCellsTotal += diskRes.removedCells;
+          if (cleanedSpots.length < 14) {
+            cleanedSpots.push({ x: cand.wx, z: cand.wz });
+          }
+        }
+      }
+
+      // Ajuste fino si aún faltó una porción notable del objetivo
+      if (removedTotal < targetRemove * 0.88 && this.dirtyCellCount > minKeepCells) {
+        const res = this.cleanDirtyCellsSurgically(
+          targetRemove - removedTotal,
+          focusX,
+          focusZ,
+          minKeepCells,
+          cleanedSpots,
+        );
+        removedTotal += res.removedGridDirt;
+        removedCellsTotal += res.removedCells;
+      }
+    }
+
+    if (this.dirtyCellCount <= 0) {
+      this.clearAllImmediately();
+    } else if (removedTotal > 0) {
+      this.totalGridDirt = Math.max(0, this.totalGridDirt - removedTotal);
+      if (this.totalGridDirt <= 1e-6) {
+        this.recomputeGridStats();
+      }
+      this.textureDirty = true;
+    }
+
+    return {
+      removedGridDirt: removedTotal,
+      removedCells: removedCellsTotal,
+      cleanedSpots,
+    };
+  }
+
+  private erasePatchAt(
+    worldX: number,
+    worldZ: number,
+    worldRadius: number,
+    minKeepCells: number,
+  ): { removedGridDirt: number; removedCells: number } {
+    const gxCenter = this.worldXToGridX(worldX);
+    const gyCenter = this.worldZToGridY(worldZ);
+    const rx = (worldRadius / WORLD_WIDTH) * GRID_W;
+    const ry = (worldRadius / WORLD_DEPTH) * GRID_H;
+
+    const minGx = Math.max(0, Math.floor(gxCenter - rx));
+    const maxGx = Math.min(GRID_W - 1, Math.ceil(gxCenter + rx));
+    const minGy = Math.max(0, Math.floor(gyCenter - ry));
+    const maxGy = Math.min(GRID_H - 1, Math.ceil(gyCenter + ry));
+
+    let removedGridDirt = 0;
+    let removedCells = 0;
+    let stoppedByKeep = false;
+    const clearedCoords: Array<[number, number]> = [];
+
+    outer: for (let gy = minGy; gy <= maxGy; gy++) {
+      const dy = (gy + 0.5 - gyCenter) / ry;
+      const dy2 = dy * dy;
+      if (dy2 > 1) continue;
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const dx = (gx + 0.5 - gxCenter) / rx;
+        if (dx * dx + dy2 > 1) continue;
+        const idx = gy * GRID_W + gx;
+        const current = this.dirtGrid[idx]!;
+        if (current <= 0) continue;
+
+        if (this.dirtyCellCount <= minKeepCells) {
+          stoppedByKeep = true;
+          break outer;
+        }
+
+        this.dirtGrid[idx] = 0;
+        this.dirtyCellCount -= 1;
+        removedGridDirt += current;
+        removedCells += 1;
+        clearedCoords.push([gx, gy]);
+      }
+    }
+
+    if (removedCells > 0) {
+      if (!stoppedByKeep) {
+        const cx = this.worldXToCanvasX(worldX);
+        const cy = this.worldZToCanvasY(worldZ);
+        const cr = (worldRadius / WORLD_WIDTH) * CANVAS_W;
+
+        this.ctx.save();
+        this.ctx.globalCompositeOperation = 'destination-out';
+        const grad = this.ctx.createRadialGradient(cx, cy, cr * 0.65, cx, cy, cr * 1.04);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(0.82, 'rgba(0,0,0,0.92)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        this.ctx.fillStyle = grad;
+        this.ctx.beginPath();
+        this.ctx.arc(cx, cy, cr * 1.04, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.restore();
+      } else {
+        const cellW = CANVAS_W / GRID_W;
+        const cellH = CANVAS_H / GRID_H;
+        for (const [gx, gy] of clearedCoords) {
+          this.ctx.clearRect(gx * cellW - 0.8, gy * cellH - 0.8, cellW + 1.6, cellH + 1.6);
+        }
+      }
+    }
+
+    return { removedGridDirt, removedCells };
+  }
+
+  private cleanDirtyCellsSurgically(
+    targetRemove: number,
+    focusX: number,
+    focusZ: number,
+    minKeepCells: number,
+    cleanedSpots: Array<{ x: number; z: number }>,
+  ): { removedGridDirt: number; removedCells: number } {
+    const dirtyCells: Array<{ gx: number; gy: number; idx: number; distSq: number }> = [];
+    for (let i = 0; i < this.walkableIndices.length; i++) {
+      const idx = this.walkableIndices[i]!;
+      if (this.dirtGrid[idx]! < DIRT_CELL_THRESHOLD) continue;
+      const gx = idx % GRID_W;
+      const gy = Math.floor(idx / GRID_W);
+      const wx = this.gridXToWorldX(gx + 0.5);
+      const wz = this.gridYToWorldZ(gy + 0.5);
+      const dx = wx - focusX;
+      const dz = wz - focusZ;
+      dirtyCells.push({ gx, gy, idx, distSq: dx * dx + dz * dz });
+    }
+
+    dirtyCells.sort((a, b) => a.distSq - b.distSq);
+
+    const cellW = CANVAS_W / GRID_W;
+    const cellH = CANVAS_H / GRID_H;
+    let removedGridDirt = 0;
+    let removedCells = 0;
+
+    for (const cell of dirtyCells) {
+      if (removedGridDirt >= targetRemove) break;
+      if (this.dirtyCellCount <= minKeepCells) break;
+
+      const current = this.dirtGrid[cell.idx]!;
+      if (current <= 0) continue;
+
+      this.dirtGrid[cell.idx] = 0;
+      this.dirtyCellCount -= 1;
+      removedGridDirt += current;
+      removedCells += 1;
+
+      this.ctx.clearRect(cell.gx * cellW - 0.8, cell.gy * cellH - 0.8, cellW + 1.6, cellH + 1.6);
+      if (cleanedSpots.length < 14 && removedCells % 4 === 1) {
+        cleanedSpots.push({
+          x: this.gridXToWorldX(cell.gx + 0.5),
+          z: this.gridYToWorldZ(cell.gy + 0.5),
+        });
+      }
+    }
+
+    return { removedGridDirt, removedCells };
+  }
+
+  /**
+   * Limpia suavemente un área circular bajo el robot (o mini-robot) y retorna
+   * las métricas exactas de suciedad eliminada y celdas sucias restantes.
+   */
+  public cleanAt(worldX: number, worldZ: number, worldRadius: number, isMop = false): CleanAtResult {
     const gxCenter = this.worldXToGridX(worldX);
     const gyCenter = this.worldZToGridY(worldZ);
     const rx = (worldRadius / WORLD_WIDTH) * GRID_W;
@@ -389,6 +774,7 @@ export class DirtSurface3D {
     const maxGy = Math.min(GRID_H - 1, Math.ceil(gyCenter + ry + 1));
 
     let removedGridDirt = 0;
+    let removedCells = 0;
 
     for (let gy = minGy; gy <= maxGy; gy++) {
       const dy = (gy + 0.5 - gyCenter) / ry;
@@ -407,35 +793,60 @@ export class DirtSurface3D {
         const falloff = 1 - Math.sqrt(dist2);
         const clearFactor = isMop ? Math.min(1, falloff * 3.3) : Math.min(1, falloff * 2.35);
         const nextVal = current * (1 - clearFactor);
-        const finalVal = nextVal < 0.08 ? 0 : nextVal;
-        removedGridDirt += current - finalVal;
-        this.dirtGrid[idx] = finalVal;
+        const finalVal = nextVal < DIRT_CELL_THRESHOLD ? 0 : nextVal;
+        if (finalVal < current) {
+          removedGridDirt += current - finalVal;
+          if (finalVal === 0) {
+            this.dirtyCellCount = Math.max(0, this.dirtyCellCount - 1);
+            removedCells += 1;
+          }
+          this.dirtGrid[idx] = finalVal;
+        }
       }
     }
 
     if (removedGridDirt > 0) {
-      this.totalGridDirt = Math.max(0, this.totalGridDirt - removedGridDirt);
+      if (this.dirtyCellCount <= 0) {
+        this.clearAllImmediately();
+      } else {
+        this.totalGridDirt = Math.max(0, this.totalGridDirt - removedGridDirt);
+        if (this.totalGridDirt <= 1e-6) {
+          this.recomputeGridStats();
+        }
 
-      const cx = this.worldXToCanvasX(worldX);
-      const cy = this.worldZToCanvasY(worldZ);
-      const cr = (worldRadius / WORLD_WIDTH) * CANVAS_W;
+        const cx = this.worldXToCanvasX(worldX);
+        const cy = this.worldZToCanvasY(worldZ);
+        const cr = (worldRadius / WORLD_WIDTH) * CANVAS_W;
 
-      this.ctx.save();
-      this.ctx.globalCompositeOperation = 'destination-out';
-      const grad = this.ctx.createRadialGradient(cx, cy, cr * (isMop ? 0.55 : 0.35), cx, cy, cr);
-      grad.addColorStop(0, 'rgba(0,0,0,1)');
-      grad.addColorStop(0.76, 'rgba(0,0,0,0.88)');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      this.ctx.fillStyle = grad;
-      this.ctx.beginPath();
-      this.ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-      this.ctx.fill();
-      this.ctx.restore();
+        this.ctx.save();
+        this.ctx.globalCompositeOperation = 'destination-out';
+        const grad = this.ctx.createRadialGradient(
+          cx,
+          cy,
+          cr * (isMop ? 0.65 : 0.52),
+          cx,
+          cy,
+          cr,
+        );
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(0.8, 'rgba(0,0,0,0.9)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        this.ctx.fillStyle = grad;
+        this.ctx.beginPath();
+        this.ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.restore();
 
-      this.textureDirty = true;
+        this.textureDirty = true;
+      }
     }
 
-    return removedGridDirt * this.dirtScoreScale;
+    return {
+      removedGridDirt,
+      removedCells,
+      remainingGridDirt: this.totalGridDirt,
+      remainingDirtyCells: this.dirtyCellCount,
+    };
   }
 
   /**
@@ -463,27 +874,35 @@ export class DirtSurface3D {
         if (current > 0) {
           removedGridDirt += current;
           this.dirtGrid[idx] = 0;
+          this.dirtyCellCount = Math.max(0, this.dirtyCellCount - 1);
         }
       }
     }
 
     if (removedGridDirt > 0) {
-      this.totalGridDirt = Math.max(0, this.totalGridDirt - removedGridDirt);
+      if (this.dirtyCellCount <= 0) {
+        this.clearAllImmediately();
+      } else {
+        this.totalGridDirt = Math.max(0, this.totalGridDirt - removedGridDirt);
+        if (this.totalGridDirt <= 1e-6) {
+          this.recomputeGridStats();
+        }
 
-      const cx = this.worldXToCanvasX(worldX);
-      const cy = this.worldZToCanvasY(worldZ);
-      const crx = (radiusX / WORLD_WIDTH) * CANVAS_W;
-      const cry = (radiusZ / WORLD_DEPTH) * CANVAS_H;
+        const cx = this.worldXToCanvasX(worldX);
+        const cy = this.worldZToCanvasY(worldZ);
+        const crx = (radiusX / WORLD_WIDTH) * CANVAS_W;
+        const cry = (radiusZ / WORLD_DEPTH) * CANVAS_H;
 
-      this.ctx.save();
-      this.ctx.globalCompositeOperation = 'destination-out';
-      this.ctx.beginPath();
-      this.ctx.ellipse(cx, cy, crx, cry, 0, 0, Math.PI * 2);
-      this.ctx.fillStyle = 'rgba(0,0,0,1)';
-      this.ctx.fill();
-      this.ctx.restore();
+        this.ctx.save();
+        this.ctx.globalCompositeOperation = 'destination-out';
+        this.ctx.beginPath();
+        this.ctx.ellipse(cx, cy, crx, cry, 0, 0, Math.PI * 2);
+        this.ctx.fillStyle = 'rgba(0,0,0,1)';
+        this.ctx.fill();
+        this.ctx.restore();
 
-      this.textureDirty = true;
+        this.textureDirty = true;
+      }
     }
 
     return Math.round(removedGridDirt * this.dirtScoreScale);
@@ -503,7 +922,7 @@ export class DirtSurface3D {
         const dz = wz - fromZ;
         for (let gx = 0; gx < GRID_W; gx += stride) {
           const idx = gy * GRID_W + gx;
-          if (this.dirtGrid[idx]! < 0.12) continue;
+          if (this.dirtGrid[idx]! < DIRT_CELL_THRESHOLD) continue;
           const wx = this.gridXToWorldX(gx + 0.5);
           const dx = wx - fromX;
           const aisleBias = Math.abs(dx) > 3.6 ? 22 : 0;
@@ -542,12 +961,27 @@ export class DirtSurface3D {
     return { x: 0, z: 0 };
   }
 
+  public getTotalGridDirt(): number {
+    return this.totalGridDirt;
+  }
+
+  public getDirtyCellCount(): number {
+    return this.dirtyCellCount;
+  }
+
+  public getWalkableCellCount(): number {
+    return this.walkableIndices.length;
+  }
+
+  public getBaselineFullDirt(): number {
+    return this.baselineFullDirt;
+  }
+
   public getDirtLeft(): number {
-    const raw = this.totalGridDirt * this.dirtScoreScale;
-    if (raw < Math.max(35, this.initialDirtScore * 0.003)) {
+    if (this.dirtyCellCount <= 0 || this.totalGridDirt <= 0) {
       return 0;
     }
-    return Math.round(raw);
+    return Math.round(this.totalGridDirt * this.dirtScoreScale);
   }
 
   public getInitialDirt(): number {
@@ -563,6 +997,7 @@ export class DirtSurface3D {
   public clearAllImmediately(): void {
     this.dirtGrid.fill(0);
     this.totalGridDirt = 0;
+    this.dirtyCellCount = 0;
     this.ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     this.textureDirty = true;
   }
@@ -614,9 +1049,9 @@ export class DirtSurface3D {
 
     const lobes = style === 'crumbs' ? 2 : 3;
     for (let lobe = 0; lobe < lobes; lobe++) {
-      const ox = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.7;
-      const oy = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.7;
-      const lr = cr * (lobe === 0 ? 1 : 0.55 + Math.random() * 0.35);
+      const ox = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.45;
+      const oy = lobe === 0 ? 0 : (Math.random() - 0.5) * cr * 0.45;
+      const lr = cr * (lobe === 0 ? 0.94 : 0.46 + Math.random() * 0.22);
 
       const grad = this.ctx.createRadialGradient(
         cx + ox,
@@ -644,13 +1079,13 @@ export class DirtSurface3D {
       this.ctx.fill();
     }
 
-    // Motas / migajas / gotitas alrededor
+    // Motas / migajas / gotitas contenidas dentro del radio exacto de la celda
     this.ctx.fillStyle = inner;
     const dotCount = style === 'crumbs' ? 9 : 6;
     for (let d = 0; d < dotCount; d++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = cr * (style === 'crumbs' ? 0.35 + Math.random() * 0.9 : 0.7 + Math.random() * 0.55);
-      const dr = 1.8 + Math.random() * 4.2;
+      const dist = cr * (style === 'crumbs' ? 0.22 + Math.random() * 0.58 : 0.35 + Math.random() * 0.48);
+      const dr = 1.6 + Math.random() * 3.4;
       this.ctx.beginPath();
       this.ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, dr, 0, Math.PI * 2);
       this.ctx.fill();
@@ -687,8 +1122,13 @@ export class DirtSurface3D {
         if (d2 > 1) continue;
         const prev = this.dirtGrid[idx]!;
         const addVal = (1 - Math.sqrt(d2)) * intensity;
-        const next = Math.min(1, prev + addVal);
+        if (addVal <= 0) continue;
+        const candidate = Math.min(1, prev + addVal);
+        const next = candidate < DIRT_CELL_THRESHOLD ? 0 : candidate;
         if (next > prev) {
+          if (prev === 0 && next > 0) {
+            this.dirtyCellCount += 1;
+          }
           this.dirtGrid[idx] = next;
           added += next - prev;
         }
@@ -704,11 +1144,19 @@ export class DirtSurface3D {
     this.ctx.restore();
   }
 
-  private recomputeTotalGridDirt(): void {
+  private recomputeGridStats(): void {
     let sum = 0;
+    let count = 0;
     for (let i = 0; i < this.dirtGrid.length; i++) {
-      sum += this.dirtGrid[i]!;
+      const v = this.dirtGrid[i]!;
+      if (v >= DIRT_CELL_THRESHOLD) {
+        sum += v;
+        count += 1;
+      } else if (v > 0) {
+        this.dirtGrid[i] = 0;
+      }
     }
     this.totalGridDirt = sum;
+    this.dirtyCellCount = count;
   }
 }
