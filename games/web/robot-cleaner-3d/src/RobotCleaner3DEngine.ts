@@ -34,8 +34,12 @@ import {
 } from './SupermarketScene';
 import {
   DEFAULT_BASE_DIRT_CAPACITY,
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  DEFAULT_WIN_TIMER_ENABLED,
   MAX_BASE_DIRT_CAPACITY,
+  MAX_WIN_TIMER_DURATION_SEC,
   MIN_BASE_DIRT_CAPACITY,
+  MIN_WIN_TIMER_DURATION_SEC,
 } from './storage';
 import { formatCompactAmount, resolveActionAmount } from './scoreUtils';
 import type {
@@ -54,6 +58,8 @@ export interface RobotCleaner3DEngineOptions {
   maxLevels: number;
   infiniteLevels: boolean;
   baseDirtCapacity?: number;
+  winTimerEnabled?: boolean;
+  winTimerDurationSec?: number;
   wins: number;
   targetWins: number;
   autoMode: boolean;
@@ -315,6 +321,13 @@ export class RobotCleaner3DEngine {
   private targetWins: number;
   private autoMode: boolean;
 
+  // Temporizador Central de Win (oculto y detenido mientras SUCIDAD RESTANTE > 0)
+  private winTimerEnabled: boolean;
+  private winTimerDurationSec: number;
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+
   // Estado físico y navegación del robot principal
   private robotX = 0;
   private robotZ = 5.5;
@@ -394,6 +407,14 @@ export class RobotCleaner3DEngine {
     this.wins = Math.max(0, options.wins);
     this.targetWins = Math.max(1, options.targetWins);
     this.autoMode = options.autoMode;
+    this.winTimerEnabled = options.winTimerEnabled ?? DEFAULT_WIN_TIMER_ENABLED;
+    this.winTimerDurationSec = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(
+        MAX_WIN_TIMER_DURATION_SEC,
+        Math.round(options.winTimerDurationSec ?? DEFAULT_WIN_TIMER_DURATION_SEC),
+      ),
+    );
 
     // 1. Renderer WebGL optimizado para 60 FPS
     this.renderer = new THREE.WebGLRenderer({
@@ -525,7 +546,34 @@ export class RobotCleaner3DEngine {
     this.emitSnapshot();
   }
 
+  public setWinTimerConfig(config: { enabled?: boolean; durationSec?: number }): void {
+    if (typeof config.durationSec === 'number' && Number.isFinite(config.durationSec)) {
+      this.winTimerDurationSec = Math.max(
+        MIN_WIN_TIMER_DURATION_SEC,
+        Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(config.durationSec)),
+      );
+      if (this.isCountdownActive && this.winTimerRemainingSec > this.winTimerDurationSec) {
+        this.winTimerRemainingSec = this.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+    }
+
+    if (typeof config.enabled === 'boolean') {
+      this.winTimerEnabled = config.enabled;
+      // Si el streamer desactiva el temporizador mientras el reloj ya estaba corriendo (suciedad === 0),
+      // otorgar inmediatamente la +1 WIN como antes.
+      if (!this.winTimerEnabled && this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.triggerLevelVictory();
+        return;
+      }
+    }
+
+    this.emitSnapshot();
+  }
+
   public setBaseDirtCapacity(nextCapacity: number, reloadFloor = true): void {
+    this.cancelWinCountdown();
     this.baseDirtCapacity = Math.max(
       MIN_BASE_DIRT_CAPACITY,
       Math.min(MAX_BASE_DIRT_CAPACITY, Math.round(nextCapacity)),
@@ -563,6 +611,12 @@ export class RobotCleaner3DEngine {
     if (this.victoryCooldown > 0) return false;
 
     if (scoreDelta > 0) {
+      if (this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.sound.playWinInterrupted();
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.55);
+      }
+
       const dirtBefore = this.dirtRemaining;
       this.dirtRemaining = Math.max(0, dirtBefore + scoreDelta);
 
@@ -616,7 +670,7 @@ export class RobotCleaner3DEngine {
     if (this.dirtRemaining <= 0) {
       this.dirtRemaining = 0;
       this.dirtSurface.clearAllImmediately();
-      this.triggerLevelVictory();
+      this.handleAllDirtCleaned();
       return true;
     }
 
@@ -791,6 +845,36 @@ export class RobotCleaner3DEngine {
       this.loadLevelFloor(this.level);
     }
 
+    const wasCountdownActive = this.isCountdownActive;
+    const outcome = this.executeActionInternal(
+      key,
+      isSabotage,
+      exactAmount,
+      scoreDelta,
+      params,
+      viewer,
+    );
+
+    if (
+      outcome.executed &&
+      !outcome.blockedByShield &&
+      wasCountdownActive &&
+      !this.isCountdownActive
+    ) {
+      outcome.interruptedWinCountdown = true;
+    }
+
+    return outcome;
+  }
+
+  private executeActionInternal(
+    key: string,
+    isSabotage: boolean,
+    exactAmount: number,
+    scoreDelta: number,
+    params: ActionParams,
+    viewer: ViewerContext,
+  ): ActionExecutionOutcome {
     switch (key) {
       // ---------------------- 5 SABOTAJES CLÁSICOS ----------------------
       case 'MUD_SPLASH': {
@@ -1200,6 +1284,7 @@ export class RobotCleaner3DEngine {
   // ============================================================================
 
   private loadLevelFloor(levelNum: number): void {
+    this.cancelWinCountdown();
     this.dirtSurface.populateForLevel(levelNum, this.visualDirtCapacity);
     this.dirtInitial = this.baseDirtCapacity;
     this.dirtRemaining = this.dirtInitial;
@@ -1313,19 +1398,35 @@ export class RobotCleaner3DEngine {
     // 9. Actualizar cámara 3D en tercera persona adaptada al mapa ampliado
     this.updateFollowCamera(dt);
 
-    // 10. Comprobar victoria de nivel (`SUCIDAD RESTANTE === 0`)
+    // 10. Comprobar victoria de nivel y Temporizador Central de Win (`SUCIDAD RESTANTE === 0`)
     if (this.victoryCooldown > 0) {
       this.victoryCooldown -= dt;
       if (this.victoryCooldown <= 0) {
         this.loadLevelFloor(this.level);
         this.emitSnapshot();
       }
+    } else if (this.isCountdownActive) {
+      if (this.dirtRemaining > 0) {
+        this.cancelWinCountdown();
+        this.emitSnapshot();
+      } else {
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.cancelWinCountdown();
+          this.triggerLevelVictory();
+        }
+      }
     } else {
       if (this.dirtRemaining > 0 && this.dirtSurface.getDirtyCellCount() <= 0) {
         this.dirtRemaining = 0;
       }
       if (this.dirtRemaining <= 0) {
-        this.triggerLevelVictory();
+        this.handleAllDirtCleaned();
       }
     }
 
@@ -3680,7 +3781,39 @@ export class RobotCleaner3DEngine {
   // VICTORIA Y SNAPSHOT DEL HUD (100% EN ESPAÑOL)
   // ============================================================================
 
+  private handleAllDirtCleaned(): void {
+    this.dirtRemaining = 0;
+    this.dirtSurface.clearAllImmediately();
+
+    if (this.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown();
+      }
+    } else {
+      this.triggerLevelVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.trashRainRemaining = 0;
+    this.oilSlipRemaining = 0;
+    this.clearFallingTrash();
+    this.clearActiveSabotageEntities();
+    this.sound.playCountdownStart();
+    this.emitSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
   private triggerLevelVictory(): void {
+    this.cancelWinCountdown();
     this.dirtRemaining = 0;
     this.dirtSurface.clearAllImmediately();
     this.trashRainRemaining = 0;
@@ -3844,6 +3977,10 @@ export class RobotCleaner3DEngine {
       dirtInitial: this.dirtInitial,
       dirtPercent,
       autoMode: this.autoMode,
+      winTimerEnabled: this.winTimerEnabled,
+      winTimerDurationSec: this.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
     });
   }

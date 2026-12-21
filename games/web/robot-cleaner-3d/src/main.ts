@@ -11,9 +11,12 @@ import { RobotCleaner3DEngine } from './RobotCleaner3DEngine';
 import { SoundEngine } from './SoundEngine';
 import {
   DEFAULT_BASE_DIRT_CAPACITY,
+  DEFAULT_WIN_TIMER_DURATION_SEC,
   loadStreamerPreferences,
   MAX_BASE_DIRT_CAPACITY,
+  MAX_WIN_TIMER_DURATION_SEC,
   MIN_BASE_DIRT_CAPACITY,
+  MIN_WIN_TIMER_DURATION_SEC,
   saveStreamerPreferences,
 } from './storage';
 import {
@@ -124,6 +127,11 @@ function bootstrapRobotCleaner3D(): void {
 
   const floatingScoreLayer = mustGetElement<HTMLDivElement>('floating-score-layer');
 
+  const winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  const winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  const winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  const winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
+
   const centerAlert = mustGetElement<HTMLDivElement>('center-alert');
   const centerAlertTitle = mustGetElement<HTMLDivElement>('center-alert-title');
   const centerAlertSubtitle = mustGetElement<HTMLDivElement>('center-alert-subtitle');
@@ -163,6 +171,10 @@ function bootstrapRobotCleaner3D(): void {
   const btnWinsDec = mustGetElement<HTMLButtonElement>('btn-wins-dec');
   const btnWinsInc = mustGetElement<HTMLButtonElement>('btn-wins-inc');
   const inputTargetWins = mustGetElement<HTMLInputElement>('input-target-wins');
+  const chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  const btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  const btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  const inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
   const btnDirtDec = mustGetElement<HTMLButtonElement>('btn-dirt-dec');
   const btnDirtInc = mustGetElement<HTMLButtonElement>('btn-dirt-inc');
   const inputBaseDirt = mustGetElement<HTMLInputElement>('input-base-dirt');
@@ -205,11 +217,16 @@ function bootstrapRobotCleaner3D(): void {
   let latestServerConfig: WebGameConfigPayload | null = null;
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
+  let interruptFlashHideTimeout: number | null = null;
   let counterPulseTimeout: number | null = null;
   let floatingLaneIndex = 0;
   let simAmountOverride: number | null = null;
   let lastEffectsHash = '';
+  let lastDisplayedCountdownSec = -1;
 
+  const winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
   const dirtPresetButtons = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[data-dirt-preset]'),
   );
@@ -292,7 +309,7 @@ function bootstrapRobotCleaner3D(): void {
   const showCenterAlert = (
     title: string,
     subtitle: string | undefined,
-    variant: 'sabotage' | 'help' | 'shield',
+    variant: 'sabotage' | 'help' | 'shield' | 'interrupt',
   ): void => {
     if (centerAlertHideTimeout !== null) {
       window.clearTimeout(centerAlertHideTimeout);
@@ -304,9 +321,36 @@ function bootstrapRobotCleaner3D(): void {
 
     // Reiniciar animación CSS
     void centerAlert.offsetWidth;
-    centerAlertHideTimeout = window.setTimeout(() => {
-      centerAlert.classList.add('hidden');
-    }, 1850);
+    centerAlertHideTimeout = window.setTimeout(
+      () => {
+        centerAlert.classList.add('hidden');
+      },
+      variant === 'interrupt' ? 2100 : 1850,
+    );
+  };
+
+  const triggerWinInterruptedFeedback = (username: string): void => {
+    // Ocultar de inmediato el temporizador central
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    lastDisplayedCountdownSec = -1;
+
+    // Destello rojo rápido en pantalla
+    if (interruptFlashHideTimeout !== null) {
+      window.clearTimeout(interruptFlashHideTimeout);
+    }
+    winInterruptFlash.classList.add('hidden');
+    void winInterruptFlash.offsetWidth;
+    winInterruptFlash.classList.remove('hidden');
+    interruptFlashHideTimeout = window.setTimeout(() => {
+      winInterruptFlash.classList.add('hidden');
+    }, 700);
+
+    showCenterAlert(
+      '🚨 ¡WIN INTERRUMPIDA!',
+      `${normalizeViewerHandle(username)} envió suciedad · ¡Limpia todo de nuevo!`,
+      'interrupt',
+    );
   };
 
   const updateHudFromSnapshot = (snap: EngineSnapshot): void => {
@@ -319,6 +363,32 @@ function bootstrapRobotCleaner3D(): void {
     const pct = Math.max(0, Math.min(100, snap.dirtPercent));
     hudDirtBar.style.width = `${pct.toFixed(1)}%`;
     hudDirtPercent.textContent = `${Math.ceil(pct)}%`;
+
+    // Temporizador Central de Win: oculto y detenido mientras haya suciedad (`dirtLeft > 0`)
+    if (!snap.isCountdownActive || snap.dirtLeft > 0) {
+      if (!winCountdownOverlay.classList.contains('hidden')) {
+        winCountdownOverlay.classList.add('hidden');
+      }
+      winCountdownOverlay.classList.remove('urgent');
+      lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snap.winTimerRemainingSec));
+      const barPct =
+        snap.winTimerDurationSec > 0
+          ? Math.max(0, Math.min(100, (snap.winTimerRemainingSec / snap.winTimerDurationSec) * 100))
+          : 0;
+      winCountdownOverlay.classList.remove('hidden');
+      winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== lastDisplayedCountdownSec) {
+        lastDisplayedCountdownSec = secDisplay;
+        winCountdownValue.textContent = `${secDisplay}s`;
+        winCountdownValue.classList.remove('tick-pulse');
+        void winCountdownValue.offsetWidth;
+        winCountdownValue.classList.add('tick-pulse');
+      }
+    }
 
     const effectsHash = snap.activeEffects.map((e) => `${e.key}:${e.label}`).join('|');
     if (effectsHash !== lastEffectsHash) {
@@ -374,6 +444,8 @@ function bootstrapRobotCleaner3D(): void {
     maxLevels: prefs.maxLevels,
     infiniteLevels: prefs.infiniteLevels,
     baseDirtCapacity: prefs.baseDirtCapacity,
+    winTimerEnabled: prefs.winTimerEnabled,
+    winTimerDurationSec: prefs.winTimerDurationSec,
     wins: prefs.wins,
     targetWins: prefs.targetWins,
     autoMode: prefs.autoMode,
@@ -680,6 +752,8 @@ function bootstrapRobotCleaner3D(): void {
   const setCheckingOverlayState = (): void => {
     isSubscriptionAuthorized = false;
     engine.stop();
+    winCountdownOverlay.classList.add('hidden');
+    winInterruptFlash.classList.add('hidden');
     panelBackdrop.classList.add('hidden');
     cornerControls.classList.add('hidden');
     workspaceShell.classList.add('controls-hidden');
@@ -697,6 +771,8 @@ function bootstrapRobotCleaner3D(): void {
     isSubscriptionAuthorized = false;
     latestServerConfig = null;
     engine.stop();
+    winCountdownOverlay.classList.add('hidden');
+    winInterruptFlash.classList.add('hidden');
     panelBackdrop.classList.add('hidden');
     cornerControls.classList.add('hidden');
     workspaceShell.classList.add('controls-hidden');
@@ -752,7 +828,9 @@ function bootstrapRobotCleaner3D(): void {
       });
       pulseDirtCounter(outcome.scoreDelta > 0 ? 'sabotage' : 'help');
     }
-    if (outcome.centerAlert) {
+    if (outcome.interruptedWinCountdown) {
+      triggerWinInterruptedFeedback(ev.source.tiktokUser);
+    } else if (outcome.centerAlert) {
       showCenterAlert(
         outcome.centerAlert.title,
         outcome.centerAlert.subtitle,
@@ -892,6 +970,20 @@ function bootstrapRobotCleaner3D(): void {
     }
   };
 
+  const syncWinTimerControlsUi = (): void => {
+    chkWinTimerEnabled.checked = prefs.winTimerEnabled;
+    inputWinTimerSec.value = String(prefs.winTimerDurationSec);
+    const disabled = !prefs.winTimerEnabled;
+    inputWinTimerSec.disabled = disabled;
+    btnWinTimerDec.disabled = disabled;
+    btnWinTimerInc.disabled = disabled;
+    for (const btn of winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      btn.disabled = disabled;
+      btn.classList.toggle('active', !disabled && presetVal === prefs.winTimerDurationSec);
+    }
+  };
+
   const syncDirtPresetButtonsUi = (): void => {
     for (const btn of dirtPresetButtons) {
       const presetVal = Number.parseInt(btn.dataset['dirtPreset'] ?? '', 10);
@@ -929,6 +1021,7 @@ function bootstrapRobotCleaner3D(): void {
 
   const syncStreamerPanelInputs = (): void => {
     inputTargetWins.value = String(prefs.targetWins);
+    syncWinTimerControlsUi();
     inputBaseDirt.value = String(prefs.baseDirtCapacity);
     syncDirtPresetButtonsUi();
     syncSimulatorButtonsUi();
@@ -1000,6 +1093,47 @@ function bootstrapRobotCleaner3D(): void {
   btnWinsInc.addEventListener('click', () => applyTargetWins(prefs.targetWins + 1));
   inputTargetWins.addEventListener('change', () => {
     applyTargetWins(Number.parseInt(inputTargetWins.value, 10));
+  });
+
+  const applyWinTimerEnabled = (enabled: boolean): void => {
+    prefs.winTimerEnabled = enabled;
+    syncWinTimerControlsUi();
+    engine.setWinTimerConfig({ enabled });
+    persistPrefs();
+  };
+
+  const applyWinTimerDurationSec = (val: number): void => {
+    const clamped = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(val) || DEFAULT_WIN_TIMER_DURATION_SEC),
+    );
+    prefs.winTimerDurationSec = clamped;
+    syncWinTimerControlsUi();
+    engine.setWinTimerConfig({ durationSec: clamped });
+    persistPrefs();
+  };
+
+  chkWinTimerEnabled.addEventListener('change', () => {
+    applyWinTimerEnabled(chkWinTimerEnabled.checked);
+  });
+
+  for (const btn of winTimerPresetButtons) {
+    btn.addEventListener('click', () => {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      if (Number.isFinite(presetVal) && presetVal > 0) {
+        applyWinTimerDurationSec(presetVal);
+      }
+    });
+  }
+
+  btnWinTimerDec.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec - 1);
+  });
+  btnWinTimerInc.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec + 1);
+  });
+  inputWinTimerSec.addEventListener('change', () => {
+    applyWinTimerDurationSec(Number.parseInt(inputWinTimerSec.value, 10));
   });
 
   const applyBaseDirtCapacity = (val: number): void => {
@@ -1076,7 +1210,9 @@ function bootstrapRobotCleaner3D(): void {
         });
         pulseDirtCounter(outcome.scoreDelta > 0 ? 'sabotage' : 'help');
       }
-      if (outcome.centerAlert) {
+      if (outcome.interruptedWinCountdown) {
+        triggerWinInterruptedFeedback('Simulador');
+      } else if (outcome.centerAlert) {
         showCenterAlert(
           outcome.centerAlert.title,
           outcome.centerAlert.subtitle,
