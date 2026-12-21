@@ -1,6 +1,6 @@
 export const es = {
   // Meta & App
-  'app.title': 'TikSync — Plataforma Interactiva de Juegos con TikTok Live',
+  'app.title': 'TikSync | Juegos Interactivos para TikTok Live (Web, Roblox y más...)',
   'app.verifyingSession': 'Verificando sesión de TikSync...',
   'app.logoAria': 'Logo de TikSync',
 
