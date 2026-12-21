@@ -1,8 +1,8 @@
 {
-    "rewrites": [
-        {
-            "source": "/(.*)",
-            "destination": "/index.html"
-        }
-    ]
+  "rewrites": [
+    {
+      "source": "/((?!robots\\.txt|sitemap\\.xml|site\\.webmanifest|favicon[^/]*|icon[^/]*|apple-touch-icon\\.png|og-image\\.png|assets/).*)",
+      "destination": "/index.html"
+    }
+  ]
 }
