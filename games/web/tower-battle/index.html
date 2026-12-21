@@ -95,6 +95,31 @@
       <!-- Banner de Alertas de Eventos / Regalos Grandes -->
       <div id="alerts-stack" class="alerts-stack" aria-live="polite"></div>
 
+      <!-- Destello Rojo de Pantalla al Interrumpir la Cuenta Regresiva de Win -->
+      <div id="win-interrupt-flash" class="win-interrupt-flash hidden" aria-hidden="true"></div>
+
+      <!-- Temporizador Central de Win (oculto hasta que una torre alcance la meta de puntos) -->
+      <div
+        id="win-countdown-overlay"
+        class="win-countdown-overlay hidden"
+        role="status"
+        aria-live="assertive"
+      >
+        <div id="win-countdown-badge" class="win-countdown-badge">🏰 ¡TORRE CONQUISTADA!</div>
+        <div class="win-countdown-caption">VICTORIA EN</div>
+        <div id="win-countdown-value" class="win-countdown-value">15s</div>
+        <div class="win-countdown-track">
+          <div id="win-countdown-bar" class="win-countdown-bar" style="width: 100%"></div>
+        </div>
+        <div class="win-countdown-hint">🔥 ¡Envía ataque o puntos rival para interrumpir!</div>
+      </div>
+
+      <!-- Alerta Central Rápida de Interrupción -->
+      <div id="center-alert" class="center-alert hidden" role="status" aria-live="assertive">
+        <div id="center-alert-title" class="center-alert-title">🚨 ¡WIN INTERRUMPIDA!</div>
+        <div id="center-alert-subtitle" class="center-alert-subtitle"></div>
+      </div>
+
       <!-- Banner Central de Victoria de Ronda / Meta de Copas -->
       <div id="celebration-banner" class="celebration-banner hidden">
         <div id="celebration-badge" class="celebration-badge">🏆 ¡RONDA COMPLETADA!</div>
@@ -234,6 +259,38 @@
                   <span>Sonidos sintetizados (Web Audio)</span>
                 </label>
               </div>
+            </section>
+
+            <!-- Sección 2B: Temporizador de Suspenso (Win Countdown) -->
+            <section class="panel-section">
+              <h3 class="section-heading">⏱️ Temporizador de Win (<code>3 – 120s</code>)</h3>
+              <label class="toggle-item">
+                <input id="chk-win-timer-enabled" type="checkbox" checked />
+                <span>Activar Temporizador de Win</span>
+              </label>
+              <div id="win-timer-presets-row" class="win-timer-presets-row">
+                <button type="button" class="win-preset-chip" data-win-timer-preset="5">5s</button>
+                <button type="button" class="win-preset-chip" data-win-timer-preset="10">10s</button>
+                <button type="button" class="win-preset-chip" data-win-timer-preset="15">15s</button>
+                <button type="button" class="win-preset-chip" data-win-timer-preset="30">30s</button>
+                <button type="button" class="win-preset-chip" data-win-timer-preset="60">60s</button>
+              </div>
+              <div class="stepper-row">
+                <button id="btn-win-timer-dec" type="button" class="stepper-btn">−</button>
+                <input
+                  id="input-win-timer-sec"
+                  type="number"
+                  min="3"
+                  max="120"
+                  step="1"
+                  value="15"
+                  class="text-input stepper-input"
+                />
+                <button id="btn-win-timer-inc" type="button" class="stepper-btn">+</button>
+              </div>
+              <p class="panel-hint">
+                Oculto durante la ronda. Al alcanzar la meta de puntos inicia la cuenta regresiva; cualquier ataque o jugada rival la cancela. Si lo desactivas, otorga <b>+1 WIN</b> al instante.
+              </p>
             </section>
 
             <!-- Sección 3: Simulador Rápido sin estar en vivo (solo visible con suscripción activa) -->

@@ -16,6 +16,8 @@ export interface StreamerGamePreferences {
   currentLevel: number;
   maxLevels: number;
   infiniteLevels: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   showOverlay: boolean;
   hideCornerControls: boolean;
   customSabotageTitle: string;
@@ -42,6 +44,10 @@ export interface EngineSnapshot {
   initialDirt: number;
   dirtPercent: number;
   autoMode: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectChip[];
 }
 

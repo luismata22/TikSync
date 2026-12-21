@@ -2,9 +2,16 @@ import { ALL_STADIUM_THEMES, type StadiumThemeId, type StreamerPreferences } fro
 
 const STORAGE_KEY = 'tiksync_penalty_shootout_vs_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 export const DEFAULT_PREFERENCES: StreamerPreferences = {
   goalsPerWin: 10,
   wins: 0,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
   themeId: 'neon_stadium',
   chatEnabled: true,
   anyCommentShoots: false,
@@ -33,6 +40,17 @@ export function loadPreferences(): StreamerPreferences {
         typeof parsed.wins === 'number' && Number.isFinite(parsed.wins)
           ? Math.max(0, Math.round(parsed.wins))
           : DEFAULT_PREFERENCES.wins,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec:
+        typeof parsed.winTimerDurationSec === 'number' && Number.isFinite(parsed.winTimerDurationSec)
+          ? Math.max(
+              MIN_WIN_TIMER_DURATION_SEC,
+              Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(parsed.winTimerDurationSec)),
+            )
+          : DEFAULT_WIN_TIMER_DURATION_SEC,
       themeId: isValidTheme(parsed.themeId) ? parsed.themeId : DEFAULT_PREFERENCES.themeId,
       chatEnabled:
         typeof parsed.chatEnabled === 'boolean'

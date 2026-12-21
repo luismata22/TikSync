@@ -10,7 +10,13 @@ import {
 import { hexToRgba } from './CharacterRenderer';
 import { GiftListAutoScroller } from './giftAutoScroll';
 import { SoundEngine } from './SoundEngine';
-import { loadPreferences, savePreferences } from './storage';
+import {
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  loadPreferences,
+  MAX_WIN_TIMER_DURATION_SEC,
+  MIN_WIN_TIMER_DURATION_SEC,
+  savePreferences,
+} from './storage';
 import { TerritoryClashEngine } from './TerritoryClashEngine';
 import {
   ALL_TERRITORY_ACTIONS,
@@ -23,6 +29,7 @@ import {
   type TerritorySnapshot,
   type TerritoryThemeId,
   type ViewerAttribution,
+  type WinInterruptedPayload,
 } from './types';
 
 function mustGetElement<T extends HTMLElement>(id: string): T {
@@ -101,8 +108,16 @@ function bootstrapTerritoryClash(): void {
   giftAutoScroller.register(overlayLeftList);
   giftAutoScroller.register(overlayRightList);
 
-  // Alertas y celebración
+  // Alertas, Temporizador de Win y celebración
   const alertsStack = mustGetElement<HTMLDivElement>('alerts-stack');
+  const winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  const winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  const winCountdownBadge = mustGetElement<HTMLDivElement>('win-countdown-badge');
+  const winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  const winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
+  const centerAlert = mustGetElement<HTMLDivElement>('center-alert');
+  const centerAlertTitle = mustGetElement<HTMLDivElement>('center-alert-title');
+  const centerAlertSubtitle = mustGetElement<HTMLDivElement>('center-alert-subtitle');
   const celebrationBanner = mustGetElement<HTMLDivElement>('celebration-banner');
   const celebrationBadge = mustGetElement<HTMLDivElement>('celebration-badge');
   const celebrationTitle = mustGetElement<HTMLHeadingElement>('celebration-title');
@@ -140,6 +155,13 @@ function bootstrapTerritoryClash(): void {
   const btnWinsInc = mustGetElement<HTMLButtonElement>('btn-wins-inc');
   const chkShowOverlay = mustGetElement<HTMLInputElement>('chk-show-overlay');
   const chkSoundEnabled = mustGetElement<HTMLInputElement>('chk-sound-enabled');
+  const chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  const btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  const btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  const inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
+  const winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
 
   const simulatorSection = mustGetElement<HTMLElement>('simulator-section');
   const btnSimChatLeft = mustGetElement<HTMLButtonElement>('btn-sim-chat-left');
@@ -177,6 +199,9 @@ function bootstrapTerritoryClash(): void {
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
   let celebrationHideTimeout: number | null = null;
+  let centerAlertHideTimeout: number | null = null;
+  let interruptFlashHideTimeout: number | null = null;
+  let lastDisplayedCountdownSec = -1;
   let lastLeftScore = 0;
   let lastRightScore = 0;
 
@@ -261,6 +286,42 @@ function bootstrapTerritoryClash(): void {
     window.setTimeout(() => el.classList.remove('bump'), 130);
   };
 
+  const hideCountdownOverlays = (): void => {
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    winInterruptFlash.classList.add('hidden');
+    centerAlert.classList.add('hidden');
+    lastDisplayedCountdownSec = -1;
+  };
+
+  const triggerWinInterruptedFeedback = (payload: WinInterruptedPayload): void => {
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    lastDisplayedCountdownSec = -1;
+
+    if (interruptFlashHideTimeout !== null) {
+      window.clearTimeout(interruptFlashHideTimeout);
+    }
+    winInterruptFlash.classList.add('hidden');
+    void winInterruptFlash.offsetWidth;
+    winInterruptFlash.classList.remove('hidden');
+    interruptFlashHideTimeout = window.setTimeout(() => {
+      winInterruptFlash.classList.add('hidden');
+    }, 700);
+
+    if (centerAlertHideTimeout !== null) {
+      window.clearTimeout(centerAlertHideTimeout);
+    }
+    const cleanUser = `@${payload.interruptorName.trim().replace(/^@+/, '') || 'espectador'}`;
+    centerAlert.className = 'center-alert interrupt';
+    centerAlertTitle.textContent = '🚨 ¡WIN INTERRUMPIDA!';
+    centerAlertSubtitle.textContent = `${cleanUser} frenó a ${payload.interruptedTeamName.toUpperCase()} · ¡Vuelve a dominar el territorio!`;
+    void centerAlert.offsetWidth;
+    centerAlertHideTimeout = window.setTimeout(() => {
+      centerAlert.classList.add('hidden');
+    }, 2100);
+  };
+
   const updateHudFromSnapshot = (snap: TerritorySnapshot): void => {
     hudLeftScore.textContent = snap.leftScore.toLocaleString('en-US');
     hudRightScore.textContent = snap.rightScore.toLocaleString('en-US');
@@ -306,6 +367,36 @@ function bootstrapTerritoryClash(): void {
     hudCardRight.classList.toggle('dominating', snap.dominatingTeam === 'right');
     hudLeftDom.classList.toggle('hidden', snap.dominatingTeam !== 'left');
     hudRightDom.classList.toggle('hidden', snap.dominatingTeam !== 'right');
+
+    // Temporizador Central de Win (solo visible durante la cuenta regresiva)
+    if (!snap.isCountdownActive || snap.isCelebrating || !snap.pendingWinnerSide) {
+      if (!winCountdownOverlay.classList.contains('hidden')) {
+        winCountdownOverlay.classList.add('hidden');
+      }
+      winCountdownOverlay.classList.remove('urgent');
+      lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snap.winTimerRemainingSec));
+      const barPct =
+        snap.winTimerDurationSec > 0
+          ? Math.max(0, Math.min(100, (snap.winTimerRemainingSec / snap.winTimerDurationSec) * 100))
+          : 0;
+      const winnerLabel = (snap.pendingWinnerName ?? '').toUpperCase();
+      winCountdownBadge.textContent = winnerLabel
+        ? `⚔️ ¡TERRITORIO DOMINADO! · ${winnerLabel}`
+        : '⚔️ ¡TERRITORIO DOMINADO!';
+      winCountdownOverlay.classList.remove('hidden');
+      winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== lastDisplayedCountdownSec) {
+        lastDisplayedCountdownSec = secDisplay;
+        winCountdownValue.textContent = `${secDisplay}s`;
+        winCountdownValue.classList.remove('tick-pulse');
+        void winCountdownValue.offsetWidth;
+        winCountdownValue.classList.add('tick-pulse');
+      }
+    }
   };
 
   const pushEventAlert = (
@@ -377,6 +468,7 @@ function bootstrapTerritoryClash(): void {
     prefs,
     onSnapshot: updateHudFromSnapshot,
     onRoundVictory: handleRoundVictory,
+    onWinInterrupted: triggerWinInterruptedFeedback,
   });
 
   const syncViewportLayout = (): void => {
@@ -621,6 +713,7 @@ function bootstrapTerritoryClash(): void {
     isSubscriptionAuthorized = false;
     workspaceShell.classList.add('subscription-locked');
     engine.stop();
+    hideCountdownOverlays();
     panelBackdrop.classList.add('hidden');
     simulatorSection.classList.add('hidden');
     cornerControls.classList.add('hidden');
@@ -639,6 +732,7 @@ function bootstrapTerritoryClash(): void {
     latestServerConfig = null;
     workspaceShell.classList.add('subscription-locked');
     engine.stop();
+    hideCountdownOverlays();
     panelBackdrop.classList.add('hidden');
     simulatorSection.classList.add('hidden');
     cornerControls.classList.add('hidden');
@@ -845,6 +939,20 @@ function bootstrapTerritoryClash(): void {
   // Sincronización del Panel de Streamer y Eventos de UI
   // ==========================================================================
 
+  const syncWinTimerControlsUi = (): void => {
+    chkWinTimerEnabled.checked = prefs.winTimerEnabled;
+    inputWinTimerSec.value = String(prefs.winTimerDurationSec);
+    const disabled = !prefs.winTimerEnabled;
+    inputWinTimerSec.disabled = disabled;
+    btnWinTimerDec.disabled = disabled;
+    btnWinTimerInc.disabled = disabled;
+    for (const btn of winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      btn.disabled = disabled;
+      btn.classList.toggle('active', !disabled && presetVal === prefs.winTimerDurationSec);
+    }
+  };
+
   const syncPanelInputsFromPrefs = (): void => {
     inputLeftName.value = prefs.leftName;
     inputLeftKeyword.value = prefs.leftKeyword;
@@ -860,6 +968,7 @@ function bootstrapTerritoryClash(): void {
     chkShowOverlay.checked = prefs.showOverlay;
     chkSoundEnabled.checked = !prefs.muted;
     muteIcon.textContent = prefs.muted ? '🔇' : '🔊';
+    syncWinTimerControlsUi();
   };
 
   const commitPrefsChange = (): void => {
@@ -1104,6 +1213,46 @@ function bootstrapTerritoryClash(): void {
   });
   chkSoundEnabled.addEventListener('change', () => setSoundMuted(!chkSoundEnabled.checked));
 
+  // Temporizador de Win
+  const applyWinTimerEnabled = (enabled: boolean): void => {
+    prefs.winTimerEnabled = enabled;
+    syncWinTimerControlsUi();
+    commitPrefsChange();
+  };
+
+  const applyWinTimerDurationSec = (val: number): void => {
+    const clamped = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(val) || DEFAULT_WIN_TIMER_DURATION_SEC),
+    );
+    prefs.winTimerDurationSec = clamped;
+    syncWinTimerControlsUi();
+    commitPrefsChange();
+  };
+
+  chkWinTimerEnabled.addEventListener('change', () => {
+    applyWinTimerEnabled(chkWinTimerEnabled.checked);
+  });
+
+  for (const btn of winTimerPresetButtons) {
+    btn.addEventListener('click', () => {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      if (Number.isFinite(presetVal) && presetVal > 0) {
+        applyWinTimerDurationSec(presetVal);
+      }
+    });
+  }
+
+  btnWinTimerDec.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec - 1);
+  });
+  btnWinTimerInc.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec + 1);
+  });
+  inputWinTimerSec.addEventListener('change', () => {
+    applyWinTimerDurationSec(Number.parseInt(inputWinTimerSec.value, 10));
+  });
+
   btnToggleOverlay.addEventListener('click', () => {
     prefs.showOverlay = !prefs.showOverlay;
     chkShowOverlay.checked = prefs.showOverlay;
@@ -1156,6 +1305,7 @@ function bootstrapTerritoryClash(): void {
   // Reinicios y utilidades OBS
   const resetCurrentRound = (): void => {
     if (!isSubscriptionAuthorized) return;
+    hideCountdownOverlays();
     engine.resetRound(true);
   };
   btnQuickRound.addEventListener('click', resetCurrentRound);
@@ -1163,6 +1313,7 @@ function bootstrapTerritoryClash(): void {
 
   btnResetWins.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
+    hideCountdownOverlays();
     prefs.leftWins = 0;
     prefs.rightWins = 0;
     prefs.roundNumber = 1;

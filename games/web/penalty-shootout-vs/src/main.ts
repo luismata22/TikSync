@@ -166,6 +166,9 @@ function bootstrapPenaltyShootout(): void {
     onWinCelebration: (payload) => {
       ui.showWinCelebration(payload);
     },
+    onWinInterrupted: (username) => {
+      ui.triggerWinInterrupted(username);
+    },
   });
 
   ui = new ClientUI(prefs, {
@@ -184,10 +187,12 @@ function bootstrapPenaltyShootout(): void {
     },
     onResetRound: () => {
       sound.unlock();
+      ui.hideWinCountdownOverlays();
       engine.resetRound();
     },
     onResetSession: () => {
       sound.unlock();
+      ui.hideWinCountdownOverlays();
       prefs.wins = 0;
       savePreferences(prefs);
       engine.resetAllSession();

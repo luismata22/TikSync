@@ -6,6 +6,7 @@ import type {
   TowerBattlePreferences,
   TowerEngineSnapshot,
   ViewerAttribution,
+  WinInterruptedPayload,
 } from './types';
 
 interface RgbColor {
@@ -95,6 +96,7 @@ interface AttackProjectile {
   progress: number;
   duration: number;
   icon: string;
+  alreadyAppliedScoreReduction?: number;
 }
 
 interface Star {
@@ -131,6 +133,7 @@ export interface TowerBattleEngineOptions {
   prefs: TowerBattlePreferences;
   onSnapshot: (snap: TowerEngineSnapshot) => void;
   onRoundVictory: (payload: RoundVictoryPayload) => void;
+  onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 }
 
 const MAX_RENDERED_BLOCKS_PER_TOWER = 130;
@@ -178,6 +181,7 @@ export class TowerBattleEngine {
   private readonly sound: SoundEngine;
   private readonly onSnapshot: (snap: TowerEngineSnapshot) => void;
   private readonly onRoundVictory: (payload: RoundVictoryPayload) => void;
+  private readonly onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 
   private prefs: TowerBattlePreferences;
   private width = 1280;
@@ -199,6 +203,13 @@ export class TowerBattleEngine {
   private isCelebrating = false;
   private celebrationTimerSec = 0;
 
+  // Temporizador Central de Win (suspenso al alcanzar la meta de puntos)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+  private pendingWinner: TeamId | null = null;
+  private countdownSnapshotAcc = 0;
+
   private readonly stars: Star[] = [];
   private readonly particles: Particle[] = [];
   private readonly debris: DebrisShard[] = [];
@@ -219,6 +230,7 @@ export class TowerBattleEngine {
     this.prefs = { ...options.prefs };
     this.onSnapshot = options.onSnapshot;
     this.onRoundVictory = options.onRoundVictory;
+    this.onWinInterrupted = options.onWinInterrupted;
 
     this.tower1 = this.createInitialTower();
     this.tower2 = this.createInitialTower();
@@ -285,10 +297,21 @@ export class TowerBattleEngine {
 
   public updatePreferences(next: TowerBattlePreferences): void {
     this.prefs = { ...next };
+    if (this.isCountdownActive && this.winTimerRemainingSec > this.prefs.winTimerDurationSec) {
+      this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+      this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    }
+    if (!this.prefs.winTimerEnabled && this.isCountdownActive && this.pendingWinner !== null) {
+      const winner = this.pendingWinner;
+      this.cancelWinCountdown();
+      this.triggerRoundVictory(winner);
+      return;
+    }
     this.emitSnapshot();
   }
 
   public restartRound(): void {
+    this.cancelWinCountdown();
     this.tower1 = this.createInitialTower();
     this.tower2 = this.createInitialTower();
     this.scheduledDrops.length = 0;
@@ -335,6 +358,10 @@ export class TowerBattleEngine {
 
     if (!matchedTeam) return null;
 
+    if (this.isCountdownActive && this.pendingWinner !== null && matchedTeam !== this.pendingWinner) {
+      this.interruptWinCountdown(viewer, true);
+    }
+
     this.enqueueBlockDrop({
       delaySec: 0,
       team: matchedTeam,
@@ -370,6 +397,9 @@ export class TowerBattleEngine {
     switch (actionKey) {
       case 'TEAM1_ADD_20':
       case 'TEAM2_ADD_20': {
+        if (this.isCountdownActive && this.pendingWinner !== null && team !== this.pendingWinner) {
+          this.interruptWinCountdown(viewer, true);
+        }
         const pts = readPositiveInt('points', 20);
         this.enqueueBlockDrop({
           delaySec: 0,
@@ -386,6 +416,9 @@ export class TowerBattleEngine {
 
       case 'TEAM1_ADD_100':
       case 'TEAM2_ADD_100': {
+        if (this.isCountdownActive && this.pendingWinner !== null && team !== this.pendingWinner) {
+          this.interruptWinCountdown(viewer, true);
+        }
         const totalPts = readPositiveInt('points', 100);
         const blocks = Math.max(2, Math.min(8, readPositiveInt('blocks', 5)));
         const basePerBlock = Math.floor(totalPts / blocks);
@@ -417,6 +450,9 @@ export class TowerBattleEngine {
 
       case 'TEAM1_ADD_500':
       case 'TEAM2_ADD_500': {
+        if (this.isCountdownActive && this.pendingWinner !== null && team !== this.pendingWinner) {
+          this.interruptWinCountdown(viewer, true);
+        }
         const pts = readPositiveInt('points', 500);
         this.sound.playComboBig('mega');
         this.lasers.push({
@@ -440,6 +476,9 @@ export class TowerBattleEngine {
 
       case 'TEAM1_MEGA_2000':
       case 'TEAM2_MEGA_2000': {
+        if (this.isCountdownActive && this.pendingWinner !== null && team !== this.pendingWinner) {
+          this.interruptWinCountdown(viewer, true);
+        }
         const totalPts = readPositiveInt('points', 2000);
         const blocks = Math.max(8, Math.min(20, readPositiveInt('blocks', 14)));
         const basePerBlock = Math.floor(totalPts / blocks);
@@ -475,6 +514,10 @@ export class TowerBattleEngine {
       case 'TEAM2_ATTACK_RIVAL_300': {
         const damage = readPositiveInt('damage', 300);
         const shatterBlocks = Math.max(2, Math.min(10, readPositiveInt('shatterBlocks', 5)));
+        let alreadyAppliedScoreReduction = 0;
+        if (this.isCountdownActive && this.pendingWinner !== null && rival === this.pendingWinner) {
+          alreadyAppliedScoreReduction = this.interruptWinCountdown(viewer, false);
+        }
         this.sound.playDemolitionLaunch();
         this.projectiles.push({
           fromTeam: team,
@@ -485,6 +528,7 @@ export class TowerBattleEngine {
           progress: 0,
           duration: 0.56,
           icon: Math.random() > 0.45 ? '☄️' : '🦫',
+          alreadyAppliedScoreReduction,
         });
         break;
       }
@@ -618,8 +662,15 @@ export class TowerBattleEngine {
 
   private applyRivalAttackImpact(proj: AttackProjectile): void {
     const targetTower = proj.targetTeam === 1 ? this.tower1 : this.tower2;
-    targetTower.score = Math.max(0, targetTower.score - proj.damage);
+    const alreadyReduced = Math.max(0, proj.alreadyAppliedScoreReduction ?? 0);
+    const remainingDamage = Math.max(0, proj.damage - alreadyReduced);
+    targetTower.score = Math.max(0, targetTower.score - remainingDamage);
     targetTower.hitFlash = 1.0;
+
+    // Si un proyectil ya venía volando cuando empezó la cuenta regresiva, interrumpir al impactar
+    if (this.isCountdownActive && this.pendingWinner === proj.targetTeam) {
+      this.interruptWinCountdown(proj.viewer, false);
+    }
 
     this.shakeIntensity = Math.max(this.shakeIntensity, 18);
     this.sound.playDemolitionImpact();
@@ -721,11 +772,128 @@ export class TowerBattleEngine {
     this.emitSnapshot();
   }
 
+  private startWinCountdown(winner: TeamId): void {
+    this.isCountdownActive = true;
+    this.pendingWinner = winner;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.countdownSnapshotAcc = 0;
+
+    // Detener gotas pendientes del equipo ganador para que no sigan cayendo durante el suspenso
+    for (let i = this.scheduledDrops.length - 1; i >= 0; i--) {
+      if (this.scheduledDrops[i]?.team === winner) {
+        this.scheduledDrops.splice(i, 1);
+      }
+    }
+
+    this.sound.playCountdownStart();
+    this.emitSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.pendingWinner = null;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+    this.countdownSnapshotAcc = 0;
+  }
+
+  /**
+   * Cancela inmediatamente el temporizador de Win cuando el bando rival actúa o ataca,
+   * y garantiza que el puntaje/altura de la torre líder baje estrictamente por debajo de `roundGoalPoints`
+   * para evitar que el temporizador se reactive en el siguiente fotograma.
+   */
+  private interruptWinCountdown(viewer: ViewerAttribution, popTopVisualBlock: boolean): number {
+    if (!this.isCountdownActive || this.pendingWinner === null) return 0;
+
+    const interruptedTeam = this.pendingWinner;
+    const interruptedTower = interruptedTeam === 1 ? this.tower1 : this.tower2;
+    const interruptedLabel =
+      interruptedTeam === 1 ? this.prefs.team1Label : this.prefs.team2Label;
+
+    this.cancelWinCountdown();
+    this.sound.playWinInterrupted();
+    this.shakeIntensity = Math.max(this.shakeIntensity, 16);
+
+    const goal = Math.max(100, this.prefs.roundGoalPoints);
+    const minDrop = Math.max(Math.round(goal * 0.06), 20);
+    const targetCap = Math.max(0, goal - minDrop);
+    const scoreBefore = interruptedTower.score;
+    let appliedDrop = 0;
+
+    if (interruptedTower.score > targetCap) {
+      appliedDrop = interruptedTower.score - targetCap;
+      interruptedTower.score = targetCap;
+    } else if (interruptedTower.score >= goal) {
+      appliedDrop = Math.min(interruptedTower.score, minDrop);
+      interruptedTower.score = Math.max(0, interruptedTower.score - appliedDrop);
+    }
+
+    interruptedTower.hitFlash = Math.max(interruptedTower.hitFlash, 0.9);
+
+    if (popTopVisualBlock && interruptedTower.blocks.length > 0) {
+      const popped = interruptedTower.blocks.pop();
+      if (popped) {
+        interruptedTower.totalHeightUnits = Math.max(
+          interruptedTower.baseHeightUnits,
+          interruptedTower.totalHeightUnits - popped.heightUnits,
+        );
+        const towerX = this.getTowerScreenX(interruptedTeam);
+        const blockY = this.worldHeightToScreenY(popped.targetHeight + popped.heightUnits * 0.5);
+        const shardColor = popped.colorOverride ?? this.getTeamColor(interruptedTeam);
+        for (let s = 0; s < 4; s++) {
+          const dir = s % 2 === 0 ? -1 : 1;
+          this.debris.push({
+            x: towerX + (Math.random() - 0.5) * 36,
+            y: blockY,
+            vx: dir * (90 + Math.random() * 180),
+            vy: -(120 + Math.random() * 180),
+            size: 9 + Math.random() * 10,
+            angle: Math.random() * Math.PI * 2,
+            angularVel: (Math.random() - 0.5) * 12,
+            color: shardColor,
+            alpha: 1,
+            life: 0,
+            maxLife: 0.9,
+          });
+        }
+      }
+    }
+
+    // Asegurar que la torre líder nunca quede >= goal aunque el goal sea pequeño
+    if (interruptedTower.score >= goal && scoreBefore > 0) {
+      const extra = interruptedTower.score - Math.max(0, goal - 1);
+      appliedDrop += extra;
+      interruptedTower.score = Math.max(0, goal - 1);
+    }
+
+    this.onWinInterrupted?.({
+      interruptedTeam,
+      interruptedLabel,
+      interruptorName: viewer.displayName?.trim() || viewer.username || 'espectador',
+    });
+
+    this.emitSnapshot();
+    return appliedDrop;
+  }
+
   private checkRoundVictory(candidateTeam: TeamId): void {
     if (this.isCelebrating) return;
     const score = candidateTeam === 1 ? this.tower1.score : this.tower2.score;
     if (score < this.prefs.roundGoalPoints) return;
 
+    if (this.prefs.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown(candidateTeam);
+      }
+      return;
+    }
+
+    this.triggerRoundVictory(candidateTeam);
+  }
+
+  private triggerRoundVictory(candidateTeam: TeamId): void {
+    this.cancelWinCountdown();
     this.isCelebrating = true;
     this.celebrationTimerSec = 3.2;
     this.scheduledDrops.length = 0;
@@ -885,6 +1053,17 @@ export class TowerBattleEngine {
       roundNumber: this.prefs.roundNumber,
       leader,
       isCelebrating: this.isCelebrating,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
+      pendingWinner: this.isCountdownActive ? this.pendingWinner : null,
+      pendingWinnerLabel:
+        this.isCountdownActive && this.pendingWinner !== null
+          ? this.pendingWinner === 1
+            ? this.prefs.team1Label
+            : this.prefs.team2Label
+          : null,
     });
   }
 
@@ -901,6 +1080,30 @@ export class TowerBattleEngine {
       if (s.y > 1.02) {
         s.y = -0.02;
         s.x = Math.random();
+      }
+    }
+
+    // Temporizador Central de Win (cuenta regresiva de suspenso)
+    if (this.isCountdownActive && !this.isCelebrating && this.pendingWinner !== null) {
+      this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+      const wholeSec = Math.ceil(this.winTimerRemainingSec);
+      if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+        this.lastCountdownWholeSecond = wholeSec;
+        this.sound.playCountdownTick(wholeSec <= 5);
+        this.emitSnapshot();
+        this.countdownSnapshotAcc = 0;
+      } else {
+        this.countdownSnapshotAcc += dt;
+        if (this.countdownSnapshotAcc >= 0.065) {
+          this.countdownSnapshotAcc = 0;
+          this.emitSnapshot();
+        }
+      }
+
+      if (this.winTimerRemainingSec <= 0) {
+        const winner = this.pendingWinner;
+        this.cancelWinCountdown();
+        this.triggerRoundVictory(winner);
       }
     }
 

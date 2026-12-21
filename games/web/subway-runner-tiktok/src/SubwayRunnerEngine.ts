@@ -19,6 +19,7 @@ export interface SubwayEngineCallbacks {
   onHudUpdate: (snapshot: RunnerHudSnapshot) => void;
   onRoundVictory: (payload: RoundVictoryPayload) => void;
   onPlayerImpact: (kind: 'shield_blocked' | 'kurama_revived' | 'stumbled' | 'tornado_pushed') => void;
+  onWinInterrupted?: (username: string) => void;
 }
 
 /**
@@ -63,6 +64,11 @@ export class SubwayRunnerEngine {
   private extraLives = 0;
   private shieldCharges = 0;
   private victoryCooldown = 0;
+
+  // Temporizador de Suspenso (Win Countdown)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
 
   // Temporizadores de efectos activos (segundos)
   private nimbusTimer = 0;
@@ -155,6 +161,10 @@ export class SubwayRunnerEngine {
 
   public setSubscriptionLocked(locked: boolean): void {
     this.locked = locked;
+    if (locked && this.isCountdownActive) {
+      this.cancelWinCountdown();
+      this.emitHudSnapshot();
+    }
   }
 
   public applyPreferences(next: StreamerPreferences): void {
@@ -164,6 +174,22 @@ export class SubwayRunnerEngine {
     if (skinChanged) {
       this.runner.applySkin(next.characterSkin);
     }
+
+    if (this.isCountdownActive) {
+      if (this.winTimerRemainingSec > next.winTimerDurationSec) {
+        this.winTimerRemainingSec = next.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+      if (!next.winTimerEnabled) {
+        this.cancelWinCountdown();
+        this.completeRoundVictory();
+        return;
+      }
+      if (this.distance < next.targetDistance) {
+        this.cancelWinCountdown();
+      }
+    }
+
     this.emitHudSnapshot();
   }
 
@@ -232,6 +258,7 @@ export class SubwayRunnerEngine {
   }
 
   public resetRound(keepWins = true): void {
+    this.cancelWinCountdown();
     this.distance = 0;
     this.lane = 0;
     this.playerX = 0;
@@ -255,6 +282,93 @@ export class SubwayRunnerEngine {
   public addBonusDistance(meters: number): void {
     if (meters <= 0) return;
     this.distance = Math.min(this.prefs.targetDistance, this.distance + meters);
+    this.emitHudSnapshot();
+  }
+
+  /**
+   * Notifica al motor que se ejecutó un sabotaje desde TikTok Live / Simulador.
+   * Si el Temporizador de Suspenso está activo y no está bloqueado por Escudo Infinito Gojo,
+   * cancela la cuenta regresiva y retrocede la distancia para exigir volver a la meta.
+   */
+  public notifySabotageAction(username: string): boolean {
+    if (this.locked || !this.isCountdownActive) {
+      return false;
+    }
+
+    if (this.shieldCharges > 0 && this.shieldTimer > 0) {
+      this.shieldCharges -= 1;
+      if (this.shieldCharges <= 0) {
+        this.shieldTimer = 0;
+      }
+      this.effects.triggerCameraShake(0.55, 3.0);
+      this.effects.spawnBurst(
+        new THREE.Vector3(this.playerX, this.playerY + 1.2, -1),
+        0x38bdf8,
+        28,
+        13,
+        6,
+        1.25,
+      );
+      this.sound.playShieldBlock();
+      this.callbacks.onPlayerImpact('shield_blocked');
+      this.emitHudSnapshot();
+      return false;
+    }
+
+    this.interruptWinCountdown(username);
+    return true;
+  }
+
+  private handleDistanceGoalReached(): void {
+    if (this.prefs.winTimerEnabled) {
+      this.startWinCountdown();
+    } else {
+      this.completeRoundVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.emitHudSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private interruptWinCountdown(username: string): void {
+    this.cancelWinCountdown();
+    const pullback = Math.max(250, Math.min(600, Math.round(this.prefs.targetDistance * 0.08)));
+    this.distance = Math.max(0, this.prefs.targetDistance - pullback);
+    this.effects.triggerCameraShake(0.75, 3.0);
+    this.sound.playWinInterrupted();
+    this.callbacks.onWinInterrupted?.(username);
+    this.emitHudSnapshot();
+  }
+
+  private completeRoundVictory(): void {
+    this.cancelWinCountdown();
+    this.wins += 1;
+    this.prefs.wins = this.wins;
+    this.victoryCooldown = 3.5;
+    this.sound.playVictory();
+    this.effects.spawnBurst(new THREE.Vector3(this.playerX, this.playerY + 2, -2), 0xfacc15, 36, 14, 10, 1.3);
+    this.effects.spawnBurst(new THREE.Vector3(this.playerX, this.playerY + 2, -2), 0x38bdf8, 26, 12, 10, 1.2);
+    const reachedGoal = this.wins >= this.prefs.targetWins;
+    this.callbacks.onRoundVictory({
+      wins: this.wins,
+      targetWins: this.prefs.targetWins,
+      reachedGoal,
+      distance: this.prefs.targetDistance,
+      coins: this.coins,
+    });
+    this.distance = 0;
+    this.invulnerableTimer = 2.4;
     this.emitHudSnapshot();
   }
 
@@ -485,25 +599,28 @@ export class SubwayRunnerEngine {
     // 7. Recolección de monedas (+ Imán de Monedas y Nube Voladora)
     this.updateCoinsCollection(dt, flying);
 
-    // 8. Distancia recorrida y meta de victorias
-    this.distance += forwardSpeed * dt * 1.45;
-    if (this.distance >= this.prefs.targetDistance && this.victoryCooldown <= 0) {
-      this.wins += 1;
-      this.prefs.wins = this.wins;
-      this.victoryCooldown = 3.5;
-      this.sound.playVictory();
-      this.effects.spawnBurst(new THREE.Vector3(this.playerX, this.playerY + 2, -2), 0xfacc15, 36, 14, 10, 1.3);
-      this.effects.spawnBurst(new THREE.Vector3(this.playerX, this.playerY + 2, -2), 0x38bdf8, 26, 12, 10, 1.2);
-      const reachedGoal = this.wins >= this.prefs.targetWins;
-      this.callbacks.onRoundVictory({
-        wins: this.wins,
-        targetWins: this.prefs.targetWins,
-        reachedGoal,
-        distance: this.prefs.targetDistance,
-        coins: this.coins,
-      });
-      this.distance = 0;
-      this.invulnerableTimer = 2.4;
+    // 8. Distancia recorrida y meta de victorias / Temporizador de Suspenso
+    if (this.isCountdownActive) {
+      if (this.distance < this.prefs.targetDistance) {
+        this.cancelWinCountdown();
+      } else {
+        this.distance = this.prefs.targetDistance;
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.completeRoundVictory();
+        }
+      }
+    } else {
+      this.distance += forwardSpeed * dt * 1.45;
+      if (this.distance >= this.prefs.targetDistance && this.victoryCooldown <= 0) {
+        this.distance = this.prefs.targetDistance;
+        this.handleDistanceGoalReached();
+      }
     }
 
     // 9. Animar personaje y efectos adheridos
@@ -608,17 +725,22 @@ export class SubwayRunnerEngine {
     }
 
     // 3. Choque normal: tropiezo + penalización de distancia + breve invulnerabilidad para mantener el ritmo del directo
+    const wasCountdownActive = this.isCountdownActive;
     this.stumbleTimer = 1.6;
     this.invulnerableTimer = 1.8;
-    this.distance = Math.max(0, this.distance - 180);
     if (obstacleId !== undefined) {
       this.mapBuilder.removeObstacleById(obstacleId);
     }
     this.effects.triggerCameraShake(0.85, 3.0);
     this.effects.spawnBurst(new THREE.Vector3(this.playerX, this.playerY + 1.2, -0.5), 0xf43f5e, 24, 11, 14, 1.1);
-    this.sound.playCrash();
-    this.callbacks.onPlayerImpact('stumbled');
-    this.emitHudSnapshot();
+    if (wasCountdownActive) {
+      this.interruptWinCountdown('Obstáculo');
+    } else {
+      this.distance = Math.max(0, this.distance - 180);
+      this.sound.playCrash();
+      this.callbacks.onPlayerImpact('stumbled');
+      this.emitHudSnapshot();
+    }
   }
 
   private updateCoinsCollection(dt: number, flying: boolean): void {
@@ -876,6 +998,10 @@ export class SubwayRunnerEngine {
       lane: this.lane,
       isFlying: this.isFlying(),
       isStumbled: this.stumbleTimer > 0,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
     });
   }

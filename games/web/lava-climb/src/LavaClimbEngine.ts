@@ -13,6 +13,7 @@ export interface LavaEngineCallbacks {
   onStatsChanged: (wins: number, bestHeight: number) => void;
   onRunOutcome: (outcome: RunOutcomePayload) => void;
   onModeChanged?: (isAutoMode: boolean) => void;
+  onWinInterrupted?: (username: string) => void;
 }
 
 type PlatformKind = 'normal' | 'moving' | 'fragile';
@@ -165,6 +166,11 @@ export class LavaClimbEngine {
   private runResetLockTimer = 0;
   private invincibleTimer = 0;
 
+  // Temporizador de Suspenso (Win Countdown al llegar a la cima)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+
   // Entrada manual y física arcade (Modo Manual)
   private inputLeft = false;
   private inputRight = false;
@@ -271,6 +277,10 @@ export class LavaClimbEngine {
     this.subscriptionLocked = locked;
     if (locked) {
       this.clearManualInput();
+      if (this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.pushHudSnapshot();
+      }
     }
   }
 
@@ -381,10 +391,26 @@ export class LavaClimbEngine {
         this.lives = next.maxLives;
       }
     }
+
+    if (this.isCountdownActive) {
+      if (!this.prefs.winTimerEnabled) {
+        this.cancelWinCountdown();
+        this.handleVictory();
+        return;
+      }
+      if (this.climberHeight < this.prefs.targetHeight) {
+        this.cancelWinCountdown();
+      } else if (this.winTimerRemainingSec > this.prefs.winTimerDurationSec) {
+        this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+    }
+
     this.pushHudSnapshot();
   }
 
   public resetClimb(clearStats = false, emitHud = true): void {
+    this.cancelWinCountdown();
     if (clearStats) {
       this.wins = 0;
       this.bestHeight = 0;
@@ -527,6 +553,9 @@ export class LavaClimbEngine {
 
       case 'RISE_LAVA_60M': {
         const riseMeters = numParam(params, 'meters', 60);
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, 25);
+        }
         this.lavaShiftPending += riseMeters;
         this.cryoLavaTimer = 0;
         this.eruptionFlashTimer = 1.1;
@@ -557,6 +586,9 @@ export class LavaClimbEngine {
           this.addCallout('🚀 ¡YUNQUE ESQUIVADO!', 'JETPACK INMUNE', this.climberHeight + 10, this.climberXNorm, '#38bdf8', 1.1);
           break;
         }
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, 18);
+        }
         this.anvils.push({
           xNorm: this.climberXNorm,
           height: this.climberHeight + 52,
@@ -577,6 +609,9 @@ export class LavaClimbEngine {
           this.addCallout('🚀 ¡INMUNE AL HIELO!', 'JETPACK ACTIVO', this.climberHeight + 10, this.climberXNorm, '#38bdf8', 1.1);
           break;
         }
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, 25);
+        }
         this.freezeDuration = duration;
         this.freezeTimer = Math.max(this.freezeTimer, duration);
         this.sound.playFreeze();
@@ -589,6 +624,9 @@ export class LavaClimbEngine {
 
       case 'SLIPPERY_STEPS': {
         const duration = numParam(params, 'duration', 12);
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, 25);
+        }
         this.slipperyDuration = duration;
         this.slipperyTimer = Math.max(this.slipperyTimer, duration);
         this.sound.playOilSplash();
@@ -604,6 +642,9 @@ export class LavaClimbEngine {
           this.sound.playShield(false);
           this.addCallout('🚀 ¡METEORITOS BLOQUEADOS!', 'JETPACK INMUNE', this.climberHeight + 10, this.climberXNorm, '#38bdf8', 1.15);
           break;
+        }
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, 18);
         }
         const perMeteorDrop = totalDrop / count;
         for (let i = 0; i < count; i++) {
@@ -838,6 +879,34 @@ export class LavaClimbEngine {
       return;
     }
 
+    // Temporizador de Suspenso en la Cima: sostiene al escalador y pausa la lava hasta 0s o sabotaje
+    if (this.isCountdownActive) {
+      this.climberHeight = this.prefs.targetHeight;
+      this.climberVy = 0;
+      this.isGrounded = true;
+      this.cameraCenterHeight = lerp(this.cameraCenterHeight, this.climberHeight, clamp(dt * 7.5, 0, 1));
+      this.spawnAmbientEmbers(dt, 0.5);
+
+      this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+      const wholeSec = Math.ceil(this.winTimerRemainingSec);
+      if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+        this.lastCountdownWholeSecond = wholeSec;
+        this.sound.playCountdownTick(wholeSec <= 5);
+      }
+
+      if (this.winTimerRemainingSec <= 0) {
+        this.cancelWinCountdown();
+        this.handleVictory();
+        return;
+      }
+
+      if (nowMs - this.lastHudPushMs >= 50) {
+        this.lastHudPushMs = nowMs;
+        this.pushHudSnapshot();
+      }
+      return;
+    }
+
     const isRunActive = this.isAutoMode || this.hasStartedManualRun;
     if (isRunActive) {
       this.runDurationSec += dt;
@@ -1041,7 +1110,7 @@ export class LavaClimbEngine {
     // 4. Comprobar victoria (alcanzar la cima)
     if (this.climberHeight >= this.prefs.targetHeight) {
       this.climberHeight = this.prefs.targetHeight;
-      this.handleVictory();
+      this.handleSummitReached();
       return;
     }
 
@@ -1524,7 +1593,73 @@ export class LavaClimbEngine {
     }
   }
 
+  private handleSummitReached(): void {
+    this.climberHeight = this.prefs.targetHeight;
+    this.boostMetersPending = 0;
+    this.jetpackMetersPending = 0;
+    this.jetpackActive = false;
+    this.fallMetersPending = 0;
+    this.anvils = [];
+    this.meteors = [];
+    this.climberVy = 0;
+    this.isGrounded = true;
+
+    if (this.prefs.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown();
+      }
+    } else {
+      this.handleVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.pushHudSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private interruptWinCountdown(interrupterUsername: string, dropBelowSummitMeters: number): void {
+    if (!this.isCountdownActive) return;
+    this.cancelWinCountdown();
+    this.sound.playWinInterrupted();
+    this.shakeIntensity = Math.max(this.shakeIntensity, 16);
+
+    const drop = Math.max(12, dropBelowSummitMeters);
+    this.climberHeight = Math.max(0, this.prefs.targetHeight - drop);
+    this.currentStepIndex = Math.max(0, Math.floor(this.climberHeight / PLATFORM_STEP_METERS));
+    this.climbPhase = 0;
+    this.boostMetersPending = 0;
+    this.jetpackMetersPending = 0;
+    this.jetpackActive = false;
+
+    const landingPlat = this.getOrCreatePlatform(this.currentStepIndex);
+    landingPlat.brokenTimer = 0;
+    landingPlat.crumbleTimer = 0;
+    if (!this.isAutoMode) {
+      this.climberXNorm = landingPlat.xNorm;
+      this.climberHeight = landingPlat.height;
+      this.isGrounded = true;
+      this.groundedPlatformIndex = landingPlat.index;
+      this.climberVy = 0;
+      this.airJumpsLeft = 1;
+      this.coyoteTimer = COYOTE_TIME_SEC;
+    }
+
+    this.callbacks.onWinInterrupted?.(interrupterUsername);
+    this.pushHudSnapshot();
+  }
+
   private handleVictory(): void {
+    this.cancelWinCountdown();
     this.wins += 1;
     this.bestHeight = Math.max(this.bestHeight, Math.round(this.prefs.targetHeight));
     this.callbacks.onStatsChanged(this.wins, this.bestHeight);
@@ -1829,6 +1964,10 @@ export class LavaClimbEngine {
       maxLives: this.prefs.maxLives,
       heatShieldCharges: this.heatShieldCharges,
       isAutoMode: this.isAutoMode,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
     });
   }

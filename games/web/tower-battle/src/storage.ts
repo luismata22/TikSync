@@ -2,6 +2,11 @@ import type { TowerBattlePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_tower_battle_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 export const DEFAULT_PREFERENCES: TowerBattlePreferences = {
@@ -18,6 +23,8 @@ export const DEFAULT_PREFERENCES: TowerBattlePreferences = {
   showOverlay: true,
   muted: false,
   hideCornerControls: false,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
 };
 
 function sanitizeColor(raw: unknown, fallback: string): string {
@@ -71,6 +78,16 @@ export function loadPreferences(): TowerBattlePreferences {
         typeof parsed.hideCornerControls === 'boolean'
           ? parsed.hideCornerControls
           : DEFAULT_PREFERENCES.hideCornerControls,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: clampInt(
+        parsed.winTimerDurationSec,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

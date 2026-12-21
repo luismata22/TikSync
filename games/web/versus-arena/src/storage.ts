@@ -8,6 +8,11 @@ import type {
 
 const STORAGE_KEY = 'tiksync_versus_arena_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 const VALID_THEMES: ReadonlySet<ArenaThemeId> = new Set(['football', 'gender', 'flags', 'anime']);
 const VALID_KITS: ReadonlySet<FootballKitStyle> = new Set(['club', 'national']);
 const VALID_ANIME: ReadonlySet<AnimeStyle> = new Set(['saiyan', 'ninja']);
@@ -32,6 +37,8 @@ export const DEFAULT_PREFERENCES: StreamerPreferences = {
   showOverlay: true,
   muted: false,
   hideCornerControls: false,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
 };
 
 function sanitizeHexColor(value: unknown, fallback: string): string {
@@ -112,6 +119,16 @@ export function loadPreferences(): StreamerPreferences {
         typeof parsed.hideCornerControls === 'boolean'
           ? parsed.hideCornerControls
           : DEFAULT_PREFERENCES.hideCornerControls,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: clampInt(
+        parsed.winTimerDurationSec,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

@@ -91,6 +91,14 @@ export interface TerritoryPreferences {
   showOverlay: boolean;
   muted: boolean;
   hideCornerControls: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+}
+
+export interface WinInterruptedPayload {
+  interruptedSide: TeamSide;
+  interruptedTeamName: string;
+  interruptorName: string;
 }
 
 export interface TerritorySnapshot {
@@ -114,6 +122,12 @@ export interface TerritorySnapshot {
   dominatingTeam: TeamSide | null;
   leader: TeamSide | null;
   isCelebrating: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
+  pendingWinnerSide: TeamSide | null;
+  pendingWinnerName: string | null;
 }
 
 export interface RoundVictoryPayload {

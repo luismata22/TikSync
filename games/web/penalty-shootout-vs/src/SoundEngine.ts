@@ -340,6 +340,72 @@ export class SoundEngine {
     buzz.stop(now + 0.48);
   }
 
+  /** Sonido inicial cuando arranca la cuenta regresiva de Win */
+  public playCountdownStart(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const t = now + idx * 0.06;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  }
+
+  /** Pulso de suspenso de cada segundo durante la cuenta regresiva de Win */
+  public playCountdownTick(isUrgent: boolean): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isUrgent ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isUrgent ? 987.77 : 740, now);
+    osc.frequency.exponentialRampToValueAtTime(isUrgent ? 1174.66 : 620, now + 0.075);
+    gain.gain.setValueAtTime(isUrgent ? 0.11 : 0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  /** Alarma de interrupción cuando un sabotaje cancela la cuenta regresiva de Win */
+  public playWinInterrupted(): void {
+    const ctx = this.readyContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [
+      { f0: 540, f1: 210, delay: 0 },
+      { f0: 440, f1: 150, delay: 0.14 },
+    ].forEach(({ f0, f1, delay }) => {
+      const t = now + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + 0.13);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1400;
+
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    });
+  }
+
   /** Fanfarria de +1 WIN al completar la tanda de goles */
   public playWinFanfare(): void {
     const ctx = this.readyContext();

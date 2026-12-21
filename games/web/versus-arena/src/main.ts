@@ -9,7 +9,13 @@ import {
 } from '@tiksync/web-sdk';
 import { GiftListAutoScroller } from './giftAutoScroll';
 import { SoundEngine } from './SoundEngine';
-import { loadPreferences, savePreferences } from './storage';
+import {
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  loadPreferences,
+  MAX_WIN_TIMER_DURATION_SEC,
+  MIN_WIN_TIMER_DURATION_SEC,
+  savePreferences,
+} from './storage';
 import {
   COUNTRY_FLAGS,
   type AnimeStyle,
@@ -21,6 +27,7 @@ import {
   type TeamId,
   type VersusArenaActionKey,
   type ViewerAttribution,
+  type WinInterruptedPayload,
 } from './types';
 import { VersusArenaEngine } from './VersusArenaEngine';
 
@@ -126,8 +133,16 @@ function bootstrapVersusArena(): void {
   giftAutoScroller.register(overlayTeam1List);
   giftAutoScroller.register(overlayTeam2List);
 
-  // Alertas y celebración
+  // Alertas, Temporizador de Win y celebración
   const alertsStack = mustGetElement<HTMLDivElement>('alerts-stack');
+  const winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  const winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  const winCountdownBadge = mustGetElement<HTMLDivElement>('win-countdown-badge');
+  const winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  const winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
+  const centerAlert = mustGetElement<HTMLDivElement>('center-alert');
+  const centerAlertTitle = mustGetElement<HTMLDivElement>('center-alert-title');
+  const centerAlertSubtitle = mustGetElement<HTMLDivElement>('center-alert-subtitle');
   const celebrationBanner = mustGetElement<HTMLDivElement>('celebration-banner');
   const celebrationBadge = mustGetElement<HTMLDivElement>('celebration-badge');
   const celebrationTitle = mustGetElement<HTMLHeadingElement>('celebration-title');
@@ -163,6 +178,13 @@ function bootstrapVersusArena(): void {
   const btnWinsInc = mustGetElement<HTMLButtonElement>('btn-wins-inc');
   const chkShowOverlay = mustGetElement<HTMLInputElement>('chk-show-overlay');
   const chkSoundEnabled = mustGetElement<HTMLInputElement>('chk-sound-enabled');
+  const chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  const btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  const btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  const inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
+  const winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
 
   const simulatorSection = mustGetElement<HTMLElement>('simulator-section');
   const btnSimChat1 = mustGetElement<HTMLButtonElement>('btn-sim-chat-1');
@@ -200,6 +222,9 @@ function bootstrapVersusArena(): void {
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
   let celebrationHideTimeout: number | null = null;
+  let centerAlertHideTimeout: number | null = null;
+  let interruptFlashHideTimeout: number | null = null;
+  let lastDisplayedCountdownSec = -1;
   let lastTeam1Score = 0;
   let lastTeam2Score = 0;
 
@@ -293,6 +318,42 @@ function bootstrapVersusArena(): void {
     }, 140);
   };
 
+  const hideCountdownOverlays = (): void => {
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    winInterruptFlash.classList.add('hidden');
+    centerAlert.classList.add('hidden');
+    lastDisplayedCountdownSec = -1;
+  };
+
+  const triggerWinInterruptedFeedback = (payload: WinInterruptedPayload): void => {
+    winCountdownOverlay.classList.add('hidden');
+    winCountdownOverlay.classList.remove('urgent');
+    lastDisplayedCountdownSec = -1;
+
+    if (interruptFlashHideTimeout !== null) {
+      window.clearTimeout(interruptFlashHideTimeout);
+    }
+    winInterruptFlash.classList.add('hidden');
+    void winInterruptFlash.offsetWidth;
+    winInterruptFlash.classList.remove('hidden');
+    interruptFlashHideTimeout = window.setTimeout(() => {
+      winInterruptFlash.classList.add('hidden');
+    }, 700);
+
+    if (centerAlertHideTimeout !== null) {
+      window.clearTimeout(centerAlertHideTimeout);
+    }
+    const cleanUser = `@${payload.interruptorName.trim().replace(/^@+/, '') || 'espectador'}`;
+    centerAlert.className = 'center-alert interrupt';
+    centerAlertTitle.textContent = '🚨 ¡WIN INTERRUMPIDA!';
+    centerAlertSubtitle.textContent = `${cleanUser} frenó a ${payload.interruptedLabel.toUpperCase()} · ¡Empuja de nuevo hasta la meta!`;
+    void centerAlert.offsetWidth;
+    centerAlertHideTimeout = window.setTimeout(() => {
+      centerAlert.classList.add('hidden');
+    }, 2100);
+  };
+
   const updateHudFromSnapshot = (snap: ArenaEngineSnapshot): void => {
     hudTeam1Score.textContent = snap.team1Score.toLocaleString('en-US');
     hudTeam2Score.textContent = snap.team2Score.toLocaleString('en-US');
@@ -330,6 +391,36 @@ function bootstrapVersusArena(): void {
       hudTugFillLeft.style.width = '0%';
       hudTugFillRight.style.width = '0%';
       hudPushStatus.textContent = `EMPATE · META EMPUJE: ${formatCompactGoal(snap.roundGoalPoints)}`;
+    }
+
+    // Temporizador Central de Win (oculto hasta alcanzar el extremo de empuje)
+    if (!snap.isCountdownActive || snap.isCelebrating || snap.pendingWinner === null) {
+      if (!winCountdownOverlay.classList.contains('hidden')) {
+        winCountdownOverlay.classList.add('hidden');
+      }
+      winCountdownOverlay.classList.remove('urgent');
+      lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snap.winTimerRemainingSec));
+      const barPct =
+        snap.winTimerDurationSec > 0
+          ? Math.max(0, Math.min(100, (snap.winTimerRemainingSec / snap.winTimerDurationSec) * 100))
+          : 0;
+      const winnerLabel = (snap.pendingWinnerLabel ?? '').toUpperCase();
+      winCountdownBadge.textContent = winnerLabel
+        ? `🥊 ¡VICTORIA INMINENTE! · ${winnerLabel}`
+        : '🥊 ¡VICTORIA INMINENTE!';
+      winCountdownOverlay.classList.remove('hidden');
+      winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== lastDisplayedCountdownSec) {
+        lastDisplayedCountdownSec = secDisplay;
+        winCountdownValue.textContent = `${secDisplay}s`;
+        winCountdownValue.classList.remove('tick-pulse');
+        void winCountdownValue.offsetWidth;
+        winCountdownValue.classList.add('tick-pulse');
+      }
     }
   };
 
@@ -403,6 +494,7 @@ function bootstrapVersusArena(): void {
     prefs,
     onSnapshot: updateHudFromSnapshot,
     onRoundVictory: handleRoundVictory,
+    onWinInterrupted: triggerWinInterruptedFeedback,
   });
 
   const syncViewportLayout = (): void => {
@@ -649,6 +741,7 @@ function bootstrapVersusArena(): void {
     isSubscriptionAuthorized = false;
     workspaceShell.classList.add('subscription-locked');
     engine.stop();
+    hideCountdownOverlays();
     panelBackdrop.classList.add('hidden');
     simulatorSection.classList.add('hidden');
     cornerControls.classList.add('hidden');
@@ -667,6 +760,7 @@ function bootstrapVersusArena(): void {
     latestServerConfig = null;
     workspaceShell.classList.add('subscription-locked');
     engine.stop();
+    hideCountdownOverlays();
     panelBackdrop.classList.add('hidden');
     simulatorSection.classList.add('hidden');
     cornerControls.classList.add('hidden');
@@ -873,6 +967,20 @@ function bootstrapVersusArena(): void {
   // Controles UI y Panel de Configuración del Streamer (En Tiempo Real)
   // ==========================================================================
 
+  const syncWinTimerControlsUi = (): void => {
+    chkWinTimerEnabled.checked = prefs.winTimerEnabled;
+    inputWinTimerSec.value = String(prefs.winTimerDurationSec);
+    const disabled = !prefs.winTimerEnabled;
+    inputWinTimerSec.disabled = disabled;
+    btnWinTimerDec.disabled = disabled;
+    btnWinTimerInc.disabled = disabled;
+    for (const btn of winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      btn.disabled = disabled;
+      btn.classList.toggle('active', !disabled && presetVal === prefs.winTimerDurationSec);
+    }
+  };
+
   const syncPanelInputs = (): void => {
     inputTeam1Label.value = prefs.team1Label;
     inputTeam1Color.value = prefs.team1Color;
@@ -886,6 +994,7 @@ function bootstrapVersusArena(): void {
     chkShowOverlay.checked = prefs.showOverlay;
     chkSoundEnabled.checked = !prefs.muted;
     muteIcon.textContent = prefs.muted ? '🔇' : '🔊';
+    syncWinTimerControlsUi();
     cornerControls.classList.toggle('hidden', !isSubscriptionAuthorized || prefs.hideCornerControls);
     simulatorSection.classList.toggle('hidden', !isSubscriptionAuthorized);
   };
@@ -934,6 +1043,7 @@ function bootstrapVersusArena(): void {
   btnQuickRound.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
     sound.unlock();
+    hideCountdownOverlays();
     engine.restartRound();
   });
 
@@ -1157,6 +1267,46 @@ function bootstrapVersusArena(): void {
     persistPrefs();
   });
 
+  // Temporizador de Win
+  const applyWinTimerEnabled = (enabled: boolean): void => {
+    prefs.winTimerEnabled = enabled;
+    syncWinTimerControlsUi();
+    commitPreferences();
+  };
+
+  const applyWinTimerDurationSec = (val: number): void => {
+    const clamped = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(val) || DEFAULT_WIN_TIMER_DURATION_SEC),
+    );
+    prefs.winTimerDurationSec = clamped;
+    syncWinTimerControlsUi();
+    commitPreferences();
+  };
+
+  chkWinTimerEnabled.addEventListener('change', () => {
+    applyWinTimerEnabled(chkWinTimerEnabled.checked);
+  });
+
+  for (const btn of winTimerPresetButtons) {
+    btn.addEventListener('click', () => {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      if (Number.isFinite(presetVal) && presetVal > 0) {
+        applyWinTimerDurationSec(presetVal);
+      }
+    });
+  }
+
+  btnWinTimerDec.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec - 1);
+  });
+  btnWinTimerInc.addEventListener('click', () => {
+    applyWinTimerDurationSec(prefs.winTimerDurationSec + 1);
+  });
+  inputWinTimerSec.addEventListener('change', () => {
+    applyWinTimerDurationSec(Number.parseInt(inputWinTimerSec.value, 10));
+  });
+
   // Simulador rápido (bloqueado si no hay suscripción)
   btnSimChat1.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
@@ -1184,6 +1334,7 @@ function bootstrapVersusArena(): void {
   btnRestartRound.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
     sound.unlock();
+    hideCountdownOverlays();
     engine.restartRound();
     closePanel();
   });
@@ -1191,6 +1342,7 @@ function bootstrapVersusArena(): void {
   btnResetWins.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
     sound.unlock();
+    hideCountdownOverlays();
     prefs.team1Wins = 0;
     prefs.team2Wins = 0;
     prefs.roundNumber = 1;

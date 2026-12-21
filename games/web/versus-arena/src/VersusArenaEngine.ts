@@ -7,6 +7,7 @@ import type {
   TeamId,
   VersusArenaActionKey,
   ViewerAttribution,
+  WinInterruptedPayload,
 } from './types';
 
 interface SparkParticle {
@@ -93,6 +94,7 @@ interface VersusArenaEngineOptions {
   prefs: StreamerPreferences;
   onSnapshot: (snapshot: ArenaEngineSnapshot) => void;
   onRoundVictory: (victory: RoundVictoryPayload) => void;
+  onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -126,6 +128,7 @@ export class VersusArenaEngine {
   private prefs: StreamerPreferences;
   private readonly onSnapshot: (snapshot: ArenaEngineSnapshot) => void;
   private readonly onRoundVictory: (victory: RoundVictoryPayload) => void;
+  private readonly onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 
   private width = 1280;
   private height = 720;
@@ -144,6 +147,13 @@ export class VersusArenaEngine {
   private roundNumber = 1;
   private isCelebrating = false;
   private celebrationTimer = 0;
+
+  // Temporizador Central de Win (suspenso al alcanzar el extremo de empuje)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+  private pendingWinner: TeamId | null = null;
+  private countdownSnapshotAcc = 0;
 
   // Física de la cuerda y del balón central (-1 = meta izq Equipo 1, +1 = meta der Equipo 2)
   private ballPos = 0;
@@ -181,6 +191,7 @@ export class VersusArenaEngine {
     this.roundNumber = this.prefs.roundNumber;
     this.onSnapshot = options.onSnapshot;
     this.onRoundVictory = options.onRoundVictory;
+    this.onWinInterrupted = options.onWinInterrupted;
 
     this.initCrowd();
     this.handleResize();
@@ -242,10 +253,21 @@ export class VersusArenaEngine {
 
   public updatePreferences(next: StreamerPreferences): void {
     this.prefs = { ...next };
+    if (this.isCountdownActive && this.winTimerRemainingSec > this.prefs.winTimerDurationSec) {
+      this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+      this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    }
+    if (!this.prefs.winTimerEnabled && this.isCountdownActive && this.pendingWinner !== null) {
+      const winner = this.pendingWinner;
+      this.cancelWinCountdown();
+      this.triggerRoundVictory(winner);
+      return;
+    }
     this.emitSnapshot();
   }
 
   public restartRound(): void {
+    this.cancelWinCountdown();
     this.team1Score = 0;
     this.team2Score = 0;
     this.ballPos = 0;
@@ -361,6 +383,7 @@ export class VersusArenaEngine {
 
     if (!matchedTeam) return null;
 
+    const interruptedTeam = this.consumeInterruptIfRival(matchedTeam);
     const pts = Math.max(1, this.prefs.chatPoints);
     this.applyScoreDelta(matchedTeam, pts);
     this.sound.playChatTick(matchedTeam);
@@ -396,7 +419,11 @@ export class VersusArenaEngine {
     this.bumpEffort(matchedTeam, 0.28);
     this.ballVel += (matchedTeam === 1 ? -1 : 1) * 0.16;
     this.spawnSparks(ballX, geom.arenaY - 12, color, 5, 160);
-    this.checkRoundGoal();
+    if (interruptedTeam !== null) {
+      this.finalizeWinInterruption(interruptedTeam, viewer);
+    } else {
+      this.checkRoundGoal();
+    }
     this.emitSnapshot();
     return matchedTeam;
   }
@@ -413,6 +440,7 @@ export class VersusArenaEngine {
 
     const team: TeamId = actionKey.startsWith('TEAM1_') ? 1 : 2;
     const opponent: TeamId = team === 1 ? 2 : 1;
+    const interruptedTeam = this.consumeInterruptIfRival(team);
     const color = team === 1 ? this.prefs.team1Color : this.prefs.team2Color;
     const geom = this.getArenaGeometry();
     const ballX = this.getBallX(geom);
@@ -481,7 +509,11 @@ export class VersusArenaEngine {
         isMega: true,
       });
 
-      this.checkRoundGoal();
+      if (interruptedTeam !== null) {
+        this.finalizeWinInterruption(interruptedTeam, viewer);
+      } else {
+        this.checkRoundGoal();
+      }
       this.emitSnapshot();
       return;
     }
@@ -670,8 +702,65 @@ export class VersusArenaEngine {
       });
     }
 
-    this.checkRoundGoal();
+    if (interruptedTeam !== null) {
+      this.finalizeWinInterruption(interruptedTeam, viewer);
+    } else {
+      this.checkRoundGoal();
+    }
     this.emitSnapshot();
+  }
+
+  private consumeInterruptIfRival(actingTeam: TeamId): TeamId | null {
+    if (!this.isCountdownActive || this.pendingWinner === null) return null;
+    if (actingTeam === this.pendingWinner) return null;
+    const interrupted = this.pendingWinner;
+    this.cancelWinCountdown();
+    this.sound.playWinInterrupted();
+    this.screenShake = Math.max(this.screenShake, 16);
+    return interrupted;
+  }
+
+  private finalizeWinInterruption(interruptedTeam: TeamId, viewer: ViewerAttribution): void {
+    const goal = Math.max(100, this.prefs.roundGoalPoints);
+    const minDrop = Math.max(Math.round(goal * 0.08), 10);
+
+    if (interruptedTeam === 1) {
+      if (this.team1Score - this.team2Score >= goal) {
+        this.team1Score = Math.max(0, this.team2Score + goal - minDrop);
+      }
+      this.ballVel = Math.max(this.ballVel, 0.85);
+      this.team1Stun = Math.max(this.team1Stun, 1.1);
+    } else {
+      if (this.team2Score - this.team1Score >= goal) {
+        this.team2Score = Math.max(0, this.team1Score + goal - minDrop);
+      }
+      this.ballVel = Math.min(this.ballVel, -0.85);
+      this.team2Stun = Math.max(this.team2Stun, 1.1);
+    }
+
+    this.onWinInterrupted?.({
+      interruptedTeam,
+      interruptedLabel: interruptedTeam === 1 ? this.prefs.team1Label : this.prefs.team2Label,
+      interruptorName: viewer.displayName || viewer.username || 'espectador',
+    });
+  }
+
+  private startWinCountdown(winner: TeamId): void {
+    this.isCountdownActive = true;
+    this.pendingWinner = winner;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.countdownSnapshotAcc = 0;
+    this.sound.playCountdownStart();
+    this.emitSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.pendingWinner = null;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+    this.countdownSnapshotAcc = 0;
   }
 
   private applyScoreDelta(team: TeamId, delta: number): void {
@@ -702,14 +791,26 @@ export class VersusArenaEngine {
     if (this.isCelebrating) return;
     const goal = Math.max(100, this.prefs.roundGoalPoints);
     const net1 = this.team1Score - this.team2Score;
+    let candidate: TeamId | null = null;
     if (net1 >= goal) {
-      this.triggerRoundVictory(1);
+      candidate = 1;
     } else if (-net1 >= goal) {
-      this.triggerRoundVictory(2);
+      candidate = 2;
     }
+    if (candidate === null) return;
+
+    if (this.prefs.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown(candidate);
+      }
+      return;
+    }
+
+    this.triggerRoundVictory(candidate);
   }
 
   private triggerRoundVictory(winner: TeamId): void {
+    this.cancelWinCountdown();
     this.isCelebrating = true;
     this.celebrationTimer = 3.2;
     this.ballPos = winner === 1 ? -1 : 1;
@@ -817,6 +918,17 @@ export class VersusArenaEngine {
       roundNumber: this.roundNumber,
       leader,
       isCelebrating: this.isCelebrating,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
+      pendingWinner: this.isCountdownActive ? this.pendingWinner : null,
+      pendingWinnerLabel:
+        this.isCountdownActive && this.pendingWinner !== null
+          ? this.pendingWinner === 1
+            ? this.prefs.team1Label
+            : this.prefs.team2Label
+          : null,
     });
   }
 
@@ -826,6 +938,30 @@ export class VersusArenaEngine {
 
   private update(dt: number): void {
     this.elapsed += dt;
+
+    // Temporizador Central de Win (cuenta regresiva de suspenso)
+    if (this.isCountdownActive && !this.isCelebrating && this.pendingWinner !== null) {
+      this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+      const wholeSec = Math.ceil(this.winTimerRemainingSec);
+      if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+        this.lastCountdownWholeSecond = wholeSec;
+        this.sound.playCountdownTick(wholeSec <= 5);
+        this.emitSnapshot();
+        this.countdownSnapshotAcc = 0;
+      } else {
+        this.countdownSnapshotAcc += dt;
+        if (this.countdownSnapshotAcc >= 0.065) {
+          this.countdownSnapshotAcc = 0;
+          this.emitSnapshot();
+        }
+      }
+
+      if (this.winTimerRemainingSec <= 0) {
+        const winner = this.pendingWinner;
+        this.cancelWinCountdown();
+        this.triggerRoundVictory(winner);
+      }
+    }
 
     if (this.isCelebrating) {
       this.celebrationTimer -= dt;

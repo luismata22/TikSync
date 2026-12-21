@@ -90,6 +90,31 @@
         <!-- Burbujas Flotantes de Comentarios del Chat -->
         <div id="chat-bubbles-layer" class="chat-bubbles-layer" aria-hidden="true"></div>
 
+        <!-- Destello Rojo de Pantalla al Interrumpir la Cuenta Regresiva de Win -->
+        <div id="win-interrupt-flash" class="win-interrupt-flash hidden" aria-hidden="true"></div>
+
+        <!-- Temporizador Central de Win (oculto mientras no se alcanza la cima) -->
+        <div
+          id="win-countdown-overlay"
+          class="win-countdown-overlay hidden"
+          role="status"
+          aria-live="assertive"
+        >
+          <div class="win-countdown-badge">🌋 ¡CIMA ALCANZADA!</div>
+          <div class="win-countdown-caption">VICTORIA EN</div>
+          <div id="win-countdown-value" class="win-countdown-value">15s</div>
+          <div class="win-countdown-track">
+            <div id="win-countdown-bar" class="win-countdown-bar" style="width: 100%"></div>
+          </div>
+          <div class="win-countdown-hint">🔥 ¡Envía sabotaje para interrumpir!</div>
+        </div>
+
+        <!-- Alerta Central de Interrupción -->
+        <div id="center-alert" class="center-alert hidden" role="status" aria-live="assertive">
+          <div id="center-alert-title" class="center-alert-title">🚨 ¡WIN INTERRUMPIDA!</div>
+          <div id="center-alert-subtitle" class="center-alert-subtitle"></div>
+        </div>
+
         <!-- Banner Central de Celebración (+1 WIN / Caída en Lava) -->
         <div id="celebration-banner" class="celebration-banner hidden">
           <div id="celebration-badge" class="celebration-badge">🏆 ¡CIMA ALCANZADA!</div>
@@ -215,6 +240,41 @@
                   <button type="button" class="preset-chip" data-height-preset="2000">2,000 m</button>
                   <button type="button" class="preset-chip" data-height-preset="5000">5,000 m</button>
                 </div>
+              </section>
+
+              <!-- Temporizador de Suspenso (Win Countdown) -->
+              <section class="panel-section">
+                <h3 class="section-title">⏱️ Temporizador de Suspenso (3 – 120s)</h3>
+                <label class="toggle-label">
+                  <input id="chk-win-timer-enabled" type="checkbox" checked />
+                  <span>Activar Temporizador de Win</span>
+                </label>
+                <div id="win-timer-presets-row" class="preset-chips-row">
+                  <button type="button" class="preset-chip" data-win-timer-preset="5">5s</button>
+                  <button type="button" class="preset-chip" data-win-timer-preset="10">10s</button>
+                  <button type="button" class="preset-chip" data-win-timer-preset="15">15s</button>
+                  <button type="button" class="preset-chip" data-win-timer-preset="30">30s</button>
+                  <button type="button" class="preset-chip" data-win-timer-preset="60">60s</button>
+                </div>
+                <div class="stepper-row">
+                  <button id="btn-win-timer-dec" class="stepper-btn" type="button" aria-label="Restar 1 segundo">
+                    −
+                  </button>
+                  <input
+                    id="input-win-timer-sec"
+                    class="stepper-input"
+                    type="number"
+                    min="3"
+                    max="120"
+                    value="15"
+                  />
+                  <button id="btn-win-timer-inc" class="stepper-btn" type="button" aria-label="Sumar 1 segundo">
+                    +
+                  </button>
+                </div>
+                <p class="controls-hint">
+                  Al alcanzar la cima arranca esta cuenta regresiva de suspenso; cualquier sabotaje la interrumpe y te empuja hacia abajo. Si lo desactivas, otorga <strong>+1 WIN</strong> al instante.
+                </p>
               </section>
 
               <!-- Velocidad de la Lava y del Escalador -->

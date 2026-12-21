@@ -2,6 +2,7 @@ import { AvatarCache } from './AvatarCache';
 import { SoundEngine } from './SoundEngine';
 import {
   ALL_SHOT_ZONES,
+  PENALTY_ACTIONS_META,
   SHOT_ZONES,
   STADIUM_THEMES,
   type ActiveEffectView,
@@ -19,6 +20,7 @@ export interface PenaltyEngineCallbacks {
   onHudUpdate: (snapshot: PenaltyHudSnapshot) => void;
   onWinsChanged: (wins: number) => void;
   onWinCelebration: (payload: WinCelebrationPayload) => void;
+  onWinInterrupted?: (username: string) => void;
 }
 
 interface CrowdMember {
@@ -157,6 +159,11 @@ export class PenaltyEngine {
   private streak = 0;
   private roundResetTimer = 0;
 
+  // Temporizador de Suspenso (Win Countdown)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+
   // Leaderboard de goleadores de la sesión
   private readonly scorerMap = new Map<string, LeaderboardEntry>();
 
@@ -284,15 +291,37 @@ export class PenaltyEngine {
 
   public setSubscriptionLocked(locked: boolean): void {
     this.subscriptionLocked = locked;
+    if (locked && this.isCountdownActive) {
+      this.cancelWinCountdown();
+      this.emitHud();
+    }
   }
 
   public applyPreferences(next: StreamerPreferences): void {
     this.prefs = { ...next };
     this.wins = next.wins;
+
+    if (this.isCountdownActive) {
+      if (this.winTimerRemainingSec > next.winTimerDurationSec) {
+        this.winTimerRemainingSec = next.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+      if (!next.winTimerEnabled) {
+        this.cancelWinCountdown();
+        this.triggerWinCelebration();
+        this.emitHud();
+        return;
+      }
+      if (this.goals < next.goalsPerWin) {
+        this.cancelWinCountdown();
+      }
+    }
+
     this.emitHud();
   }
 
   public resetRound(): void {
+    this.cancelWinCountdown();
     this.goals = 0;
     this.saves = 0;
     this.streak = 0;
@@ -330,6 +359,9 @@ export class PenaltyEngine {
     params: Record<string, unknown> = {},
   ): void {
     if (this.subscriptionLocked) return;
+
+    const wasCountdownActive = this.isCountdownActive;
+    const isSabotage = PENALTY_ACTIONS_META[actionKey].category === 'sabotage';
 
     const numParam = (key: string, fallback: number, min: number, max: number): number => {
       const raw = params[key];
@@ -531,6 +563,19 @@ export class PenaltyEngine {
         );
         break;
       }
+    }
+
+    if (wasCountdownActive && isSabotage) {
+      this.cancelWinCountdown();
+      if (this.goals >= this.prefs.goalsPerWin) {
+        this.goals = Math.max(0, this.prefs.goalsPerWin - 1);
+      }
+      this.cameraShake = Math.max(this.cameraShake, 12);
+      this.stadiumFlash = Math.max(this.stadiumFlash, 0.65);
+      this.stadiumFlashColor = '#ef4444';
+      this.sound.playWinInterrupted();
+      const cleanUser = viewer.username.replace(/^@+/, '') || 'espectador';
+      this.callbacks.onWinInterrupted?.(cleanUser);
     }
 
     this.emitHud();
@@ -887,6 +932,23 @@ export class PenaltyEngine {
         this.streak = 0;
         this.emitHud();
       }
+    } else if (this.isCountdownActive) {
+      if (this.goals < this.prefs.goalsPerWin) {
+        this.cancelWinCountdown();
+        this.emitHud();
+      } else {
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.cancelWinCountdown();
+          this.triggerWinCelebration();
+          this.emitHud();
+        }
+      }
     }
 
     // Despachar disparos pendientes de ráfagas
@@ -1019,11 +1081,13 @@ export class PenaltyEngine {
       c.vy *= 0.96;
     }
 
-    // Sincronizar HUD (especialmente barras de cuenta regresiva de efectos) ~8 veces/s
+    // Sincronizar HUD (especialmente barras de cuenta regresiva de efectos y Win Countdown)
     this.hudSyncAccumulator += dt;
-    if (this.hudSyncAccumulator >= 0.14) {
+    const hudSyncInterval = this.isCountdownActive ? 0.08 : 0.14;
+    if (this.hudSyncAccumulator >= hudSyncInterval) {
       this.hudSyncAccumulator = 0;
       if (
+        this.isCountdownActive ||
         this.tinyTimer > 0 ||
         this.freezeTimer > 0 ||
         this.giantTimer > 0 ||
@@ -1179,8 +1243,8 @@ export class PenaltyEngine {
       );
 
       // ¿Alcanzó la meta de goles para +1 WIN?
-      if (this.goals >= this.prefs.goalsPerWin && this.roundResetTimer <= 0) {
-        this.triggerWinCelebration();
+      if (this.goals >= this.prefs.goalsPerWin && this.roundResetTimer <= 0 && !this.isCountdownActive) {
+        this.handleGoalTargetReached();
       }
     } else if (shot.outcome === 'SAVE') {
       this.saves += 1;
@@ -1254,7 +1318,30 @@ export class PenaltyEngine {
     this.emitHud();
   }
 
+  private handleGoalTargetReached(): void {
+    if (this.prefs.winTimerEnabled) {
+      this.startWinCountdown();
+    } else {
+      this.triggerWinCelebration();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.emitHud();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
   private triggerWinCelebration(): void {
+    this.cancelWinCountdown();
     this.wins += 1;
     this.crowdExcitement = 1.6;
     this.stadiumFlash = 1;
@@ -1444,6 +1531,10 @@ export class PenaltyEngine {
       saves: this.saves,
       wins: this.wins,
       streak: this.streak,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
       topScorers: this.getTopScorers(),
     });

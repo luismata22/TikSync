@@ -76,6 +76,9 @@ function bootstrapSubwayRunner(): void {
         ui.showQuickBanner('💥 ¡IMPACTO!', '-180 METROS', '¡Esquiva trenes y sabotajes!', 1500);
       }
     },
+    onWinInterrupted: (username) => {
+      ui.triggerWinInterrupted(username);
+    },
   });
 
   actions = new ActionHandlers(engine, {
@@ -105,10 +108,12 @@ function bootstrapSubwayRunner(): void {
     },
     onRestartRound: () => {
       sound.unlock();
+      ui.hideWinCountdownOverlays();
       engine.resetRound(true);
     },
     onResetWins: () => {
       sound.unlock();
+      ui.hideWinCountdownOverlays();
       prefs.wins = 0;
       savePreferences(prefs);
       engine.applyPreferences(prefs);

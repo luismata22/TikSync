@@ -2,6 +2,7 @@ import { AvatarCache } from './AvatarCache';
 import type { SoundEngine } from './SoundEngine';
 import {
   BOARD_PRESETS,
+  PLINKO_ACTIONS_META,
   type ActiveEffectView,
   type BoardSizePreset,
   type GoalReachedPayload,
@@ -112,6 +113,7 @@ export interface PlinkoEngineCallbacks {
   onHudUpdate: (snapshot: PlinkoHudSnapshot) => void;
   onWinsChanged: (wins: number) => void;
   onGoalReached: (payload: GoalReachedPayload) => void;
+  onWinInterrupted?: (username: string) => void;
 }
 
 const MAX_ACTIVE_BALLS = 95;
@@ -289,9 +291,16 @@ export class PlinkoEngine {
 
   // Estado de partida y efectos temporales
   private wins: number;
+  private roundsWon = 0;
+  private roundResetTimer = 0;
   private streak = 0;
   private bestStreak = 0;
   private goalReachedForCycle = false;
+
+  // Temporizador de Suspenso (Win Countdown)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
 
   private boardX2Remaining = 0;
   private boardX2Total = 20;
@@ -364,6 +373,10 @@ export class PlinkoEngine {
 
   public setSubscriptionLocked(locked: boolean): void {
     this.subscriptionLocked = locked;
+    if (locked && this.isCountdownActive) {
+      this.cancelWinCountdown();
+      this.emitHudSnapshot();
+    }
   }
 
   public applyPreferences(next: StreamerPreferences): void {
@@ -382,11 +395,29 @@ export class PlinkoEngine {
       this.rebuildGeometry();
     }
 
+    if (this.isCountdownActive) {
+      if (this.winTimerRemainingSec > next.winTimerDurationSec) {
+        this.winTimerRemainingSec = next.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+      if (!next.winTimerEnabled) {
+        this.cancelWinCountdown();
+        this.completeRoundGoal();
+        return;
+      }
+      if (this.wins < next.targetWins) {
+        this.cancelWinCountdown();
+      }
+    }
+
     this.emitHudSnapshot();
   }
 
   public resetSession(): void {
+    this.cancelWinCountdown();
     this.wins = 0;
+    this.roundsWon = 0;
+    this.roundResetTimer = 0;
     this.streak = 0;
     this.bestStreak = 0;
     this.goalReachedForCycle = false;
@@ -422,6 +453,9 @@ export class PlinkoEngine {
     params: Record<string, unknown> = {},
   ): void {
     if (this.subscriptionLocked) return;
+
+    const wasCountdownActive = this.isCountdownActive;
+    const isSabotage = PLINKO_ACTIONS_META[actionKey].category === 'sabotage';
 
     const cleanViewer: ViewerAttribution = {
       username: viewer.username.replace(/^@+/, '').trim() || 'espectador',
@@ -540,6 +574,10 @@ export class PlinkoEngine {
         );
         break;
       }
+    }
+
+    if (wasCountdownActive && isSabotage) {
+      this.interruptWinCountdown(cleanViewer.username);
     }
 
     this.emitHudSnapshot();
@@ -918,6 +956,33 @@ export class PlinkoEngine {
       }
     }
 
+    // Temporizador de reinicio de ronda tras celebrar o cuenta regresiva de Win
+    if (this.roundResetTimer > 0) {
+      this.roundResetTimer -= dt;
+      if (this.roundResetTimer <= 0) {
+        this.wins = 0;
+        this.streak = 0;
+        this.goalReachedForCycle = false;
+        this.callbacks.onWinsChanged(0);
+        this.emitHudSnapshot();
+      }
+    } else if (this.isCountdownActive) {
+      if (this.wins < this.prefs.targetWins) {
+        this.cancelWinCountdown();
+        this.emitHudSnapshot();
+      } else {
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.completeRoundGoal();
+        }
+      }
+    }
+
     // Cola escalonada de lanzamiento de bolas (ráfagas / lluvia dorada)
     if (this.pendingSpawns.length > 0) {
       for (let i = this.pendingSpawns.length - 1; i >= 0; i--) {
@@ -1051,9 +1116,10 @@ export class PlinkoEngine {
       }
     }
 
-    // Emitir snapshot HUD ~10 veces/segundo
+    // Emitir snapshot HUD ~10-12 veces/segundo
     this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.1) {
+    const emitInterval = this.isCountdownActive ? 0.08 : 0.1;
+    if (this.hudEmitAccum >= emitInterval) {
       this.hudEmitAccum = 0;
       this.emitHudSnapshot();
     }
@@ -1265,6 +1331,8 @@ export class PlinkoEngine {
 
     const slot = targetRect.slot;
     slot.hitFlash = 1;
+    const wasCountdownActive = this.isCountdownActive;
+    const hitSabotageSlot = slot.kind === 'BOMB_CHAOS' || slot.kind === 'RESET_STREAK';
 
     const activeMult = this.getCurrentMultiplier();
     const ballMult = ball.pointMultiplier;
@@ -1388,22 +1456,71 @@ export class PlinkoEngine {
 
     this.callbacks.onWinsChanged(this.wins);
 
-    // Verificar si se alcanzó la Meta de Wins
-    if (this.wins >= this.prefs.targetWins && !this.goalReachedForCycle) {
-      this.goalReachedForCycle = true;
-      this.sound.playGoalFanfare();
-      this.spawnBurst(this.viewWidth * 0.5, this.viewHeight * 0.38, '#facc15', 75, true);
-      this.shakeIntensity = Math.max(this.shakeIntensity, 11);
-      const top = this.getTopViewers(1)[0] ?? null;
-      this.callbacks.onGoalReached({
-        wins: this.wins,
-        targetWins: this.prefs.targetWins,
-        topViewer: top,
-      });
+    if (wasCountdownActive && hitSabotageSlot) {
+      this.interruptWinCountdown(ball.username);
+    } else if (
+      this.wins >= this.prefs.targetWins &&
+      !this.goalReachedForCycle &&
+      !this.isCountdownActive &&
+      this.roundResetTimer <= 0
+    ) {
+      this.handleGoalTargetReached();
     } else if (this.wins < this.prefs.targetWins) {
       this.goalReachedForCycle = false;
     }
 
+    this.emitHudSnapshot();
+  }
+
+  private handleGoalTargetReached(): void {
+    if (this.prefs.winTimerEnabled) {
+      this.startWinCountdown();
+    } else {
+      this.completeRoundGoal();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.emitHudSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private interruptWinCountdown(username: string): void {
+    this.cancelWinCountdown();
+    this.goalReachedForCycle = false;
+    if (this.wins >= this.prefs.targetWins) {
+      this.wins = Math.max(0, this.prefs.targetWins - 1);
+      this.callbacks.onWinsChanged(this.wins);
+    }
+    this.shakeIntensity = Math.max(this.shakeIntensity, 10);
+    this.sound.playWinInterrupted();
+    this.callbacks.onWinInterrupted?.(username);
+  }
+
+  private completeRoundGoal(): void {
+    this.cancelWinCountdown();
+    this.goalReachedForCycle = true;
+    this.roundsWon += 1;
+    this.roundResetTimer = 2.8;
+    this.sound.playGoalFanfare();
+    this.spawnBurst(this.viewWidth * 0.5, this.viewHeight * 0.38, '#facc15', 75, true);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 11);
+    const top = this.getTopViewers(1)[0] ?? null;
+    this.callbacks.onGoalReached({
+      wins: this.wins,
+      targetWins: this.prefs.targetWins,
+      roundsWon: this.roundsWon,
+      topViewer: top,
+    });
     this.emitHudSnapshot();
   }
 
@@ -1475,10 +1592,15 @@ export class PlinkoEngine {
     this.callbacks.onHudUpdate({
       wins: this.wins,
       targetWins: this.prefs.targetWins,
+      roundsWon: this.roundsWon,
       streak: this.streak,
       bestStreak: this.bestStreak,
       multiplier: this.getCurrentMultiplier(),
       activeBalls: this.balls.length + this.pendingSpawns.length,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
       topViewers: this.getTopViewers(3),
     });

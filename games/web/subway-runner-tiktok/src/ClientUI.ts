@@ -6,6 +6,11 @@ import type {
 } from '@tiksync/web-sdk';
 import { GiftListAutoScroller } from './giftAutoScroll';
 import {
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  MAX_WIN_TIMER_DURATION_SEC,
+  MIN_WIN_TIMER_DURATION_SEC,
+} from './storage';
+import {
   ALL_SUBWAY_ACTIONS,
   resolveSubwayActionKey,
   SUBWAY_ACTIONS_META,
@@ -48,6 +53,9 @@ export class ClientUI {
   private isAuthorized = false;
   private recheckCooldownTimer: number | null = null;
   private celebrationTimeout: number | null = null;
+  private interruptFlashTimeout: number | null = null;
+  private interruptAlertTimeout: number | null = null;
+  private lastDisplayedCountdownSec = -1;
   private readonly giftAutoScroller = new GiftListAutoScroller(3400);
 
   // Shell y HUD superior
@@ -71,6 +79,13 @@ export class ClientUI {
 
   // Alertas, chat y barra de efectos activos
   private readonly alertsStack = mustGetElement<HTMLDivElement>('alerts-stack');
+  private readonly winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  private readonly winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  private readonly winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  private readonly winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
+  private readonly winInterruptAlert = mustGetElement<HTMLDivElement>('win-interrupt-alert');
+  private readonly winInterruptTitle = mustGetElement<HTMLDivElement>('win-interrupt-title');
+  private readonly winInterruptSubtitle = mustGetElement<HTMLDivElement>('win-interrupt-subtitle');
   private readonly chatBubblesLayer = mustGetElement<HTMLDivElement>('chat-bubbles-layer');
   private readonly activeEffectsBar = mustGetElement<HTMLDivElement>('active-effects-bar');
 
@@ -95,6 +110,13 @@ export class ClientUI {
   private readonly panelConnSummary = mustGetElement<HTMLParagraphElement>('panel-conn-summary');
   private readonly inputTargetDistance = mustGetElement<HTMLInputElement>('input-target-distance');
   private readonly inputTargetWins = mustGetElement<HTMLInputElement>('input-target-wins');
+  private readonly chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  private readonly btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  private readonly btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  private readonly inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
+  private readonly winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
   private readonly inputInitialSpeed = mustGetElement<HTMLInputElement>('input-initial-speed');
   private readonly speedValueLabel = mustGetElement<HTMLSpanElement>('speed-value-label');
   private readonly inputDifficultyRamp = mustGetElement<HTMLInputElement>('input-difficulty-ramp');
@@ -142,6 +164,7 @@ export class ClientUI {
 
   public setCheckingSubscription(): void {
     this.isAuthorized = false;
+    this.hideWinCountdownOverlays();
     this.workspaceShell.classList.add('subscription-locked');
     this.unauthorizedOverlay.classList.remove('hidden');
     this.unauthorizedIcon.textContent = '🚆';
@@ -162,6 +185,7 @@ export class ClientUI {
 
   public setSubscriptionBlocked(message: string): void {
     this.isAuthorized = false;
+    this.hideWinCountdownOverlays();
     this.workspaceShell.classList.add('subscription-locked');
     this.panelBackdrop.classList.add('hidden');
     this.cornerControls.classList.add('hidden');
@@ -204,7 +228,78 @@ export class ClientUI {
     this.hudProgressFill.style.width = `${pct.toFixed(1)}%`;
     this.hudProgressRunner.style.left = `${pct.toFixed(1)}%`;
 
+    if (
+      !this.isAuthorized ||
+      !snapshot.isCountdownActive ||
+      snapshot.distance < snapshot.targetDistance
+    ) {
+      if (!this.winCountdownOverlay.classList.contains('hidden')) {
+        this.winCountdownOverlay.classList.add('hidden');
+      }
+      this.winCountdownOverlay.classList.remove('urgent');
+      this.lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snapshot.winTimerRemainingSec));
+      const barPct =
+        snapshot.winTimerDurationSec > 0
+          ? Math.max(
+              0,
+              Math.min(100, (snapshot.winTimerRemainingSec / snapshot.winTimerDurationSec) * 100),
+            )
+          : 0;
+      this.winCountdownOverlay.classList.remove('hidden');
+      this.winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      this.winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== this.lastDisplayedCountdownSec) {
+        this.lastDisplayedCountdownSec = secDisplay;
+        this.winCountdownValue.textContent = `${secDisplay}s`;
+        this.winCountdownValue.classList.remove('tick-pulse');
+        void this.winCountdownValue.offsetWidth;
+        this.winCountdownValue.classList.add('tick-pulse');
+      }
+    }
+
     this.renderActiveEffects(snapshot.activeEffects);
+  }
+
+  public hideWinCountdownOverlays(): void {
+    this.winCountdownOverlay.classList.add('hidden');
+    this.winCountdownOverlay.classList.remove('urgent');
+    this.winInterruptFlash.classList.add('hidden');
+    this.winInterruptAlert.classList.add('hidden');
+    this.lastDisplayedCountdownSec = -1;
+  }
+
+  public triggerWinInterrupted(username: string): void {
+    this.winCountdownOverlay.classList.add('hidden');
+    this.winCountdownOverlay.classList.remove('urgent');
+    this.lastDisplayedCountdownSec = -1;
+
+    if (this.interruptFlashTimeout !== null) {
+      window.clearTimeout(this.interruptFlashTimeout);
+    }
+    this.winInterruptFlash.classList.add('hidden');
+    void this.winInterruptFlash.offsetWidth;
+    this.winInterruptFlash.classList.remove('hidden');
+    this.interruptFlashTimeout = window.setTimeout(() => {
+      this.winInterruptFlash.classList.add('hidden');
+      this.interruptFlashTimeout = null;
+    }, 700);
+
+    if (this.interruptAlertTimeout !== null) {
+      window.clearTimeout(this.interruptAlertTimeout);
+    }
+    const cleanHandle = username === 'Obstáculo' ? 'Un obstáculo' : `@${username.replace(/^@+/, '') || 'espectador'}`;
+    this.winInterruptTitle.textContent = '🚨 ¡WIN INTERRUMPIDA!';
+    this.winInterruptSubtitle.textContent = `${cleanHandle} frenó tu carrera · ¡Vuelve a llegar a la meta!`;
+    this.winInterruptAlert.classList.add('hidden');
+    void this.winInterruptAlert.offsetWidth;
+    this.winInterruptAlert.classList.remove('hidden');
+    this.interruptAlertTimeout = window.setTimeout(() => {
+      this.winInterruptAlert.classList.add('hidden');
+      this.interruptAlertTimeout = null;
+    }, 2100);
   }
 
   private renderActiveEffects(effects: RunnerHudSnapshot['activeEffects']): void {
@@ -539,6 +634,17 @@ export class ClientUI {
   public syncInputsFromPrefs(): void {
     this.inputTargetDistance.value = String(this.prefs.targetDistance);
     this.inputTargetWins.value = String(this.prefs.targetWins);
+    this.chkWinTimerEnabled.checked = this.prefs.winTimerEnabled;
+    this.inputWinTimerSec.value = String(this.prefs.winTimerDurationSec);
+    const timerDisabled = !this.prefs.winTimerEnabled;
+    this.inputWinTimerSec.disabled = timerDisabled;
+    this.btnWinTimerDec.disabled = timerDisabled;
+    this.btnWinTimerInc.disabled = timerDisabled;
+    for (const btn of this.winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+      btn.disabled = timerDisabled;
+      btn.classList.toggle('active', !timerDisabled && presetVal === this.prefs.winTimerDurationSec);
+    }
     this.inputInitialSpeed.value = String(this.prefs.initialSpeed);
     this.speedValueLabel.textContent = `${Math.round(this.prefs.initialSpeed * 2.4)} km/h`;
     this.inputDifficultyRamp.value = String(this.prefs.difficultyRamp);
@@ -655,6 +761,38 @@ export class ClientUI {
         : 15;
       emitPrefs();
     });
+
+    const updateWinTimerDuration = (nextVal: number): void => {
+      this.prefs.winTimerDurationSec = Math.max(
+        MIN_WIN_TIMER_DURATION_SEC,
+        Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(nextVal) || DEFAULT_WIN_TIMER_DURATION_SEC),
+      );
+      emitPrefs();
+    };
+
+    this.chkWinTimerEnabled.addEventListener('change', () => {
+      this.prefs.winTimerEnabled = this.chkWinTimerEnabled.checked;
+      emitPrefs();
+    });
+
+    this.btnWinTimerDec.addEventListener('click', () =>
+      updateWinTimerDuration(this.prefs.winTimerDurationSec - 1),
+    );
+    this.btnWinTimerInc.addEventListener('click', () =>
+      updateWinTimerDuration(this.prefs.winTimerDurationSec + 1),
+    );
+    this.inputWinTimerSec.addEventListener('change', () => {
+      const parsed = Number.parseInt(this.inputWinTimerSec.value, 10);
+      if (Number.isFinite(parsed)) updateWinTimerDuration(parsed);
+      else this.syncInputsFromPrefs();
+    });
+
+    for (const btn of this.winTimerPresetButtons) {
+      btn.addEventListener('click', () => {
+        const val = Number.parseInt(btn.dataset['winTimerPreset'] ?? '', 10);
+        if (Number.isFinite(val)) updateWinTimerDuration(val);
+      });
+    }
 
     this.inputInitialSpeed.addEventListener('input', () => {
       const val = Number(this.inputInitialSpeed.value);

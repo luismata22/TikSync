@@ -2,12 +2,19 @@ import type { StreamerGamePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_robot_cleaner_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   targetWins: 10,
   wins: 0,
   currentLevel: 1,
   maxLevels: 10,
   infiniteLevels: false,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
   showOverlay: true,
   hideCornerControls: false,
   customSabotageTitle: '',
@@ -35,6 +42,16 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
         typeof parsed.infiniteLevels === 'boolean'
           ? parsed.infiniteLevels
           : DEFAULT_PREFERENCES.infiniteLevels,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: clampInt(
+        parsed.winTimerDurationSec,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
+      ),
       showOverlay:
         typeof parsed.showOverlay === 'boolean'
           ? parsed.showOverlay

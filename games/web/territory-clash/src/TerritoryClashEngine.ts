@@ -12,6 +12,7 @@ import type {
   TerritoryPreferences,
   TerritorySnapshot,
   ViewerAttribution,
+  WinInterruptedPayload,
 } from './types';
 
 interface SparkParticle {
@@ -70,6 +71,7 @@ export interface TerritoryClashEngineOptions {
   prefs: TerritoryPreferences;
   onSnapshot: (snapshot: TerritorySnapshot) => void;
   onRoundVictory: (victory: RoundVictoryPayload) => void;
+  onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 }
 
 const DOMINATING_THRESHOLD = 0.7;
@@ -81,6 +83,7 @@ export class TerritoryClashEngine {
   private prefs: TerritoryPreferences;
   private readonly onSnapshot: (snapshot: TerritorySnapshot) => void;
   private readonly onRoundVictory: (victory: RoundVictoryPayload) => void;
+  private readonly onWinInterrupted?: (payload: WinInterruptedPayload) => void;
 
   private width = 1280;
   private height = 720;
@@ -120,6 +123,12 @@ export class TerritoryClashEngine {
   private isCelebrating = false;
   private celebrationTimer = 0;
 
+  // Temporizador Central de Win (suspenso al dominar el 100%)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+  private pendingWinnerSide: TeamSide | null = null;
+
   // Partículas, ondas y avatares
   private readonly sparks: SparkParticle[] = [];
   private readonly shockwaves: ShockwaveRing[] = [];
@@ -140,6 +149,7 @@ export class TerritoryClashEngine {
     this.prefs = options.prefs;
     this.onSnapshot = options.onSnapshot;
     this.onRoundVictory = options.onRoundVictory;
+    this.onWinInterrupted = options.onWinInterrupted;
 
     this.leftWins = options.prefs.leftWins;
     this.rightWins = options.prefs.rightWins;
@@ -171,6 +181,16 @@ export class TerritoryClashEngine {
 
   public updatePreferences(next: TerritoryPreferences): void {
     this.prefs = next;
+    if (this.isCountdownActive && this.winTimerRemainingSec > this.prefs.winTimerDurationSec) {
+      this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+      this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    }
+    if (!this.prefs.winTimerEnabled && this.isCountdownActive && this.pendingWinnerSide) {
+      const winner = this.pendingWinnerSide;
+      this.cancelWinCountdown();
+      this.triggerRoundVictory(winner);
+      return;
+    }
     this.recomputeTargetRatio();
     this.emitSnapshot(true);
   }
@@ -205,6 +225,7 @@ export class TerritoryClashEngine {
     this.dominatingTeam = null;
     this.isCelebrating = false;
     this.celebrationTimer = 0;
+    this.cancelWinCountdown();
 
     if (!keepWins) {
       this.leftWins = 0;
@@ -292,6 +313,8 @@ export class TerritoryClashEngine {
     durationSec: number,
     viewer: ViewerAttribution,
   ): void {
+    const interruptedSide = this.consumeInterruptIfRival(side);
+
     let nextMult: number;
     if (side === 'left') {
       if (this.leftMultiplierTimer > 0) {
@@ -324,6 +347,10 @@ export class TerritoryClashEngine {
     this.spawnShockwave(bx, cy, '#fde047', 230, 8);
     this.spawnBurstSparks(bx, cy, 34, '#fde047', side === 'left' ? 1 : -1);
     this.spawnViewerBadge(side, viewer, `X${nextMult} ⚡`, `${Math.round(durationSec)}s`, '#fde047', 1.2);
+
+    if (interruptedSide) {
+      this.finalizeWinInterruption(interruptedSide, viewer);
+    }
     this.emitSnapshot(true);
   }
 
@@ -332,6 +359,7 @@ export class TerritoryClashEngine {
     damage: number,
     viewer: ViewerAttribution,
   ): void {
+    const interruptedSide = this.consumeInterruptIfRival(attacker);
     const rival: TeamSide = attacker === 'left' ? 'right' : 'left';
     const mult = attacker === 'left' ? this.leftMultiplier : this.rightMultiplier;
     const effectiveDamage = Math.round(damage * (mult > 1 ? 1.25 : 1));
@@ -374,8 +402,12 @@ export class TerritoryClashEngine {
       1.15,
     );
 
-    this.recomputeTargetRatio();
-    this.checkRoundWin();
+    if (interruptedSide) {
+      this.finalizeWinInterruption(interruptedSide, viewer);
+    } else {
+      this.recomputeTargetRatio();
+      this.checkRoundWin();
+    }
     this.emitSnapshot(true);
   }
 
@@ -385,6 +417,7 @@ export class TerritoryClashEngine {
     viewer: ViewerAttribution,
     kind: 'chat' | 'push20' | 'push100' | 'mega1000',
   ): void {
+    const interruptedSide = this.consumeInterruptIfRival(side);
     const mult = side === 'left' ? this.leftMultiplier : this.rightMultiplier;
     const totalPoints = Math.max(1, Math.round(basePoints * mult));
 
@@ -468,9 +501,50 @@ export class TerritoryClashEngine {
       );
     }
 
-    this.recomputeTargetRatio();
-    this.checkRoundWin();
+    if (interruptedSide) {
+      this.finalizeWinInterruption(interruptedSide, viewer);
+    } else {
+      this.recomputeTargetRatio();
+      this.checkRoundWin();
+    }
     this.emitSnapshot(true);
+  }
+
+  private consumeInterruptIfRival(actingSide: TeamSide): TeamSide | null {
+    if (!this.isCountdownActive || !this.pendingWinnerSide) return null;
+    if (actingSide === this.pendingWinnerSide) return null;
+    const interrupted = this.pendingWinnerSide;
+    this.cancelWinCountdown();
+    this.sound.playWinInterrupted();
+    this.shakeIntensity = Math.max(this.shakeIntensity, 16);
+    return interrupted;
+  }
+
+  private finalizeWinInterruption(interruptedSide: TeamSide, viewer: ViewerAttribution): void {
+    const goal = Math.max(100, this.prefs.pushGoalPoints);
+    const minDrop = Math.max(Math.round(goal * 0.08), 10);
+
+    if (interruptedSide === 'left') {
+      if (this.leftScore - this.rightScore >= goal) {
+        this.leftScore = Math.max(0, this.rightScore + goal - minDrop);
+      }
+      this.borderVelocity = Math.min(this.borderVelocity, -0.58);
+      this.leftHurtTimer = Math.max(this.leftHurtTimer, 1.0);
+    } else {
+      if (this.rightScore - this.leftScore >= goal) {
+        this.rightScore = Math.max(0, this.leftScore + goal - minDrop);
+      }
+      this.borderVelocity = Math.max(this.borderVelocity, 0.58);
+      this.rightHurtTimer = Math.max(this.rightHurtTimer, 1.0);
+    }
+
+    this.recomputeTargetRatio();
+    this.onWinInterrupted?.({
+      interruptedSide,
+      interruptedTeamName:
+        interruptedSide === 'left' ? this.prefs.leftName : this.prefs.rightName,
+      interruptorName: viewer.displayName || viewer.username || 'espectador',
+    });
   }
 
   private recomputeTargetRatio(): void {
@@ -480,16 +554,43 @@ export class TerritoryClashEngine {
     this.targetRatio = Math.max(0, Math.min(1, raw));
   }
 
+  private startWinCountdown(winner: TeamSide): void {
+    this.isCountdownActive = true;
+    this.pendingWinnerSide = winner;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.emitSnapshot(true);
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.pendingWinnerSide = null;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
   private checkRoundWin(): void {
     if (this.isCelebrating) return;
+    let candidate: TeamSide | null = null;
     if (this.targetRatio >= 1) {
-      this.triggerRoundVictory('left');
+      candidate = 'left';
     } else if (this.targetRatio <= 0) {
-      this.triggerRoundVictory('right');
+      candidate = 'right';
+    }
+    if (!candidate) return;
+
+    if (this.prefs.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown(candidate);
+      }
+    } else {
+      this.triggerRoundVictory(candidate);
     }
   }
 
   private triggerRoundVictory(winner: TeamSide): void {
+    this.cancelWinCountdown();
     this.isCelebrating = true;
     this.celebrationTimer = 3.2;
     this.targetRatio = winner === 'left' ? 1 : 0;
@@ -572,6 +673,22 @@ export class TerritoryClashEngine {
     this.rightHurtTimer = Math.max(0, this.rightHurtTimer - dt);
     this.borderFlash = Math.max(0, this.borderFlash - dt * 2.8);
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 36);
+
+    // Temporizador Central de Win (cuenta regresiva de suspenso)
+    if (this.isCountdownActive && !this.isCelebrating && this.pendingWinnerSide) {
+      this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+      const wholeSec = Math.ceil(this.winTimerRemainingSec);
+      if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+        this.lastCountdownWholeSecond = wholeSec;
+        this.sound.playCountdownTick(wholeSec <= 5);
+        this.emitSnapshot(true);
+      }
+      if (this.winTimerRemainingSec <= 0) {
+        const winner = this.pendingWinnerSide;
+        this.cancelWinCountdown();
+        this.triggerRoundVictory(winner);
+      }
+    }
 
     // Celebración de fin de ronda -> reinicia frontera al 50%
     if (this.isCelebrating) {
@@ -1297,6 +1414,17 @@ export class TerritoryClashEngine {
       dominatingTeam: this.dominatingTeam,
       leader,
       isCelebrating: this.isCelebrating,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
+      pendingWinnerSide: this.isCountdownActive ? this.pendingWinnerSide : null,
+      pendingWinnerName:
+        this.isCountdownActive && this.pendingWinnerSide
+          ? this.pendingWinnerSide === 'left'
+            ? this.prefs.leftName
+            : this.prefs.rightName
+          : null,
     };
 
     if (force) {

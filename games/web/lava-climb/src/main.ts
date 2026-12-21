@@ -120,6 +120,9 @@ function bootstrapLavaClimb(): void {
     onModeChanged: (isAutoMode) => {
       ui?.setAutoModeState(isAutoMode);
     },
+    onWinInterrupted: (username) => {
+      ui?.triggerWinInterrupted(username);
+    },
   });
 
   // Estado combinado de teclado + controles táctiles para evitar bloqueos al combinarlos
@@ -163,10 +166,12 @@ function bootstrapLavaClimb(): void {
     },
     onResetClimb: () => {
       sound.unlock();
+      ui.hideWinCountdownUi();
       engine.resetClimb(false);
     },
     onResetWins: () => {
       sound.unlock();
+      ui.hideWinCountdownUi();
       prefs.wins = 0;
       prefs.bestHeight = 0;
       savePreferences(prefs);
@@ -427,6 +432,7 @@ function bootstrapLavaClimb(): void {
       ui.toggleCornerControls();
     } else if (key === 'r') {
       sound.unlock();
+      ui.hideWinCountdownUi();
       engine.resetClimb(false);
     }
   });
