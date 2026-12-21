@@ -2,6 +2,11 @@ import { DEFAULT_PREFERENCES, type StreamerPreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_lava_climb_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -27,6 +32,18 @@ export function loadPreferences(): StreamerPreferences {
     const parsed = JSON.parse(raw) as Partial<StreamerPreferences>;
     return {
       targetHeight: Math.round(clampNumber(parsed.targetHeight, 200, 10000, DEFAULT_PREFERENCES.targetHeight)),
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: Math.round(
+        clampNumber(
+          parsed.winTimerDurationSec,
+          MIN_WIN_TIMER_DURATION_SEC,
+          MAX_WIN_TIMER_DURATION_SEC,
+          DEFAULT_WIN_TIMER_DURATION_SEC,
+        ),
+      ),
       lavaBaseSpeed: Number(
         clampNumber(parsed.lavaBaseSpeed, 2, 22, DEFAULT_PREFERENCES.lavaBaseSpeed).toFixed(1),
       ),

@@ -2,16 +2,25 @@ import type { StreamerGamePreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_robot_cleaner_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   targetWins: 10,
   wins: 0,
   currentLevel: 1,
   maxLevels: 10,
   infiniteLevels: false,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
   showOverlay: true,
   hideCornerControls: false,
   customSabotageTitle: '',
   customHelpTitle: '',
+  syncedServerSabotageTitle: '',
+  syncedServerHelpTitle: '',
   muted: false,
   autoMode: true,
 };
@@ -35,6 +44,16 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
         typeof parsed.infiniteLevels === 'boolean'
           ? parsed.infiniteLevels
           : DEFAULT_PREFERENCES.infiniteLevels,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: clampInt(
+        parsed.winTimerDurationSec,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
+      ),
       showOverlay:
         typeof parsed.showOverlay === 'boolean'
           ? parsed.showOverlay
@@ -45,10 +64,18 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
           : DEFAULT_PREFERENCES.hideCornerControls,
       customSabotageTitle:
         typeof parsed.customSabotageTitle === 'string'
-          ? parsed.customSabotageTitle.slice(0, 24)
+          ? parsed.customSabotageTitle.slice(0, 40)
           : '',
       customHelpTitle:
-        typeof parsed.customHelpTitle === 'string' ? parsed.customHelpTitle.slice(0, 24) : '',
+        typeof parsed.customHelpTitle === 'string' ? parsed.customHelpTitle.slice(0, 40) : '',
+      syncedServerSabotageTitle:
+        typeof parsed.syncedServerSabotageTitle === 'string'
+          ? parsed.syncedServerSabotageTitle.slice(0, 40)
+          : '',
+      syncedServerHelpTitle:
+        typeof parsed.syncedServerHelpTitle === 'string'
+          ? parsed.syncedServerHelpTitle.slice(0, 40)
+          : '',
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_PREFERENCES.muted,
       autoMode:
         typeof parsed.autoMode === 'boolean' ? parsed.autoMode : DEFAULT_PREFERENCES.autoMode,

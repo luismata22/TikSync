@@ -187,16 +187,20 @@ class RealtimeHub {
         };
 
         const pushFreshConfig = async (connected: WebGameConnectedPayload): Promise<void> => {
-          const configResult = await webGameBridgeService.buildConfigPayload(
-            connected.gameId,
-            connected.userId,
-          );
-          if (!configResult.authorized) {
-            leaveAuthorizedRooms();
-            emitUnauthorizedToSocket(socket, configResult.unauthorized);
-            return;
+          try {
+            const configResult = await webGameBridgeService.buildConfigPayload(
+              connected.gameId,
+              connected.userId,
+            );
+            if (!configResult.authorized) {
+              leaveAuthorizedRooms();
+              emitUnauthorizedToSocket(socket, configResult.unauthorized);
+              return;
+            }
+            socket.emit('game:config', configResult.config);
+          } catch (err) {
+            console.error('[RealtimeHub] Error enviando game:config inicial:', err);
           }
-          socket.emit('game:config', configResult.config);
         };
 
         const activateWebGameSession = (connected: WebGameConnectedPayload): void => {
@@ -425,14 +429,18 @@ class RealtimeHub {
       return;
     }
 
-    const roomName = webGameRoom(gameId, userId);
-    const result = await webGameBridgeService.buildConfigPayload(gameId, userId);
-    if (!result.authorized) {
-      this.revokeWebGameRooms(userId, gameId, result.unauthorized);
-      return;
-    }
+    try {
+      const roomName = webGameRoom(gameId, userId);
+      const result = await webGameBridgeService.buildConfigPayload(gameId, userId);
+      if (!result.authorized) {
+        this.revokeWebGameRooms(userId, gameId, result.unauthorized);
+        return;
+      }
 
-    this.io.to(roomName).emit('game:config', result.config);
+      this.io.to(roomName).emit('game:config', result.config);
+    } catch (err) {
+      console.error('[RealtimeHub] Error emitiendo game:config en tiempo real:', err);
+    }
   }
 
   /**

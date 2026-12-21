@@ -209,6 +209,9 @@ function bootstrapKingOfTheHill(): void {
     onWinCelebration: (payload) => {
       ui?.showWinCelebration(payload);
     },
+    onWinInterrupted: (username) => {
+      ui?.triggerWinInterrupted(username);
+    },
   });
 
   ui = new ClientUI(prefs, {
@@ -234,10 +237,12 @@ function bootstrapKingOfTheHill(): void {
     },
     onResetRound: () => {
       sound.unlock();
+      ui.hideWinCountdownUi();
       engine.resetRound();
     },
     onResetHallOfFame: () => {
       sound.unlock();
+      ui.hideWinCountdownUi();
       engine.resetHallOfFame();
     },
     onSyncRules: () => {
@@ -433,6 +438,7 @@ function bootstrapKingOfTheHill(): void {
     } else if (key === 'r') {
       if (ui.isSubscriptionAuthorized()) {
         sound.unlock();
+        ui.hideWinCountdownUi();
         engine.resetRound();
       }
     } else if (key === 'h') {

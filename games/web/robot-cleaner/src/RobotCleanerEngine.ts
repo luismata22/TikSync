@@ -1,6 +1,12 @@
 import type { ActionParams } from '@tiksync/shared';
 import { DirtSurface } from './DirtSurface';
 import { SoundEngine } from './SoundEngine';
+import {
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  DEFAULT_WIN_TIMER_ENABLED,
+  MAX_WIN_TIMER_DURATION_SEC,
+  MIN_WIN_TIMER_DURATION_SEC,
+} from './storage';
 import type {
   ActiveEffectChip,
   EngineSnapshot,
@@ -26,6 +32,7 @@ export interface ActionTriggerOutcome {
   executed: boolean;
   blockedByShield: boolean;
   remainingShieldCharges: number;
+  interruptedWinCountdown?: boolean;
 }
 
 interface FloorTheme {
@@ -98,6 +105,13 @@ export class RobotCleanerEngine {
   private hasCelebratedCurrentGoal = false;
   private autoMode = true;
 
+  // Temporizador de Suspenso (Win Countdown)
+  private winTimerEnabled = DEFAULT_WIN_TIMER_ENABLED;
+  private winTimerDurationSec = DEFAULT_WIN_TIMER_DURATION_SEC;
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+
   // Estado del robot principal
   private robotX = STAGE_WIDTH * 0.5;
   private robotY = 540;
@@ -150,6 +164,8 @@ export class RobotCleanerEngine {
     initialLevel: number;
     maxLevels: number;
     infiniteLevels: boolean;
+    winTimerEnabled?: boolean;
+    winTimerDurationSec?: number;
     wins: number;
     targetWins: number;
     autoMode: boolean;
@@ -167,6 +183,14 @@ export class RobotCleanerEngine {
     this.currentLevel = Math.max(1, options.initialLevel);
     this.maxLevels = Math.max(1, options.maxLevels);
     this.infiniteLevels = options.infiniteLevels;
+    this.winTimerEnabled = options.winTimerEnabled ?? DEFAULT_WIN_TIMER_ENABLED;
+    this.winTimerDurationSec = Math.max(
+      MIN_WIN_TIMER_DURATION_SEC,
+      Math.min(
+        MAX_WIN_TIMER_DURATION_SEC,
+        Math.round(options.winTimerDurationSec ?? DEFAULT_WIN_TIMER_DURATION_SEC),
+      ),
+    );
     this.wins = Math.max(0, options.wins);
     this.targetWins = Math.max(1, options.targetWins);
     this.hasCelebratedCurrentGoal = this.wins >= this.targetWins;
@@ -235,6 +259,32 @@ export class RobotCleanerEngine {
     this.emitSnapshot();
   }
 
+  public setWinTimerConfig(config: { enabled?: boolean; durationSec?: number }): void {
+    if (typeof config.durationSec === 'number' && Number.isFinite(config.durationSec)) {
+      this.winTimerDurationSec = Math.max(
+        MIN_WIN_TIMER_DURATION_SEC,
+        Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(config.durationSec)),
+      );
+      if (this.isCountdownActive && this.winTimerRemainingSec > this.winTimerDurationSec) {
+        this.winTimerRemainingSec = this.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+    }
+
+    if (typeof config.enabled === 'boolean') {
+      this.winTimerEnabled = config.enabled;
+      // Si el streamer desactiva el temporizador mientras ya corría la cuenta regresiva,
+      // otorgar inmediatamente la +1 WIN.
+      if (!this.winTimerEnabled && this.isCountdownActive) {
+        this.cancelWinCountdown();
+        this.triggerLevelVictory();
+        return;
+      }
+    }
+
+    this.emitSnapshot();
+  }
+
   public setLevelConfig(params: {
     currentLevel?: number;
     maxLevels?: number;
@@ -277,6 +327,7 @@ export class RobotCleanerEngine {
    *Carga un nivel específico generando el piso brillante, las manchas y reseteando efectos temporales.
    */
   public loadLevel(level: number, resetEffects = false): void {
+    this.cancelWinCountdown();
     this.currentLevel = Math.max(1, Math.floor(level));
     this.victoryFreezeTimer = 0;
     this.pendingNextLevel = null;
@@ -341,6 +392,13 @@ export class RobotCleanerEngine {
 
     const viewerLabel = viewerInfo?.username ? `@${viewerInfo.username.replace(/^@+/, '')}` : '@chat';
 
+    let interruptedWinCountdown = false;
+    if (isSabotage && this.isCountdownActive) {
+      this.cancelWinCountdown();
+      this.sound.playWinInterrupted();
+      interruptedWinCountdown = true;
+    }
+
     switch (actionKey) {
       // ==================== 5 SABOTAJES ====================
       case 'MUD_SPLASH': {
@@ -350,6 +408,13 @@ export class RobotCleanerEngine {
 
         for (let i = 0; i < count; i++) {
           const cleanSpot = this.dirt.findCleanestSpot();
+          if (interruptedWinCountdown && i === 0) {
+            // Aplicar el primer charco de barro al instante para que DIRT LEFT > 0 de inmediato
+            this.dirt.addMudSplat(cleanSpot.x, cleanSpot.y, 44, dirtPerSplat);
+            this.sound.playMudSplat();
+            this.spawnBurstParticles(cleanSpot.x, cleanSpot.y, '#78350f', 16, 'mud');
+            continue;
+          }
           this.projectiles.push({
             kind: 'mud',
             startX: STAGE_WIDTH * (0.2 + Math.random() * 0.6),
@@ -371,6 +436,10 @@ export class RobotCleanerEngine {
 
       case 'SOCK_JAM': {
         const duration = Math.max(2, readNumParam(params, 'duration', 6));
+        if (interruptedWinCountdown) {
+          this.sockJamTimer = Math.max(this.sockJamTimer, duration);
+          this.turboBoostTimer = 0;
+        }
         this.projectiles.push({
           kind: 'sock',
           startX: this.robotX < STAGE_WIDTH * 0.5 ? STAGE_WIDTH - 30 : 30,
@@ -392,6 +461,13 @@ export class RobotCleanerEngine {
       case 'TRASH_RAIN': {
         const duration = Math.max(3, readNumParam(params, 'duration', 8));
         this.trashRainTimer = Math.max(this.trashRainTimer, duration);
+        if (interruptedWinCountdown) {
+          for (let i = 0; i < 4; i++) {
+            const spot = this.dirt.findCleanestSpot();
+            this.dirt.addTrashPiece(spot.x, spot.y, 180, i);
+            this.spawnBurstParticles(spot.x, spot.y, '#cbd5e1', 8, 'mud');
+          }
+        }
         this.sound.playGiftChime(false);
         this.addFloatingText('🗑️ ¡LLUVIA DE BASURA!', this.robotX, this.robotY - 40, '#fda4af');
         break;
@@ -522,11 +598,20 @@ export class RobotCleanerEngine {
         };
     }
 
+    // Garantizar que si un sabotaje interrumpió la cuenta regresiva (ej. SOCK_JAM / SHRINK / REVERSE),
+    // haya suciedad visible en el piso (> 0) para que el jugador deba volver a limpiar a 0.
+    if (interruptedWinCountdown && this.dirt.getDirtLeft() <= 0) {
+      const spot = this.dirt.findCleanestSpot();
+      this.dirt.addMudSplat(spot.x, spot.y, 44, 900);
+      this.spawnBurstParticles(spot.x, spot.y, '#78350f', 16, 'mud');
+    }
+
     this.emitSnapshot();
     return {
       executed: true,
       blockedByShield: false,
       remainingShieldCharges: this.shieldCharges,
+      interruptedWinCountdown,
     };
   }
 
@@ -609,6 +694,10 @@ export class RobotCleanerEngine {
       initialDirt: this.dirt.getInitialDirt(),
       dirtPercent: this.dirt.getDirtPercent(),
       autoMode: this.autoMode,
+      winTimerEnabled: this.winTimerEnabled,
+      winTimerDurationSec: this.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       activeEffects,
     };
   }
@@ -866,8 +955,26 @@ export class RobotCleanerEngine {
     // 7. Actualizar partículas y textos flotantes
     this.updateParticlesAndTexts(dt);
 
-    // 8. Verificar si el piso quedó 100% limpio (`DIRT LEFT === 0`)
-    this.checkVictoryCondition();
+    // 8. Verificar si el piso quedó 100% limpio (`DIRT LEFT === 0`) y gestionar el Temporizador de Suspenso
+    if (this.isCountdownActive) {
+      if (this.dirt.getDirtLeft() > 0) {
+        this.cancelWinCountdown();
+      } else {
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.cancelWinCountdown();
+          this.triggerLevelVictory();
+          return;
+        }
+      }
+    } else {
+      this.checkVictoryCondition();
+    }
 
     this.emitSnapshot();
   }
@@ -982,6 +1089,36 @@ export class RobotCleanerEngine {
     if (this.victoryFreezeTimer > 0 || this.dirt.getDirtLeft() > 0) {
       return;
     }
+
+    if (this.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown();
+      }
+    } else {
+      this.triggerLevelVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.trashRainTimer = 0;
+    this.projectiles = [];
+    this.sound.playCountdownStart();
+    this.emitSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private triggerLevelVictory(): void {
+    this.cancelWinCountdown();
+    this.trashRainTimer = 0;
+    this.projectiles = [];
 
     this.wins += 1;
     const reachedTargetWins = !this.hasCelebratedCurrentGoal && this.wins >= this.targetWins;

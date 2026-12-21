@@ -73,13 +73,12 @@ const SABOTAGE_ACTION_KEYS = new Set<string>([
 function resolveColumnTitle(
   customLocal: string,
   serverTitle: string | undefined,
-  genericServerDefault: string,
   defaultTitle: string,
 ): string {
   const localTrimmed = customLocal.trim();
   if (localTrimmed) return localTrimmed;
   const serverTrimmed = serverTitle?.trim() ?? '';
-  if (serverTrimmed && serverTrimmed.toUpperCase() !== genericServerDefault) {
+  if (serverTrimmed) {
     return serverTrimmed;
   }
   return defaultTitle;
@@ -215,6 +214,7 @@ function bootstrapRobotCleaner3D(): void {
   let recheckCooldownSec = 0;
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
+  let pendingForceSyncTitles = false;
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
   let interruptFlashHideTimeout: number | null = null;
@@ -552,6 +552,20 @@ function bootstrapRobotCleaner3D(): void {
   };
 
   const renderGiftsOverlay = (): void => {
+    const hlpTitle = resolveColumnTitle(
+      prefs.customHelpTitle,
+      latestServerConfig?.helpColumnTitle,
+      'HÉROES',
+    );
+    const sabTitle = resolveColumnTitle(
+      prefs.customSabotageTitle,
+      latestServerConfig?.sabotageColumnTitle,
+      'VILLANOS',
+    );
+
+    overlayHelpTitle.textContent = hlpTitle;
+    overlaySabotageTitle.textContent = sabTitle;
+
     if (!prefs.showOverlay) {
       giftsOverlay.classList.add('hidden');
       workspaceShell.classList.remove('has-side-overlay');
@@ -564,22 +578,6 @@ function bootstrapRobotCleaner3D(): void {
       workspaceShell.classList.remove('has-side-overlay');
       return;
     }
-
-    const hlpTitle = resolveColumnTitle(
-      prefs.customHelpTitle,
-      latestServerConfig?.helpColumnTitle,
-      'AYUDAS',
-      'HÉROES',
-    );
-    const sabTitle = resolveColumnTitle(
-      prefs.customSabotageTitle,
-      latestServerConfig?.sabotageColumnTitle,
-      'SABOTAJES',
-      'VILLANOS',
-    );
-
-    overlayHelpTitle.textContent = hlpTitle;
-    overlaySabotageTitle.textContent = sabTitle;
 
     const helpRules = rules.filter((r) => r.actionType === 'HELP');
     const sabotageRules = rules.filter((r) => r.actionType === 'SABOTAGE');
@@ -886,22 +884,42 @@ function bootstrapRobotCleaner3D(): void {
       return;
     }
     latestServerConfig = config;
-    if (!inputSabotageTitle.value && !prefs.customSabotageTitle) {
-      inputSabotageTitle.placeholder = resolveColumnTitle(
-        '',
-        config.sabotageColumnTitle,
-        'SABOTAJES',
-        'VILLANOS',
-      );
+
+    const serverSab = config.sabotageColumnTitle?.trim() || 'VILLANOS';
+    const serverHelp = config.helpColumnTitle?.trim() || 'HÉROES';
+
+    const sabChangedOnServer =
+      prefs.syncedServerSabotageTitle !== '' && prefs.syncedServerSabotageTitle !== serverSab;
+    const helpChangedOnServer =
+      prefs.syncedServerHelpTitle !== '' && prefs.syncedServerHelpTitle !== serverHelp;
+    const isInitialServerSync =
+      prefs.syncedServerSabotageTitle === '' && prefs.syncedServerHelpTitle === '';
+
+    if (
+      pendingForceSyncTitles ||
+      sabChangedOnServer ||
+      (isInitialServerSync && serverSab.toUpperCase() !== 'VILLANOS')
+    ) {
+      prefs.customSabotageTitle = '';
+      inputSabotageTitle.value = '';
     }
-    if (!inputHelpTitle.value && !prefs.customHelpTitle) {
-      inputHelpTitle.placeholder = resolveColumnTitle(
-        '',
-        config.helpColumnTitle,
-        'AYUDAS',
-        'HÉROES',
-      );
+    if (
+      pendingForceSyncTitles ||
+      helpChangedOnServer ||
+      (isInitialServerSync && serverHelp.toUpperCase() !== 'HÉROES')
+    ) {
+      prefs.customHelpTitle = '';
+      inputHelpTitle.value = '';
     }
+    pendingForceSyncTitles = false;
+
+    prefs.syncedServerSabotageTitle = serverSab;
+    prefs.syncedServerHelpTitle = serverHelp;
+    persistPrefs();
+
+    inputSabotageTitle.placeholder = serverSab;
+    inputHelpTitle.placeholder = serverHelp;
+
     unlockForActiveSubscription();
     updateConnectionBadge('CONNECTED');
     renderGiftsOverlay();
@@ -1278,13 +1296,19 @@ function bootstrapRobotCleaner3D(): void {
   });
 
   inputSabotageTitle.addEventListener('input', () => {
-    prefs.customSabotageTitle = inputSabotageTitle.value.slice(0, 24);
+    prefs.customSabotageTitle = inputSabotageTitle.value.slice(0, 40);
+    if (latestServerConfig?.sabotageColumnTitle?.trim()) {
+      prefs.syncedServerSabotageTitle = latestServerConfig.sabotageColumnTitle.trim();
+    }
     persistPrefs();
     renderGiftsOverlay();
   });
 
   inputHelpTitle.addEventListener('input', () => {
-    prefs.customHelpTitle = inputHelpTitle.value.slice(0, 24);
+    prefs.customHelpTitle = inputHelpTitle.value.slice(0, 40);
+    if (latestServerConfig?.helpColumnTitle?.trim()) {
+      prefs.syncedServerHelpTitle = latestServerConfig.helpColumnTitle.trim();
+    }
     persistPrefs();
     renderGiftsOverlay();
   });
@@ -1304,6 +1328,14 @@ function bootstrapRobotCleaner3D(): void {
   });
 
   btnSyncRules.addEventListener('click', () => {
+    pendingForceSyncTitles = true;
+    prefs.customSabotageTitle = '';
+    prefs.customHelpTitle = '';
+    inputSabotageTitle.value = '';
+    inputHelpTitle.value = '';
+    persistPrefs();
+    renderGiftsOverlay();
+
     if (sdkClient.getStatus() === 'CONNECTED') {
       sdkClient.requestConfig();
       btnSyncRules.textContent = '✅ Reglas sincronizadas';

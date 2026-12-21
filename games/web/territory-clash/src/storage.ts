@@ -8,6 +8,11 @@ import {
 
 const STORAGE_KEY = 'tiksync_territory_clash_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 const VALID_THEMES: ReadonlyArray<TerritoryThemeId> = ['gender', 'football', 'flags', 'anime'];
 const VALID_KITS: ReadonlyArray<FootballKitStyle> = ['club', 'national'];
 const VALID_FLAGS = new Set<string>(COUNTRY_FLAGS.map((c) => c.code));
@@ -32,6 +37,8 @@ export const DEFAULT_PREFERENCES: TerritoryPreferences = {
   showOverlay: true,
   muted: false,
   hideCornerControls: false,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
 };
 
 function sanitizeHexColor(value: unknown, fallback: string): string {
@@ -115,6 +122,16 @@ export function loadPreferences(): TerritoryPreferences {
         typeof parsed.hideCornerControls === 'boolean'
           ? parsed.hideCornerControls
           : DEFAULT_PREFERENCES.hideCornerControls,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec: sanitizeInt(
+        parsed.winTimerDurationSec,
+        DEFAULT_WIN_TIMER_DURATION_SEC,
+        MIN_WIN_TIMER_DURATION_SEC,
+        MAX_WIN_TIMER_DURATION_SEC,
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

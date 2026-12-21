@@ -5,6 +5,11 @@ import type {
 } from '@tiksync/web-sdk';
 import { GiftListAutoScroller } from './giftAutoScroll';
 import {
+  DEFAULT_WIN_TIMER_DURATION_SEC,
+  MAX_WIN_TIMER_DURATION_SEC,
+  MIN_WIN_TIMER_DURATION_SEC,
+} from './storage';
+import {
   ALL_KING_HILL_ACTIONS,
   KING_HILL_ACTIONS_META,
   resolveKingHillActionKey,
@@ -50,6 +55,9 @@ export class ClientUI {
   private isAuthorized = false;
   private recheckInFlight = false;
   private celebrationTimeout: number | null = null;
+  private centerAlertTimeout: number | null = null;
+  private interruptFlashTimeout: number | null = null;
+  private lastDisplayedCountdownSec = -1;
   private readonly giftAutoScroller = new GiftListAutoScroller(3400);
 
   // Shell y HUD superior
@@ -72,9 +80,16 @@ export class ClientUI {
   private readonly overlayLeftList = mustGetElement<HTMLDivElement>('overlay-left-list');
   private readonly overlayRightList = mustGetElement<HTMLDivElement>('overlay-right-list');
 
-  // Alertas, chat y celebración
+  // Alertas, chat, temporizador de win y celebración
   private readonly alertsStack = mustGetElement<HTMLElement>('alerts-stack');
   private readonly chatBubblesLayer = mustGetElement<HTMLDivElement>('chat-bubbles-layer');
+  private readonly winInterruptFlash = mustGetElement<HTMLDivElement>('win-interrupt-flash');
+  private readonly winCountdownOverlay = mustGetElement<HTMLDivElement>('win-countdown-overlay');
+  private readonly winCountdownValue = mustGetElement<HTMLDivElement>('win-countdown-value');
+  private readonly winCountdownBar = mustGetElement<HTMLDivElement>('win-countdown-bar');
+  private readonly centerAlert = mustGetElement<HTMLDivElement>('center-alert');
+  private readonly centerAlertTitle = mustGetElement<HTMLDivElement>('center-alert-title');
+  private readonly centerAlertSubtitle = mustGetElement<HTMLDivElement>('center-alert-subtitle');
   private readonly celebrationBanner = mustGetElement<HTMLDivElement>('celebration-banner');
   private readonly celebrationBadge = mustGetElement<HTMLDivElement>('celebration-badge');
   private readonly celebrationTitle = mustGetElement<HTMLHeadingElement>('celebration-title');
@@ -96,6 +111,13 @@ export class ClientUI {
   private readonly inputSecondsWin = mustGetElement<HTMLInputElement>('input-seconds-win');
   private readonly btnSecDec = mustGetElement<HTMLButtonElement>('btn-sec-dec');
   private readonly btnSecInc = mustGetElement<HTMLButtonElement>('btn-sec-inc');
+  private readonly chkWinTimerEnabled = mustGetElement<HTMLInputElement>('chk-win-timer-enabled');
+  private readonly inputWinTimerSec = mustGetElement<HTMLInputElement>('input-win-timer-sec');
+  private readonly btnWinTimerDec = mustGetElement<HTMLButtonElement>('btn-win-timer-dec');
+  private readonly btnWinTimerInc = mustGetElement<HTMLButtonElement>('btn-win-timer-inc');
+  private readonly winTimerPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-win-timer-preset]'),
+  );
   private readonly chkFlagComments = mustGetElement<HTMLInputElement>('chk-flag-comments');
   private readonly chkChatChallenges = mustGetElement<HTMLInputElement>('chk-chat-challenges');
   private readonly chkShowOverlay = mustGetElement<HTMLInputElement>('chk-show-overlay');
@@ -146,6 +168,7 @@ export class ClientUI {
 
   public setCheckingSubscription(): void {
     this.isAuthorized = false;
+    this.hideWinCountdownUi();
     this.workspaceShell.classList.add('subscription-locked');
     this.unauthorizedOverlay.classList.remove('hidden');
     this.unauthorizedIcon.textContent = '👑';
@@ -172,6 +195,7 @@ export class ClientUI {
   public setSubscriptionBlocked(message: string, title = 'Acceso Restringido'): void {
     this.isAuthorized = false;
     this.recheckInFlight = false;
+    this.hideWinCountdownUi();
     this.workspaceShell.classList.add('subscription-locked');
     this.panelBackdrop.classList.add('hidden');
     this.cornerControls.classList.add('hidden');
@@ -188,6 +212,7 @@ export class ClientUI {
   public setConnectionError(message: string, title = 'Error de conexión'): void {
     this.isAuthorized = false;
     this.recheckInFlight = false;
+    this.hideWinCountdownUi();
     this.workspaceShell.classList.add('subscription-locked');
     this.panelBackdrop.classList.add('hidden');
     this.cornerControls.classList.add('hidden');
@@ -251,8 +276,75 @@ export class ClientUI {
       this.hudProgressLabel.textContent = `META: ${goal} SEGUNDOS PARA +1 WIN`;
     }
 
+    // Temporizador Central de Win (oculto mientras el Rey no complete la meta)
+    if (!snapshot.isCountdownActive || !snapshot.king) {
+      if (!this.winCountdownOverlay.classList.contains('hidden')) {
+        this.winCountdownOverlay.classList.add('hidden');
+      }
+      this.winCountdownOverlay.classList.remove('urgent');
+      this.lastDisplayedCountdownSec = -1;
+    } else {
+      const secDisplay = Math.max(0, Math.ceil(snapshot.winTimerRemainingSec));
+      const barPct =
+        snapshot.winTimerDurationSec > 0
+          ? Math.max(
+              0,
+              Math.min(100, (snapshot.winTimerRemainingSec / snapshot.winTimerDurationSec) * 100),
+            )
+          : 0;
+      this.winCountdownOverlay.classList.remove('hidden');
+      this.winCountdownOverlay.classList.toggle('urgent', secDisplay <= 5);
+      this.winCountdownBar.style.width = `${barPct.toFixed(1)}%`;
+
+      if (secDisplay !== this.lastDisplayedCountdownSec) {
+        this.lastDisplayedCountdownSec = secDisplay;
+        this.winCountdownValue.textContent = `${secDisplay}s`;
+        this.winCountdownValue.classList.remove('tick-pulse');
+        void this.winCountdownValue.offsetWidth;
+        this.winCountdownValue.classList.add('tick-pulse');
+      }
+    }
+
     this.renderHallOfFame(snapshot.hallOfFame);
     this.renderActiveEffects(snapshot.activeEffects);
+  }
+
+  public hideWinCountdownUi(): void {
+    this.winCountdownOverlay.classList.add('hidden');
+    this.winCountdownOverlay.classList.remove('urgent');
+    this.winInterruptFlash.classList.add('hidden');
+    this.centerAlert.classList.add('hidden');
+    this.lastDisplayedCountdownSec = -1;
+  }
+
+  public triggerWinInterrupted(username: string): void {
+    this.winCountdownOverlay.classList.add('hidden');
+    this.winCountdownOverlay.classList.remove('urgent');
+    this.lastDisplayedCountdownSec = -1;
+
+    if (this.interruptFlashTimeout !== null) {
+      window.clearTimeout(this.interruptFlashTimeout);
+    }
+    this.winInterruptFlash.classList.add('hidden');
+    void this.winInterruptFlash.offsetWidth;
+    this.winInterruptFlash.classList.remove('hidden');
+    this.interruptFlashTimeout = window.setTimeout(() => {
+      this.winInterruptFlash.classList.add('hidden');
+      this.interruptFlashTimeout = null;
+    }, 700);
+
+    if (this.centerAlertTimeout !== null) {
+      window.clearTimeout(this.centerAlertTimeout);
+    }
+    const handle = `@${username.trim().replace(/^@+/, '') || 'espectador'}`;
+    this.centerAlert.className = 'center-alert interrupt';
+    this.centerAlertTitle.textContent = '🚨 ¡WIN INTERRUMPIDA!';
+    this.centerAlertSubtitle.textContent = `${handle} atacó el trono · ¡Defiende la colina!`;
+    void this.centerAlert.offsetWidth;
+    this.centerAlertTimeout = window.setTimeout(() => {
+      this.centerAlert.classList.add('hidden');
+      this.centerAlertTimeout = null;
+    }, 2100);
   }
 
   private renderHallOfFame(entries: HallOfFameEntry[]): void {
@@ -340,8 +432,12 @@ export class ClientUI {
    * del regalo, y nombre de la acción en GRANDE y NEGRITA.
    */
   public applySyncedConfig(config: WebGameConfigPayload): void {
-    this.overlayLeftTitle.textContent = config.sabotageColumnTitle || 'ATAQUES Y CAOS';
-    this.overlayRightTitle.textContent = config.helpColumnTitle || 'DEFENSA DEL REY';
+    const leftTitle = config.sabotageColumnTitle?.trim() || 'ATAQUES Y CAOS';
+    const rightTitle = config.helpColumnTitle?.trim() || 'DEFENSA DEL REY';
+    this.overlayLeftTitle.textContent = leftTitle;
+    this.overlayRightTitle.textContent = rightTitle;
+    this.giftsLeft.setAttribute('aria-label', leftTitle);
+    this.giftsRight.setAttribute('aria-label', rightTitle);
 
     const attackRules: WebGameRuleItem[] = [];
     const defenseRules: WebGameRuleItem[] = [];
@@ -654,6 +750,18 @@ export class ClientUI {
 
   private syncInputsFromPrefs(): void {
     this.inputSecondsWin.value = String(this.prefs.secondsToWin);
+    this.chkWinTimerEnabled.checked = this.prefs.winTimerEnabled;
+    this.inputWinTimerSec.value = String(this.prefs.winTimerDurationSec);
+    const timerDisabled = !this.prefs.winTimerEnabled;
+    this.inputWinTimerSec.disabled = timerDisabled;
+    this.btnWinTimerDec.disabled = timerDisabled;
+    this.btnWinTimerInc.disabled = timerDisabled;
+    for (const btn of this.winTimerPresetButtons) {
+      const presetVal = Number.parseInt(btn.dataset.winTimerPreset ?? '', 10);
+      btn.disabled = timerDisabled;
+      btn.classList.toggle('active', !timerDisabled && presetVal === this.prefs.winTimerDurationSec);
+    }
+
     this.chkFlagComments.checked = this.prefs.flagCommentsEnabled;
     this.chkChatChallenges.checked = this.prefs.chatCountryChallenges;
     this.chkShowOverlay.checked = this.prefs.showOverlay;
@@ -731,6 +839,39 @@ export class ClientUI {
         if (Number.isFinite(val)) setSecondsToWin(val);
       });
     });
+
+    // Temporizador de Suspenso (Win Countdown)
+    const setWinTimerDuration = (val: number): void => {
+      this.prefs.winTimerDurationSec = Math.max(
+        MIN_WIN_TIMER_DURATION_SEC,
+        Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(val) || DEFAULT_WIN_TIMER_DURATION_SEC),
+      );
+      this.emitPrefsChange();
+    };
+
+    this.chkWinTimerEnabled.addEventListener('change', () => {
+      this.prefs.winTimerEnabled = this.chkWinTimerEnabled.checked;
+      this.emitPrefsChange();
+    });
+
+    this.btnWinTimerDec.addEventListener('click', () =>
+      setWinTimerDuration(this.prefs.winTimerDurationSec - 1),
+    );
+    this.btnWinTimerInc.addEventListener('click', () =>
+      setWinTimerDuration(this.prefs.winTimerDurationSec + 1),
+    );
+    this.inputWinTimerSec.addEventListener('change', () => {
+      const parsed = Number.parseInt(this.inputWinTimerSec.value, 10);
+      if (Number.isFinite(parsed)) setWinTimerDuration(parsed);
+      else this.syncInputsFromPrefs();
+    });
+
+    for (const btn of this.winTimerPresetButtons) {
+      btn.addEventListener('click', () => {
+        const val = Number.parseInt(btn.dataset.winTimerPreset ?? '', 10);
+        if (Number.isFinite(val) && val > 0) setWinTimerDuration(val);
+      });
+    }
 
     // Toggles de banderas, overlays y sonido
     this.chkFlagComments.addEventListener('change', () => {

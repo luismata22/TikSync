@@ -45,6 +45,14 @@ export interface StreamerPreferences {
   showOverlay: boolean;
   muted: boolean;
   hideCornerControls: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+}
+
+export interface WinInterruptedPayload {
+  interruptedTeam: TeamId;
+  interruptedLabel: string;
+  interruptorName: string;
 }
 
 export interface ArenaEngineSnapshot {
@@ -60,6 +68,12 @@ export interface ArenaEngineSnapshot {
   roundNumber: number;
   leader: TeamId | 0;
   isCelebrating: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
+  pendingWinner: TeamId | null;
+  pendingWinnerLabel: string | null;
 }
 
 export interface RoundVictoryPayload {

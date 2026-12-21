@@ -166,6 +166,8 @@ export interface ViewerAttribution {
 
 export interface StreamerPreferences {
   secondsToWin: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   flagCommentsEnabled: boolean;
   chatCountryChallenges: boolean;
   showOverlay: boolean;
@@ -210,6 +212,10 @@ export interface KingSnapshot {
 export interface KingHillHudSnapshot {
   king: KingSnapshot | null;
   secondsToWin: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   totalWinsAwarded: number;
   dethronesCount: number;
   hallOfFame: HallOfFameEntry[];

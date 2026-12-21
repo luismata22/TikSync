@@ -15,6 +15,7 @@ import type {
 export interface KingHillEngineCallbacks {
   onHudUpdate: (snapshot: KingHillHudSnapshot) => void;
   onWinCelebration: (payload: WinCelebrationPayload) => void;
+  onWinInterrupted?: (username: string) => void;
 }
 
 interface ActiveKingState {
@@ -215,6 +216,11 @@ export class KingHillEngine {
   private readonly viewerCountries = new Map<string, CountryBadge>();
   private readonly recentChatViewers: ViewerAttribution[] = [];
 
+  // Temporizador de Suspenso (Win Countdown)
+  private isCountdownActive = false;
+  private winTimerRemainingSec = 0;
+  private lastCountdownWholeSecond = -1;
+
   // Entidades dinámicas de física y efectos
   private projectileSeq = 1;
   private readonly projectiles: AttackProjectile[] = [];
@@ -313,14 +319,35 @@ export class KingHillEngine {
 
   public setSubscriptionLocked(locked: boolean): void {
     this.subscriptionLocked = locked;
+    if (locked && this.isCountdownActive) {
+      this.cancelWinCountdown();
+      this.emitHudSnapshot();
+    }
   }
 
   public applyPreferences(next: StreamerPreferences): void {
     this.prefs = { ...next };
+
+    if (this.isCountdownActive) {
+      if (!this.prefs.winTimerEnabled) {
+        this.cancelWinCountdown();
+        if (this.king) {
+          this.awardKingVictory();
+          return;
+        }
+      } else if (!this.king || this.king.reignSeconds < this.prefs.secondsToWin) {
+        this.cancelWinCountdown();
+      } else if (this.winTimerRemainingSec > this.prefs.winTimerDurationSec) {
+        this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+        this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+      }
+    }
+
     this.emitHudSnapshot();
   }
 
   public resetRound(): void {
+    this.cancelWinCountdown();
     if (this.king) {
       this.launchFlyingAvatar(
         this.king.username,
@@ -339,6 +366,7 @@ export class KingHillEngine {
   }
 
   public resetHallOfFame(): void {
+    this.cancelWinCountdown();
     this.hallOfFame.clear();
     this.totalWinsAwarded = 0;
     this.dethronesCount = 0;
@@ -506,7 +534,7 @@ export class KingHillEngine {
       }
 
       case 'EARTHQUAKE_RESET': {
-        this.triggerEarthquakeReset(geom);
+        this.triggerEarthquakeReset(geom, viewer.username);
         break;
       }
 
@@ -517,6 +545,9 @@ export class KingHillEngine {
           this.spawnBurst(geom.cx, geom.kingY, 24, '#7dd3fc', 'snowflake');
           this.sound.playFreeze();
           break;
+        }
+        if (this.isCountdownActive) {
+          this.interruptWinCountdown(viewer.username, true);
         }
         this.king.freezeTimer = Math.max(this.king.freezeTimer, duration);
         this.addShockwave(geom.cx, geom.kingY, geom.avatarR * 2.6, '#38bdf8', 5);
@@ -716,6 +747,11 @@ export class KingHillEngine {
       return;
     }
 
+    const wasCountdown = this.isCountdownActive;
+    if (wasCountdown) {
+      this.interruptWinCountdown(viewer.username, false);
+    }
+
     if (this.king) {
       this.dethronesCount += 1;
       const hadShield = this.king.shieldCharges > 0;
@@ -728,10 +764,13 @@ export class KingHillEngine {
       );
     }
 
-    this.crownNewKing(viewer, bonusSec, `⚡ SUPER KO! +${Math.round(bonusSec)}s`);
+    const effectiveBonus = wasCountdown
+      ? Math.min(bonusSec, Math.max(0, this.prefs.secondsToWin - 4))
+      : bonusSec;
+    this.crownNewKing(viewer, effectiveBonus, `⚡ SUPER KO! +${Math.round(effectiveBonus)}s`);
   }
 
-  private triggerEarthquakeReset(geom: ArenaGeometry): void {
+  private triggerEarthquakeReset(geom: ArenaGeometry, interrupterUsername = 'espectador'): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, 24);
     this.screenFlashColor = '#ef4444';
     this.screenFlashAlpha = 0.32;
@@ -742,6 +781,10 @@ export class KingHillEngine {
     this.addShockwave(geom.cx, geom.podiumTopY, geom.podiumW * 1.4, '#f97316', 5);
     this.spawnBurst(geom.cx, geom.podiumTopY, 42, '#f97316', 'spark');
     this.spawnBurst(geom.cx, geom.podiumTopY, 26, '#fbbf24', 'circle');
+
+    if (this.isCountdownActive) {
+      this.interruptWinCountdown(interrupterUsername, false);
+    }
 
     if (this.king) {
       this.dethronesCount += 1;
@@ -867,6 +910,11 @@ export class KingHillEngine {
     }
 
     // Impacto exitoso: destronar al rey anterior (si existía) y coronar al atacante
+    const wasCountdown = this.isCountdownActive;
+    if (wasCountdown) {
+      this.interruptWinCountdown(attacker.username, false);
+    }
+
     const prevKingTime = this.king ? this.king.reignSeconds : 0;
     const hitDir = proj.startX < geom.cx ? 1 : -1;
 
@@ -893,7 +941,10 @@ export class KingHillEngine {
     );
 
     if (proj.kind === 'steal') {
-      const stolenSec = Math.min(prevKingTime, proj.stealAmountSec);
+      const maxInitialAfterInterrupt = Math.max(0, this.prefs.secondsToWin - 4);
+      const stolenSec = wasCountdown
+        ? Math.min(prevKingTime, proj.stealAmountSec, maxInitialAfterInterrupt)
+        : Math.min(prevKingTime, proj.stealAmountSec);
       this.sound.playSteal();
       const label =
         stolenSec >= 0.5
@@ -931,6 +982,54 @@ export class KingHillEngine {
   private checkKingWin(): void {
     if (!this.king) return;
     if (this.king.reignSeconds < this.prefs.secondsToWin) return;
+
+    this.king.reignSeconds = this.prefs.secondsToWin;
+
+    if (this.prefs.winTimerEnabled) {
+      if (!this.isCountdownActive) {
+        this.startWinCountdown();
+      }
+    } else {
+      this.awardKingVictory();
+    }
+  }
+
+  private startWinCountdown(): void {
+    this.isCountdownActive = true;
+    this.winTimerRemainingSec = this.prefs.winTimerDurationSec;
+    this.lastCountdownWholeSecond = Math.ceil(this.winTimerRemainingSec);
+    this.sound.playCountdownStart();
+    this.emitHudSnapshot();
+  }
+
+  private cancelWinCountdown(): void {
+    this.isCountdownActive = false;
+    this.winTimerRemainingSec = 0;
+    this.lastCountdownWholeSecond = -1;
+  }
+
+  private interruptWinCountdown(interrupterUsername: string, knockbackReignIfStillKing: boolean): void {
+    if (!this.isCountdownActive) return;
+    this.cancelWinCountdown();
+    this.sound.playWinInterrupted();
+    this.shakeIntensity = Math.max(this.shakeIntensity, 16);
+
+    if (knockbackReignIfStillKing && this.king) {
+      const knockbackSec = Math.min(5, Math.max(3, Math.round(this.prefs.secondsToWin * 0.1)));
+      this.king.reignSeconds = Math.max(
+        0,
+        Math.min(this.king.reignSeconds, this.prefs.secondsToWin - knockbackSec),
+      );
+      this.king.lastUrgentSecond = Math.ceil(this.prefs.secondsToWin - this.king.reignSeconds) + 1;
+    }
+
+    this.callbacks.onWinInterrupted?.(interrupterUsername);
+    this.emitHudSnapshot();
+  }
+
+  private awardKingVictory(): void {
+    this.cancelWinCountdown();
+    if (!this.king) return;
 
     const winner = this.king;
     const key = winner.username.toLowerCase();
@@ -1029,7 +1128,19 @@ export class KingHillEngine {
       if (this.king.doubleTimeTimer > 0) {
         this.king.doubleTimeTimer = Math.max(0, this.king.doubleTimeTimer - dt);
       }
-      if (this.king.freezeTimer > 0) {
+      if (this.isCountdownActive) {
+        // Mantener al Rey en el umbral mientras corre el Temporizador de Suspenso
+        this.king.reignSeconds = this.prefs.secondsToWin;
+        this.winTimerRemainingSec = Math.max(0, this.winTimerRemainingSec - dt);
+        const wholeSec = Math.ceil(this.winTimerRemainingSec);
+        if (wholeSec > 0 && wholeSec !== this.lastCountdownWholeSecond) {
+          this.lastCountdownWholeSecond = wholeSec;
+          this.sound.playCountdownTick(wholeSec <= 5);
+        }
+        if (this.winTimerRemainingSec <= 0) {
+          this.awardKingVictory();
+        }
+      } else if (this.king.freezeTimer > 0) {
         this.king.freezeTimer = Math.max(0, this.king.freezeTimer - dt);
         if (Math.random() < dt * 8) {
           this.particles.push({
@@ -1086,7 +1197,11 @@ export class KingHillEngine {
         this.king.armorTimer = Math.max(0, this.king.armorTimer - dt);
       }
 
-      this.checkKingWin();
+      if (!this.isCountdownActive) {
+        this.checkKingWin();
+      }
+    } else if (this.isCountdownActive) {
+      this.cancelWinCountdown();
     }
 
     // Proyectiles en vuelo hacia el podio
@@ -1267,6 +1382,10 @@ export class KingHillEngine {
           }
         : null,
       secondsToWin: this.prefs.secondsToWin,
+      winTimerEnabled: this.prefs.winTimerEnabled,
+      winTimerDurationSec: this.prefs.winTimerDurationSec,
+      isCountdownActive: this.isCountdownActive,
+      winTimerRemainingSec: this.isCountdownActive ? this.winTimerRemainingSec : 0,
       totalWinsAwarded: this.totalWinsAwarded,
       dethronesCount: this.dethronesCount,
       hallOfFame: sortedHof.slice(0, 5),

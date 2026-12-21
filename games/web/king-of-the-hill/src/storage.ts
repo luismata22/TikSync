@@ -2,8 +2,15 @@ import type { StreamerPreferences } from './types';
 
 const STORAGE_KEY = 'tiksync_king_of_the_hill_prefs_v1';
 
+export const DEFAULT_WIN_TIMER_ENABLED = true;
+export const DEFAULT_WIN_TIMER_DURATION_SEC = 15;
+export const MIN_WIN_TIMER_DURATION_SEC = 3;
+export const MAX_WIN_TIMER_DURATION_SEC = 120;
+
 export const DEFAULT_PREFERENCES: StreamerPreferences = {
   secondsToWin: 60,
+  winTimerEnabled: DEFAULT_WIN_TIMER_ENABLED,
+  winTimerDurationSec: DEFAULT_WIN_TIMER_DURATION_SEC,
   flagCommentsEnabled: true,
   chatCountryChallenges: false,
   showOverlay: true,
@@ -21,6 +28,17 @@ export function loadPreferences(): StreamerPreferences {
         typeof parsed.secondsToWin === 'number' && Number.isFinite(parsed.secondsToWin)
           ? Math.max(10, Math.min(600, Math.round(parsed.secondsToWin)))
           : DEFAULT_PREFERENCES.secondsToWin,
+      winTimerEnabled:
+        typeof parsed.winTimerEnabled === 'boolean'
+          ? parsed.winTimerEnabled
+          : DEFAULT_WIN_TIMER_ENABLED,
+      winTimerDurationSec:
+        typeof parsed.winTimerDurationSec === 'number' && Number.isFinite(parsed.winTimerDurationSec)
+          ? Math.max(
+              MIN_WIN_TIMER_DURATION_SEC,
+              Math.min(MAX_WIN_TIMER_DURATION_SEC, Math.round(parsed.winTimerDurationSec)),
+            )
+          : DEFAULT_WIN_TIMER_DURATION_SEC,
       flagCommentsEnabled:
         typeof parsed.flagCommentsEnabled === 'boolean'
           ? parsed.flagCommentsEnabled

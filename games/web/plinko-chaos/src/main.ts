@@ -94,6 +94,9 @@ function bootstrapPlinkoChaos(): void {
     onGoalReached: (payload) => {
       ui.showGoalCelebration(payload);
     },
+    onWinInterrupted: (username) => {
+      ui.triggerWinInterrupted(username);
+    },
   });
 
   ui = new ClientUI(prefs, {
@@ -117,6 +120,7 @@ function bootstrapPlinkoChaos(): void {
     },
     onResetSession: () => {
       sound.unlock();
+      ui.hideWinCountdownOverlays();
       prefs.wins = 0;
       savePreferences(prefs);
       engine.resetSession();

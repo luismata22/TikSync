@@ -144,6 +144,10 @@ export class ActionHandlers {
       }
     }
 
+    if (meta.category === 'sabotage') {
+      this.engine.notifySabotageAction(viewer.username);
+    }
+
     this.callbacks.onActionAlert({
       actionKey,
       category: meta.category,

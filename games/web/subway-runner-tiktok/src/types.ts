@@ -178,6 +178,8 @@ export interface StreamerPreferences {
   targetDistance: number;
   targetWins: number;
   wins: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   initialSpeed: number;
   difficultyRamp: number;
   characterSkin: CharacterSkinId;
@@ -227,6 +229,10 @@ export interface RunnerHudSnapshot {
   lane: LaneIndex;
   isFlying: boolean;
   isStumbled: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectHudItem[];
 }
 

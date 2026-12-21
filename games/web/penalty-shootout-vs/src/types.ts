@@ -385,6 +385,10 @@ export interface PenaltyHudSnapshot {
   saves: number;
   wins: number;
   streak: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectView[];
   topScorers: LeaderboardEntry[];
 }
@@ -411,6 +415,8 @@ export interface WinCelebrationPayload {
 export interface StreamerPreferences {
   goalsPerWin: number;
   wins: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   themeId: StadiumThemeId;
   chatEnabled: boolean;
   anyCommentShoots: boolean;

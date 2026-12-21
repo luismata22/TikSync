@@ -225,10 +225,15 @@ export interface LeaderboardEntry {
 export interface PlinkoHudSnapshot {
   wins: number;
   targetWins: number;
+  roundsWon: number;
   streak: number;
   bestStreak: number;
   multiplier: number;
   activeBalls: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectView[];
   topViewers: LeaderboardEntry[];
 }
@@ -248,12 +253,15 @@ export interface ActionAlertPayload {
 export interface GoalReachedPayload {
   wins: number;
   targetWins: number;
+  roundsWon: number;
   topViewer: LeaderboardEntry | null;
 }
 
 export interface StreamerPreferences {
   targetWins: number;
   wins: number;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
   boardSize: BoardSizePreset;
   autoChatBalls: boolean;
   showOverlay: boolean;

@@ -145,6 +145,10 @@ export interface ViewerAttribution {
 export interface StreamerPreferences {
   /** Altura de la cima para conseguir +1 WIN (metros) */
   targetHeight: number;
+  /** Activar temporizador de suspenso al llegar a la cima */
+  winTimerEnabled: boolean;
+  /** Duración en segundos del temporizador de suspenso (3..120) */
+  winTimerDurationSec: number;
   /** Velocidad base de subida de la lava (metros por segundo) */
   lavaBaseSpeed: number;
   /** Velocidad base del escalador (metros por segundo) */
@@ -169,6 +173,8 @@ export interface StreamerPreferences {
 
 export const DEFAULT_PREFERENCES: StreamerPreferences = {
   targetHeight: 1000,
+  winTimerEnabled: true,
+  winTimerDurationSec: 15,
   lavaBaseSpeed: 6.5,
   climberBaseSpeed: 9.2,
   maxLives: 1,
@@ -206,6 +212,10 @@ export interface LavaHudSnapshot {
   maxLives: number;
   heatShieldCharges: number;
   isAutoMode: boolean;
+  winTimerEnabled: boolean;
+  winTimerDurationSec: number;
+  isCountdownActive: boolean;
+  winTimerRemainingSec: number;
   activeEffects: ActiveEffectView[];
 }
 
