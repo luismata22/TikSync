@@ -221,6 +221,9 @@ function bootstrapVersusArena(): void {
   let recheckCooldownSec = 0;
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
+  let localColumnTitlesOverride = false;
+  let lastSyncedSabotageTitle = '';
+  let lastSyncedHelpTitle = '';
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
   let interruptFlashHideTimeout: number | null = null;
@@ -281,15 +284,19 @@ function bootstrapVersusArena(): void {
     simColLabel1.textContent = `Acciones ${l1}`;
     simColLabel2.textContent = `Acciones ${l2}`;
 
+    const serverT1 = latestServerConfig?.sabotageColumnTitle?.trim() ?? '';
+    const serverT2 = latestServerConfig?.helpColumnTitle?.trim() ?? '';
     const t1Header =
-      latestServerConfig?.sabotageColumnTitle &&
-      latestServerConfig.sabotageColumnTitle.toUpperCase() !== 'SABOTAJES'
-        ? latestServerConfig.sabotageColumnTitle
+      !localColumnTitlesOverride &&
+      serverT1.length > 0 &&
+      serverT1.toUpperCase() !== 'SABOTAJES'
+        ? serverT1
         : l1;
     const t2Header =
-      latestServerConfig?.helpColumnTitle &&
-      latestServerConfig.helpColumnTitle.toUpperCase() !== 'AYUDAS'
-        ? latestServerConfig.helpColumnTitle
+      !localColumnTitlesOverride &&
+      serverT2.length > 0 &&
+      serverT2.toUpperCase() !== 'AYUDAS'
+        ? serverT2
         : l2;
 
     overlayTeam1Title.textContent = t1Header;
@@ -920,6 +927,16 @@ function bootstrapVersusArena(): void {
       lockForInactiveSubscription('SUBSCRIPTION_REQUIRED');
       return;
     }
+    const nextServerSab = config.sabotageColumnTitle?.trim() ?? '';
+    const nextServerHelp = config.helpColumnTitle?.trim() ?? '';
+    const serverTitlesChanged =
+      (lastSyncedSabotageTitle !== '' && lastSyncedSabotageTitle !== nextServerSab) ||
+      (lastSyncedHelpTitle !== '' && lastSyncedHelpTitle !== nextServerHelp);
+    if (serverTitlesChanged) {
+      localColumnTitlesOverride = false;
+    }
+    lastSyncedSabotageTitle = nextServerSab;
+    lastSyncedHelpTitle = nextServerHelp;
     latestServerConfig = config;
     unlockForActiveSubscription();
     updateConnectionUi('CONNECTED');
@@ -1082,6 +1099,7 @@ function bootstrapVersusArena(): void {
         prefs.team1Color = '#ef4444';
         prefs.team2Color = '#1e90ff';
       }
+      localColumnTitlesOverride = true;
       syncPanelInputs();
       commitPreferences();
     });
@@ -1094,6 +1112,7 @@ function bootstrapVersusArena(): void {
     if (meta) {
       prefs.team1Label = meta.shortName;
       inputTeam1Label.value = prefs.team1Label;
+      localColumnTitlesOverride = true;
     }
     commitPreferences();
   });
@@ -1105,6 +1124,7 @@ function bootstrapVersusArena(): void {
     if (meta) {
       prefs.team2Label = meta.shortName;
       inputTeam2Label.value = prefs.team2Label;
+      localColumnTitlesOverride = true;
     }
     commitPreferences();
   });
@@ -1126,6 +1146,7 @@ function bootstrapVersusArena(): void {
         prefs.team2Label = m2.shortName;
         prefs.team2Color = m2.accentColor;
       }
+      localColumnTitlesOverride = true;
       syncPanelInputs();
       commitPreferences();
     });
@@ -1169,6 +1190,7 @@ function bootstrapVersusArena(): void {
         prefs.team1Color = '#ff2e5b';
         prefs.team2Color = '#1e90ff';
       }
+      localColumnTitlesOverride = true;
       syncPanelInputs();
       commitPreferences();
     });
@@ -1179,6 +1201,7 @@ function bootstrapVersusArena(): void {
     const val = inputTeam1Label.value.trim().slice(0, 18);
     if (val.length > 0) {
       prefs.team1Label = val;
+      localColumnTitlesOverride = true;
       commitPreferences();
     }
   });
@@ -1187,6 +1210,7 @@ function bootstrapVersusArena(): void {
     const val = inputTeam2Label.value.trim().slice(0, 18);
     if (val.length > 0) {
       prefs.team2Label = val;
+      localColumnTitlesOverride = true;
       commitPreferences();
     }
   });
@@ -1353,6 +1377,8 @@ function bootstrapVersusArena(): void {
 
   btnSyncRules.addEventListener('click', () => {
     if (!isSubscriptionAuthorized) return;
+    localColumnTitlesOverride = false;
+    applyThemeAndLabels();
     if (sdkClient.getStatus() === 'CONNECTED') {
       sdkClient.requestConfig();
       btnSyncRules.textContent = '✅ Reglas sincronizadas';

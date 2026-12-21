@@ -201,6 +201,9 @@ function bootstrapTowerBattle(): void {
   let recheckCooldownSec = 0;
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
+  let localColumnTitlesOverride = false;
+  let lastSyncedSabotageTitle = '';
+  let lastSyncedHelpTitle = '';
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
   let interruptFlashHideTimeout: number | null = null;
@@ -243,15 +246,19 @@ function bootstrapTowerBattle(): void {
     simColLabel1.textContent = `Regalos Equipo ${l1}`;
     simColLabel2.textContent = `Regalos Equipo ${l2}`;
 
+    const serverT1 = latestServerConfig?.sabotageColumnTitle?.trim() ?? '';
+    const serverT2 = latestServerConfig?.helpColumnTitle?.trim() ?? '';
     const t1Header =
-      latestServerConfig?.sabotageColumnTitle &&
-      latestServerConfig.sabotageColumnTitle.toUpperCase() !== 'SABOTAJES'
-        ? latestServerConfig.sabotageColumnTitle
+      !localColumnTitlesOverride &&
+      serverT1.length > 0 &&
+      serverT1.toUpperCase() !== 'SABOTAJES'
+        ? serverT1
         : `EQUIPO ${l1}`;
     const t2Header =
-      latestServerConfig?.helpColumnTitle &&
-      latestServerConfig.helpColumnTitle.toUpperCase() !== 'AYUDAS'
-        ? latestServerConfig.helpColumnTitle
+      !localColumnTitlesOverride &&
+      serverT2.length > 0 &&
+      serverT2.toUpperCase() !== 'AYUDAS'
+        ? serverT2
         : `EQUIPO ${l2}`;
 
     overlayTeam1Title.textContent = t1Header;
@@ -844,6 +851,16 @@ function bootstrapTowerBattle(): void {
       lockForInactiveSubscription('SUBSCRIPTION_REQUIRED');
       return;
     }
+    const nextServerSab = config.sabotageColumnTitle?.trim() ?? '';
+    const nextServerHelp = config.helpColumnTitle?.trim() ?? '';
+    const serverTitlesChanged =
+      (lastSyncedSabotageTitle !== '' && lastSyncedSabotageTitle !== nextServerSab) ||
+      (lastSyncedHelpTitle !== '' && lastSyncedHelpTitle !== nextServerHelp);
+    if (serverTitlesChanged) {
+      localColumnTitlesOverride = false;
+    }
+    lastSyncedSabotageTitle = nextServerSab;
+    lastSyncedHelpTitle = nextServerHelp;
     latestServerConfig = config;
     unlockForActiveSubscription();
     updateConnectionUi('CONNECTED');
@@ -973,6 +990,7 @@ function bootstrapTowerBattle(): void {
     const val = inputTeam1Label.value.trim().slice(0, 18);
     if (val.length > 0) {
       prefs.team1Label = val;
+      localColumnTitlesOverride = true;
       commitPreferences();
     }
   });
@@ -981,6 +999,7 @@ function bootstrapTowerBattle(): void {
     const val = inputTeam2Label.value.trim().slice(0, 18);
     if (val.length > 0) {
       prefs.team2Label = val;
+      localColumnTitlesOverride = true;
       commitPreferences();
     }
   });
@@ -1144,6 +1163,8 @@ function bootstrapTowerBattle(): void {
   });
 
   btnSyncRules.addEventListener('click', () => {
+    localColumnTitlesOverride = false;
+    applyThemeAndLabels();
     if (sdkClient.getStatus() === 'CONNECTED') {
       sdkClient.requestConfig();
       btnSyncRules.textContent = '✅ Reglas sincronizadas';

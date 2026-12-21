@@ -33,6 +33,8 @@ export const DEFAULT_PREFERENCES: StreamerGamePreferences = {
   hideCornerControls: false,
   customSabotageTitle: '',
   customHelpTitle: '',
+  syncedServerSabotageTitle: '',
+  syncedServerHelpTitle: '',
   muted: false,
   autoMode: true,
 };
@@ -101,10 +103,18 @@ export function loadStreamerPreferences(): StreamerGamePreferences {
           : DEFAULT_PREFERENCES.hideCornerControls,
       customSabotageTitle:
         typeof parsed.customSabotageTitle === 'string'
-          ? parsed.customSabotageTitle.slice(0, 24)
+          ? parsed.customSabotageTitle.slice(0, 40)
           : '',
       customHelpTitle:
-        typeof parsed.customHelpTitle === 'string' ? parsed.customHelpTitle.slice(0, 24) : '',
+        typeof parsed.customHelpTitle === 'string' ? parsed.customHelpTitle.slice(0, 40) : '',
+      syncedServerSabotageTitle:
+        typeof parsed.syncedServerSabotageTitle === 'string'
+          ? parsed.syncedServerSabotageTitle.slice(0, 40)
+          : '',
+      syncedServerHelpTitle:
+        typeof parsed.syncedServerHelpTitle === 'string'
+          ? parsed.syncedServerHelpTitle.slice(0, 40)
+          : '',
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_PREFERENCES.muted,
       autoMode:
         typeof parsed.autoMode === 'boolean' ? parsed.autoMode : DEFAULT_PREFERENCES.autoMode,

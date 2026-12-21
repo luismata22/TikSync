@@ -35,6 +35,26 @@ export type WebGameHandshakeOutcome =
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * Títulos por defecto de las columnas laterales de cada juego cuando el streamer
+ * aún no los ha personalizado en el panel web.
+ */
+export function getDefaultColumnTitlesForGame(gameSlug: string): {
+  sabotageColumnTitle: string;
+  helpColumnTitle: string;
+} {
+  switch (gameSlug.trim().toLowerCase()) {
+    case 'robot-cleaner-3d':
+      return { sabotageColumnTitle: 'VILLANOS', helpColumnTitle: 'HÉROES' };
+    case 'penalty-shootout-vs':
+      return { sabotageColumnTitle: 'DEFENSA', helpColumnTitle: 'ATAQUE' };
+    case 'king-of-the-hill':
+      return { sabotageColumnTitle: 'ATAQUES Y CAOS', helpColumnTitle: 'DEFENSA DEL REY' };
+    default:
+      return { sabotageColumnTitle: 'SABOTAJES', helpColumnTitle: 'AYUDAS' };
+  }
+}
+
 function safeApiKeyEquals(expected: string, provided: string): boolean {
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(provided, 'utf8');
@@ -933,6 +953,12 @@ export class WebGameBridgeService {
       };
     });
 
+    const defaultTitles = getDefaultColumnTitlesForGame(game.slug);
+    const sabotageColumnTitle =
+      customConfig?.sabotageColumnTitle?.trim() || defaultTitles.sabotageColumnTitle;
+    const helpColumnTitle =
+      customConfig?.helpColumnTitle?.trim() || defaultTitles.helpColumnTitle;
+
     return {
       authorized: true,
       config: {
@@ -944,12 +970,58 @@ export class WebGameBridgeService {
         tiktokUsername: user.tiktokUsername,
         hasActiveSubscription: true,
         isAuthorized: true,
-        sabotageColumnTitle: customConfig?.sabotageColumnTitle ?? 'SABOTAJES',
-        helpColumnTitle: customConfig?.helpColumnTitle ?? 'AYUDAS',
+        sabotageColumnTitle,
+        helpColumnTitle,
         rules,
         serverTime: new Date().toISOString(),
       },
     };
+  }
+
+  /**
+   * Resuelve un juego por UUID (`gameId`) o `gameSlug` y construye la configuración completa
+   * (incluyendo `sabotageColumnTitle`, `helpColumnTitle` y reglas activas del streamer).
+   */
+  public async buildConfigPayloadByIdentifier(
+    gameIdentifier: string,
+    userId: string,
+  ): Promise<
+    | { authorized: true; config: WebGameConfigPayload }
+    | { authorized: false; unauthorized: WebGameUnauthorizedPayload }
+  > {
+    const trimmed = gameIdentifier.trim();
+    if (!trimmed) {
+      return {
+        authorized: false,
+        unauthorized: {
+          code: 'GAME_NOT_FOUND',
+          message: 'Debes indicar el identificador o slug del juego.',
+          gameId: null,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    const game = UUID_REGEX.test(trimmed)
+      ? await prisma.game.findUnique({ where: { id: trimmed }, select: { id: true } })
+      : await prisma.game.findUnique({
+          where: { slug: trimmed.toLowerCase() },
+          select: { id: true },
+        });
+
+    if (!game) {
+      return {
+        authorized: false,
+        unauthorized: {
+          code: 'GAME_NOT_FOUND',
+          message: 'El juego solicitado no existe en TikSync.',
+          gameId: null,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    }
+
+    return this.buildConfigPayload(game.id, userId);
   }
 
   /**

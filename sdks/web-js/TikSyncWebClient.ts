@@ -223,6 +223,10 @@ export class TikSyncWebClient {
     timerId: ReturnType<typeof setTimeout>;
   } | null = null;
 
+  private configRefreshIntervalId: ReturnType<typeof setInterval> | null = null;
+  private lastAutoConfigRefreshAt = 0;
+  private browserRefreshCleanup: (() => void) | null = null;
+
   private readonly processedChatIds = new Set<string>();
   private readonly actionHandlers = new Map<string, Set<WebGameActionHandler>>();
   private readonly wildcardActionHandlers = new Set<WebGameActionHandler>();
@@ -406,6 +410,7 @@ export class TikSyncWebClient {
         return;
       }
       socketBlockHandled = true;
+      this.stopAutoConfigRefresh();
       this.subscriptionActive = false;
       this.subscriptionState = 'INACTIVE';
       this.unauthorizedInfo = payload;
@@ -475,6 +480,7 @@ export class TikSyncWebClient {
       this.subscriptionActive = true;
       this.subscriptionState = 'ACTIVE';
       this.setStatus('CONNECTED');
+      this.startAutoConfigRefresh();
       for (const listener of this.connectedListeners) {
         listener(payload);
       }
@@ -577,10 +583,16 @@ export class TikSyncWebClient {
 
   /**
    * Solicita manualmente al backend refrescar `game:config` (reglas activas y títulos de columnas).
+   * Si el socket se desconectó temporalmente (sin estar bloqueado por suscripción), intenta reconectar.
    */
   public requestConfig(): void {
     if (this.socket && this.socket.connected) {
+      this.lastAutoConfigRefreshAt = Date.now();
       this.socket.emit('game:requestConfig');
+      return;
+    }
+    if (this.status !== 'UNAUTHORIZED' && this.hasCredentials()) {
+      this.connect();
     }
   }
 
@@ -693,6 +705,7 @@ export class TikSyncWebClient {
   }
 
   public disconnect(silent = false): void {
+    this.stopAutoConfigRefresh();
     this.subscriptionActive = false;
     if (this.socket) {
       this.socket.removeAllListeners();
@@ -702,6 +715,51 @@ export class TikSyncWebClient {
     }
     if (!silent && this.status !== 'UNAUTHORIZED') {
       this.setStatus('DISCONNECTED');
+    }
+  }
+
+  private startAutoConfigRefresh(): void {
+    this.stopAutoConfigRefresh();
+
+    const triggerThrottledRefresh = (): void => {
+      if (!this.subscriptionActive || !this.socket || !this.socket.connected) return;
+      const now = Date.now();
+      if (now - this.lastAutoConfigRefreshAt < 2500) return;
+      this.lastAutoConfigRefreshAt = now;
+      this.socket.emit('game:requestConfig');
+    };
+
+    // Respaldo periódico suave (30s) para OBS Browser Source y sesiones largas
+    this.configRefreshIntervalId = setInterval(() => {
+      triggerThrottledRefresh();
+    }, 30_000);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const onVisibilityChange = (): void => {
+        if (document.visibilityState === 'visible') {
+          triggerThrottledRefresh();
+        }
+      };
+      const onFocus = (): void => {
+        triggerThrottledRefresh();
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('focus', onFocus);
+      this.browserRefreshCleanup = () => {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('focus', onFocus);
+      };
+    }
+  }
+
+  private stopAutoConfigRefresh(): void {
+    if (this.configRefreshIntervalId !== null) {
+      clearInterval(this.configRefreshIntervalId);
+      this.configRefreshIntervalId = null;
+    }
+    if (this.browserRefreshCleanup) {
+      this.browserRefreshCleanup();
+      this.browserRefreshCleanup = null;
     }
   }
 

@@ -11,6 +11,10 @@ import { realtimeHub } from '../realtime/socket.js';
 import { evaluatePlanDiscount } from '../services/discountService.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { subscriptionService } from '../services/subscriptionService.js';
+import {
+  getDefaultColumnTitlesForGame,
+  webGameBridgeService,
+} from '../services/webGameBridge.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const gamesRouter = Router();
@@ -218,6 +222,8 @@ gamesRouter.get(
       throw new AppError(404, 'Juego no encontrado o deshabilitado.', 'GAME_NOT_FOUND');
     }
 
+    const defaultTitles = getDefaultColumnTitlesForGame(game.slug);
+
     const [config, mappings] = await Promise.all([
       prisma.streamerGameConfig.upsert({
         where: {
@@ -230,8 +236,8 @@ gamesRouter.get(
         create: {
           userId: user.id,
           gameId: game.id,
-          sabotageColumnTitle: 'SABOTAJES',
-          helpColumnTitle: 'AYUDAS',
+          sabotageColumnTitle: defaultTitles.sabotageColumnTitle,
+          helpColumnTitle: defaultTitles.helpColumnTitle,
         },
       }),
       prisma.eventMapping.findMany({
@@ -250,6 +256,41 @@ gamesRouter.get(
         queueSize: eventQueueService.getSizeForUser(user.id, game.id),
         config,
         mappings,
+      },
+    });
+  }),
+);
+
+/**
+ * GET /api/games/:gameId/config
+ * Devuelve la configuración sincronizada de un juego (por `gameId` UUID o `gameSlug`)
+ * incluyendo explícitamente `helpColumnTitle`, `sabotageColumnTitle` y reglas activas del streamer.
+ */
+gamesRouter.get(
+  '/:gameId/config',
+  asyncHandler(async (req, res) => {
+    const user = getAuthUser(res);
+    const gameIdentifier = requireRouteParam(req.params['gameId'], 'gameId');
+
+    const result = await webGameBridgeService.buildConfigPayloadByIdentifier(
+      gameIdentifier,
+      user.id,
+    );
+
+    if (!result.authorized) {
+      const status =
+        result.unauthorized.code === 'GAME_NOT_FOUND' ||
+        result.unauthorized.code === 'USER_NOT_FOUND'
+          ? 404
+          : 403;
+      throw new AppError(status, result.unauthorized.message, result.unauthorized.code);
+    }
+
+    res.json({
+      ...result.config,
+      config: {
+        sabotageColumnTitle: result.config.sabotageColumnTitle,
+        helpColumnTitle: result.config.helpColumnTitle,
       },
     });
   }),
@@ -280,7 +321,7 @@ gamesRouter.patch(
       where: {
         userId_gameId: {
           userId: user.id,
-          gameId,
+          gameId: game.id,
         },
       },
       update: {
@@ -289,13 +330,13 @@ gamesRouter.patch(
       },
       create: {
         userId: user.id,
-        gameId,
+        gameId: game.id,
         sabotageColumnTitle: input.sabotageColumnTitle,
         helpColumnTitle: input.helpColumnTitle,
       },
     });
 
-    void realtimeHub.emitWebGameConfig(user.id, gameId);
+    await realtimeHub.emitWebGameConfig(user.id, game.id);
     res.json({ config });
   }),
 );

@@ -198,6 +198,9 @@ function bootstrapTerritoryClash(): void {
   let recheckCooldownSec = 0;
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
+  let localColumnTitlesOverride = false;
+  let lastSyncedSabotageTitle = '';
+  let lastSyncedHelpTitle = '';
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
   let interruptFlashHideTimeout: number | null = null;
@@ -256,15 +259,19 @@ function bootstrapTerritoryClash(): void {
     simColLabelLeft.textContent = `Acciones ${leftNameUp}`;
     simColLabelRight.textContent = `Acciones ${rightNameUp}`;
 
+    const serverLeft = latestServerConfig?.sabotageColumnTitle?.trim() ?? '';
+    const serverRight = latestServerConfig?.helpColumnTitle?.trim() ?? '';
     const leftHeader =
-      latestServerConfig?.sabotageColumnTitle &&
-      latestServerConfig.sabotageColumnTitle.toUpperCase() !== 'SABOTAJES'
-        ? latestServerConfig.sabotageColumnTitle
+      !localColumnTitlesOverride &&
+      serverLeft.length > 0 &&
+      serverLeft.toUpperCase() !== 'SABOTAJES'
+        ? serverLeft
         : leftNameUp;
     const rightHeader =
-      latestServerConfig?.helpColumnTitle &&
-      latestServerConfig.helpColumnTitle.toUpperCase() !== 'AYUDAS'
-        ? latestServerConfig.helpColumnTitle
+      !localColumnTitlesOverride &&
+      serverRight.length > 0 &&
+      serverRight.toUpperCase() !== 'AYUDAS'
+        ? serverRight
         : rightNameUp;
 
     overlayLeftTitle.textContent = leftHeader;
@@ -901,6 +908,16 @@ function bootstrapTerritoryClash(): void {
       lockForInactiveSubscription('SUBSCRIPTION_REQUIRED');
       return;
     }
+    const nextServerSab = config.sabotageColumnTitle?.trim() ?? '';
+    const nextServerHelp = config.helpColumnTitle?.trim() ?? '';
+    const serverTitlesChanged =
+      (lastSyncedSabotageTitle !== '' && lastSyncedSabotageTitle !== nextServerSab) ||
+      (lastSyncedHelpTitle !== '' && lastSyncedHelpTitle !== nextServerHelp);
+    if (serverTitlesChanged) {
+      localColumnTitlesOverride = false;
+    }
+    lastSyncedSabotageTitle = nextServerSab;
+    lastSyncedHelpTitle = nextServerHelp;
     latestServerConfig = config;
     unlockForActiveSubscription();
     applyThemeAndLabels();
@@ -1006,6 +1023,7 @@ function bootstrapTerritoryClash(): void {
       prefs.leftName = info.name.toUpperCase().slice(0, 14);
       prefs.leftKeyword = info.code;
       prefs.leftColor = info.primaryColor;
+      localColumnTitlesOverride = true;
       syncPanelInputsFromPrefs();
     }
     commitPrefsChange();
@@ -1018,6 +1036,7 @@ function bootstrapTerritoryClash(): void {
       prefs.rightName = info.name.toUpperCase().slice(0, 14);
       prefs.rightKeyword = info.code;
       prefs.rightColor = info.primaryColor;
+      localColumnTitlesOverride = true;
       syncPanelInputsFromPrefs();
     }
     commitPrefsChange();
@@ -1039,6 +1058,7 @@ function bootstrapTerritoryClash(): void {
       prefs.rightName = f2.name.toUpperCase().slice(0, 14);
       prefs.rightKeyword = f2.code;
       prefs.rightColor = f2.primaryColor;
+      localColumnTitlesOverride = true;
       syncPanelInputsFromPrefs();
       commitPrefsChange();
     });
@@ -1100,6 +1120,7 @@ function bootstrapTerritoryClash(): void {
         prefs.rightKeyword = '22';
         prefs.rightColor = '#2563eb';
       }
+      localColumnTitlesOverride = true;
       syncPanelInputsFromPrefs();
       commitPrefsChange();
     });
@@ -1109,6 +1130,7 @@ function bootstrapTerritoryClash(): void {
   inputLeftName.addEventListener('input', () => {
     const val = inputLeftName.value.trim().slice(0, 18);
     prefs.leftName = val || 'TEAM G';
+    localColumnTitlesOverride = true;
     commitPrefsChange();
   });
   inputLeftKeyword.addEventListener('input', () => {
@@ -1124,6 +1146,7 @@ function bootstrapTerritoryClash(): void {
   inputRightName.addEventListener('input', () => {
     const val = inputRightName.value.trim().slice(0, 18);
     prefs.rightName = val || 'TEAM B';
+    localColumnTitlesOverride = true;
     commitPrefsChange();
   });
   inputRightKeyword.addEventListener('input', () => {
@@ -1322,6 +1345,8 @@ function bootstrapTerritoryClash(): void {
   });
 
   btnSyncRules.addEventListener('click', () => {
+    localColumnTitlesOverride = false;
+    applyThemeAndLabels();
     sdkClient.requestConfig();
     pushEventAlert('📡 Reglas sincronizadas con TikSync', 'mult');
   });

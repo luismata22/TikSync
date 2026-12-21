@@ -30,6 +30,8 @@ export interface StreamerGamePreferences {
   hideCornerControls: boolean;
   customSabotageTitle: string;
   customHelpTitle: string;
+  syncedServerSabotageTitle: string;
+  syncedServerHelpTitle: string;
   muted: boolean;
   autoMode: boolean;
 }

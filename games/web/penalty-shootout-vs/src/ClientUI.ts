@@ -383,8 +383,12 @@ export class ClientUI {
    * y nombre de la acción en GRANDE y NEGRITA.
    */
   public applySyncedConfig(config: WebGameConfigPayload): void {
-    this.overlayLeftTitle.textContent = config.sabotageColumnTitle || 'DEFENSA';
-    this.overlayRightTitle.textContent = config.helpColumnTitle || 'ATAQUE';
+    const leftTitle = config.sabotageColumnTitle?.trim() || 'DEFENSA';
+    const rightTitle = config.helpColumnTitle?.trim() || 'ATAQUE';
+    this.overlayLeftTitle.textContent = leftTitle;
+    this.overlayRightTitle.textContent = rightTitle;
+    this.giftsLeft.setAttribute('aria-label', leftTitle);
+    this.giftsRight.setAttribute('aria-label', rightTitle);
 
     const defenseRules: WebGameRuleItem[] = [];
     const attackRules: WebGameRuleItem[] = [];

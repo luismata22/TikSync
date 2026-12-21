@@ -7,6 +7,7 @@ import { requireGameAccess } from '../middlewares/gameAccess.middleware.js';
 import { eventQueueService } from '../services/eventQueue.js';
 import { sessionStateService } from '../services/sessionState.js';
 import { tiktokManager } from '../services/tiktokManager.js';
+import { getDefaultColumnTitlesForGame } from '../services/webGameBridge.js';
 import { AppError, asyncHandler, requireRouteParam } from '../utils/errors.js';
 
 export const liveRouter = Router();
@@ -27,10 +28,46 @@ liveRouter.get(
   asyncHandler(async (_req, res) => {
     const user = getAuthUser(res);
     const state = sessionStateService.getState(user.id);
+
+    let columnTitles: { sabotageColumnTitle: string; helpColumnTitle: string } | null = null;
+    if (state.activeGameId) {
+      const [activeGame, customConfig] = await Promise.all([
+        prisma.game.findUnique({
+          where: { id: state.activeGameId },
+          select: { slug: true },
+        }),
+        prisma.streamerGameConfig.findUnique({
+          where: {
+            userId_gameId: {
+              userId: user.id,
+              gameId: state.activeGameId,
+            },
+          },
+          select: {
+            sabotageColumnTitle: true,
+            helpColumnTitle: true,
+          },
+        }),
+      ]);
+      const defaults = getDefaultColumnTitlesForGame(activeGame?.slug ?? '');
+      columnTitles = {
+        sabotageColumnTitle:
+          customConfig?.sabotageColumnTitle?.trim() || defaults.sabotageColumnTitle,
+        helpColumnTitle: customConfig?.helpColumnTitle?.trim() || defaults.helpColumnTitle,
+      };
+    }
+
     res.json({
       state: {
         ...state,
         robloxUsername: user.robloxUsername,
+        ...(columnTitles
+          ? {
+              sabotageColumnTitle: columnTitles.sabotageColumnTitle,
+              helpColumnTitle: columnTitles.helpColumnTitle,
+              columnConfig: columnTitles,
+            }
+          : {}),
       },
     });
   }),

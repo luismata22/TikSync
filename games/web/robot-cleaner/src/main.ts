@@ -147,6 +147,7 @@ function bootstrapRobotCleaner(): void {
   let recheckCooldownSec = 0;
   let recheckCooldownInterval: number | null = null;
   let latestServerConfig: WebGameConfigPayload | null = null;
+  let pendingForceSyncTitles = false;
   let celebrationHideTimeout: number | null = null;
   let centerAlertHideTimeout: number | null = null;
   let interruptFlashHideTimeout: number | null = null;
@@ -393,6 +394,16 @@ function bootstrapRobotCleaner(): void {
   };
 
   const renderGiftsOverlay = (): void => {
+    const sabTitle =
+      prefs.customSabotageTitle.trim() ||
+      latestServerConfig?.sabotageColumnTitle?.trim() ||
+      'SABOTAJES';
+    const hlpTitle =
+      prefs.customHelpTitle.trim() || latestServerConfig?.helpColumnTitle?.trim() || 'AYUDAS';
+
+    overlaySabotageTitle.textContent = sabTitle;
+    overlayHelpTitle.textContent = hlpTitle;
+
     if (!prefs.showOverlay) {
       giftsOverlay.classList.add('hidden');
       workspaceShell.classList.remove('has-side-overlay');
@@ -405,14 +416,6 @@ function bootstrapRobotCleaner(): void {
       workspaceShell.classList.remove('has-side-overlay');
       return;
     }
-
-    const sabTitle =
-      prefs.customSabotageTitle.trim() || latestServerConfig?.sabotageColumnTitle || 'SABOTAJES';
-    const hlpTitle =
-      prefs.customHelpTitle.trim() || latestServerConfig?.helpColumnTitle || 'AYUDAS';
-
-    overlaySabotageTitle.textContent = sabTitle;
-    overlayHelpTitle.textContent = hlpTitle;
 
     const sabotageRules = rules.filter((r) => r.actionType === 'SABOTAGE');
     const helpRules = rules.filter((r) => r.actionType === 'HELP');
@@ -672,12 +675,42 @@ function bootstrapRobotCleaner(): void {
       return;
     }
     latestServerConfig = config;
-    if (!inputSabotageTitle.value && !prefs.customSabotageTitle) {
-      inputSabotageTitle.placeholder = config.sabotageColumnTitle;
+
+    const serverSab = config.sabotageColumnTitle?.trim() || 'SABOTAJES';
+    const serverHelp = config.helpColumnTitle?.trim() || 'AYUDAS';
+
+    const sabChangedOnServer =
+      prefs.syncedServerSabotageTitle !== '' && prefs.syncedServerSabotageTitle !== serverSab;
+    const helpChangedOnServer =
+      prefs.syncedServerHelpTitle !== '' && prefs.syncedServerHelpTitle !== serverHelp;
+    const isInitialServerSync =
+      prefs.syncedServerSabotageTitle === '' && prefs.syncedServerHelpTitle === '';
+
+    if (
+      pendingForceSyncTitles ||
+      sabChangedOnServer ||
+      (isInitialServerSync && serverSab.toUpperCase() !== 'SABOTAJES')
+    ) {
+      prefs.customSabotageTitle = '';
+      inputSabotageTitle.value = '';
     }
-    if (!inputHelpTitle.value && !prefs.customHelpTitle) {
-      inputHelpTitle.placeholder = config.helpColumnTitle;
+    if (
+      pendingForceSyncTitles ||
+      helpChangedOnServer ||
+      (isInitialServerSync && serverHelp.toUpperCase() !== 'AYUDAS')
+    ) {
+      prefs.customHelpTitle = '';
+      inputHelpTitle.value = '';
     }
+    pendingForceSyncTitles = false;
+
+    prefs.syncedServerSabotageTitle = serverSab;
+    prefs.syncedServerHelpTitle = serverHelp;
+    persistPrefs();
+
+    inputSabotageTitle.placeholder = serverSab;
+    inputHelpTitle.placeholder = serverHelp;
+
     unlockForActiveSubscription();
     updateConnectionBadge('CONNECTED');
     renderGiftsOverlay();
@@ -899,13 +932,19 @@ function bootstrapRobotCleaner(): void {
   });
 
   inputSabotageTitle.addEventListener('input', () => {
-    prefs.customSabotageTitle = inputSabotageTitle.value.slice(0, 24);
+    prefs.customSabotageTitle = inputSabotageTitle.value.slice(0, 40);
+    if (latestServerConfig?.sabotageColumnTitle?.trim()) {
+      prefs.syncedServerSabotageTitle = latestServerConfig.sabotageColumnTitle.trim();
+    }
     persistPrefs();
     renderGiftsOverlay();
   });
 
   inputHelpTitle.addEventListener('input', () => {
-    prefs.customHelpTitle = inputHelpTitle.value.slice(0, 24);
+    prefs.customHelpTitle = inputHelpTitle.value.slice(0, 40);
+    if (latestServerConfig?.helpColumnTitle?.trim()) {
+      prefs.syncedServerHelpTitle = latestServerConfig.helpColumnTitle.trim();
+    }
     persistPrefs();
     renderGiftsOverlay();
   });
@@ -927,6 +966,14 @@ function bootstrapRobotCleaner(): void {
   });
 
   btnSyncRules.addEventListener('click', () => {
+    pendingForceSyncTitles = true;
+    prefs.customSabotageTitle = '';
+    prefs.customHelpTitle = '';
+    inputSabotageTitle.value = '';
+    inputHelpTitle.value = '';
+    persistPrefs();
+    renderGiftsOverlay();
+
     if (sdkClient.getStatus() === 'CONNECTED') {
       sdkClient.requestConfig();
       btnSyncRules.textContent = '✅ Reglas sincronizadas';
