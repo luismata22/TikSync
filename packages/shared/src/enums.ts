@@ -220,3 +220,22 @@ export const AnnouncementCategorySchema = z.enum([
   'EVENT',
 ]);
 export type AnnouncementCategory = z.infer<typeof AnnouncementCategorySchema>;
+
+/**
+ * Tipos de secciones configurables en la Landing Page dinámica de TikSync.
+ */
+export const LandingSectionTypeSchema = z.enum([
+  'HERO',
+  'COMPATIBILITY',
+  'STATS',
+  'HOW_IT_WORKS',
+  'GAMES_CATALOG',
+  'CAROUSEL',
+  'FEATURES',
+  'PRICING',
+  'ANNOUNCEMENTS',
+  'FAQ',
+  'CTA',
+  'CUSTOM',
+]);
+export type LandingSectionType = z.infer<typeof LandingSectionTypeSchema>;

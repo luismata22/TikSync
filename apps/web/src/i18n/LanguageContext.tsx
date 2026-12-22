@@ -147,7 +147,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     activeLanguageSingleton = language;
     if (typeof document !== 'undefined') {
       document.documentElement.lang = language;
-      document.title = translate('app.title', undefined, language);
+      if (!window.location.pathname.startsWith('/juegos/')) {
+        document.title = translate('app.title', undefined, language);
+      }
     }
   }, [language]);
 

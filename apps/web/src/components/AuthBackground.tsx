@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { applyPageSeo, DEFAULT_SEO_EN, DEFAULT_SEO_ES, restoreDefaultSeo } from '../lib/seo';
+import { useTranslation } from '../i18n';
 import { Logo } from './Logo';
 import { PreferencesControls } from './PreferencesControls';
 
@@ -31,11 +34,28 @@ const PARTICLES: readonly ParticleSpec[] = [
  * con barra superior pública que expone los selectores globales de Tema (Claro/Oscuro/Auto) e Idioma (ES/EN).
  */
 export function AuthBackground({ children }: { children: ReactNode }) {
+  const { language } = useTranslation();
+
+  useEffect(() => {
+    const base = language === 'en' ? DEFAULT_SEO_EN : DEFAULT_SEO_ES;
+    applyPageSeo({
+      title: base.title,
+      description: base.description,
+      canonical: base.canonical,
+      robots: 'noindex, follow',
+    });
+    return () => {
+      restoreDefaultSeo(language);
+    };
+  }, [language]);
+
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Barra superior pública con selectores globales de Tema e Idioma */}
       <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/70 bg-zinc-950/80 px-4 backdrop-blur-md sm:px-6">
-        <Logo size="sm" />
+        <Link to="/" aria-label="TikSync" className="inline-flex items-center">
+          <Logo size="sm" />
+        </Link>
         <PreferencesControls />
       </header>
 

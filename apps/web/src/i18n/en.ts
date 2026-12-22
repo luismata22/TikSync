@@ -2,7 +2,7 @@ import type { TranslationKey } from './es';
 
 export const en: Record<TranslationKey, string> = {
   // Meta & App
-  'app.title': 'TikSync | Interactive Games for TikTok Live (Web, Roblox & more...)',
+  'app.title': 'TikSync | Interactive Games for TikTok Live (Web & Roblox)',
   'app.verifyingSession': 'Verifying TikSync session...',
   'app.logoAria': 'TikSync Logo',
 
@@ -113,6 +113,7 @@ export const en: Record<TranslationKey, string> = {
   'nav.admin.announcements': 'Announcements / Changelog',
   'nav.admin.groupPlatform': 'Platform Settings',
   'nav.admin.platformGeneral': 'General & Brand',
+  'nav.admin.platformLanding': 'Landing Page',
   'nav.admin.platformAuth': 'Authentication & Sessions',
   'nav.admin.platformEmail': 'Email (SMTP & Templates)',
   'nav.admin.platformTiktok': 'TikTok Live (Euler Stream)',

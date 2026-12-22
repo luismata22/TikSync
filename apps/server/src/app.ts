@@ -15,6 +15,7 @@ import { giftsRouter } from './routes/gifts.js';
 import { liveRouter } from './routes/live.js';
 import { logsRouter } from './routes/logs.js';
 import { platformRouter } from './routes/platform.routes.js';
+import { publicRouter } from './routes/public.routes.js';
 import { robloxRouter } from './routes/roblox.js';
 import { simulateRouter } from './routes/simulate.js';
 import { subscriptionsRouter } from './routes/subscriptions.routes.js';
@@ -55,6 +56,9 @@ export function createApp(): Express {
 
   // Configuración pública de la plataforma (Términos y Condiciones + Redes Sociales)
   app.use('/api/platform', platformRouter);
+
+  // Endpoints públicos de solo lectura para la Landing Page y fichas públicas de juegos
+  app.use('/api/public', publicRouter);
 
   // Autenticación, OAuth 2.0 y perfil de streamer
   app.use('/api/auth', authRouter);

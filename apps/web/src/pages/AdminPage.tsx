@@ -8,6 +8,7 @@ import {
   Globe2,
   KeyRound,
   LayoutDashboard,
+  LayoutTemplate,
   Mail,
   Megaphone,
   MessageSquareWarning,
@@ -21,6 +22,7 @@ import {
 import { AdminDashboardPanel } from '../components/AdminDashboardPanel';
 import { AdminGamesPanel } from '../components/AdminGamesPanel';
 import { AdminGiftsPanel } from '../components/AdminGiftsPanel';
+import { AdminLandingPanel } from '../components/AdminLandingPanel';
 import {
   AdminPlatformPanel,
   type PlatformConfigSection,
@@ -48,6 +50,7 @@ export type AdminTab =
   | 'feedback'
   | 'announcements'
   | 'platform-general'
+  | 'platform-landing'
   | 'platform-auth'
   | 'platform-email'
   | 'platform-tiktok'
@@ -66,6 +69,7 @@ const VALID_ADMIN_TABS: readonly AdminTab[] = [
   'feedback',
   'announcements',
   'platform-general',
+  'platform-landing',
   'platform-auth',
   'platform-email',
   'platform-tiktok',
@@ -208,6 +212,7 @@ export function AdminPage() {
         icon: Settings,
         items: [
           { id: 'platform-general', label: t('nav.admin.platformGeneral'), icon: Globe2 },
+          { id: 'platform-landing', label: t('nav.admin.platformLanding'), icon: LayoutTemplate },
           { id: 'platform-auth', label: t('nav.admin.platformAuth'), icon: KeyRound },
           { id: 'platform-email', label: t('nav.admin.platformEmail'), icon: Mail },
           { id: 'platform-tiktok', label: t('nav.admin.platformTiktok'), icon: Radio },
@@ -252,6 +257,8 @@ export function AdminPage() {
         <AdminFeedbackPage onOpenCountChange={setOpenFeedbackCount} />
       ) : activeTab === 'announcements' ? (
         <AdminAnnouncementsPage />
+      ) : activeTab === 'platform-landing' ? (
+        <AdminLandingPanel />
       ) : platformSection ? (
         <AdminPlatformPanel
           section={platformSection}

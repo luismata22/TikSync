@@ -6,7 +6,9 @@ import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider, useTranslation } from './i18n';
 import { AdminPage } from './pages/AdminPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { PublicGameDetailPage } from './pages/PublicGameDetailPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StreamerDashboardPage } from './pages/StreamerDashboardPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -52,15 +54,6 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function RootRedirect() {
-  const user = useTikSyncStore((s) => s.user);
-  const isCheckingAuth = useTikSyncStore((s) => s.isCheckingAuth);
-
-  if (isCheckingAuth) return <FullScreenLoader />;
-  if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />;
-}
-
 export function App() {
   const bootstrapAuth = useTikSyncStore((s) => s.bootstrapAuth);
 
@@ -73,6 +66,11 @@ export function App() {
       <LanguageProvider>
         <BrowserRouter>
           <Routes>
+            {/* Rutas Públicas (SEO / Landing / Fichas de Juegos) */}
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/juegos/:slug" element={<PublicGameDetailPage />} />
+
+            {/* Autenticación */}
             <Route
               path="/login"
               element={
@@ -97,6 +95,8 @@ export function App() {
                 </PublicOnly>
               }
             />
+
+            {/* Rutas Protegidas */}
             <Route
               path="/admin/*"
               element={
@@ -114,6 +114,22 @@ export function App() {
               }
             />
             <Route
+              path="/games"
+              element={
+                <RequireAuth>
+                  <Navigate to="/dashboard?tab=games" replace />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/subscriptions"
+              element={
+                <RequireAuth>
+                  <Navigate to="/dashboard?tab=subscriptions" replace />
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/novedades"
               element={
                 <RequireAuth>
@@ -121,8 +137,9 @@ export function App() {
                 </RequireAuth>
               }
             />
-            <Route path="/" element={<RootRedirect />} />
-            <Route path="*" element={<RootRedirect />} />
+
+            {/* Fallback hacia la Landing Page pública */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
 
           <ToastContainer />

@@ -1,6 +1,6 @@
 export const es = {
   // Meta & App
-  'app.title': 'TikSync | Juegos Interactivos para TikTok Live (Web, Roblox y más...)',
+  'app.title': 'TikSync | Juegos Interactivos para TikTok Live (Web y Roblox)',
   'app.verifyingSession': 'Verificando sesión de TikSync...',
   'app.logoAria': 'Logo de TikSync',
 
@@ -111,6 +111,7 @@ export const es = {
   'nav.admin.announcements': 'Novedades / Anuncios',
   'nav.admin.groupPlatform': 'Configuración de Plataforma',
   'nav.admin.platformGeneral': 'General y Marca',
+  'nav.admin.platformLanding': 'Landing Page',
   'nav.admin.platformAuth': 'Autenticación y Sesiones',
   'nav.admin.platformEmail': 'Correo (SMTP y Plantillas)',
   'nav.admin.platformTiktok': 'TikTok Live (Euler Stream)',

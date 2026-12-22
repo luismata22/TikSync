@@ -10,3 +10,4 @@ export * from './announcements.js';
 export * from './events.js';
 export * from './gifts.js';
 export * from './adminDashboard.js';
+export * from './landing.js';

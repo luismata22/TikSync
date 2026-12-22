@@ -15,6 +15,7 @@ import type {
   CreateGameFeedbackInput,
   CreateGameInput,
   CreateGiftCatalogItemInput,
+  CreateLandingSectionInput,
   CreatePaymentMethodInput,
   CreateSubscriptionPlanInput,
   CreateSubscriptionRequestInput,
@@ -33,6 +34,7 @@ import type {
   GamePlanBadge,
   GiftCatalogItem,
   InteractionState,
+  LandingSectionDto,
   LiveSessionState,
   LoginInput,
   MySubscriptionSummary,
@@ -41,11 +43,17 @@ import type {
   PlatformAdminConfig,
   PlatformAnnouncementDto,
   PlatformPublicConfig,
+  PublicAnnouncementSummaryDto,
   PublicAnnouncementsResponse,
   PublicGame,
+  PublicGameDetailDto,
+  PublicGameSummaryDto,
+  PublicPlanSummaryDto,
+  PublicStatsDto,
   PublicUser,
   RegisterInput,
   RegisterResponse,
+  ReorderLandingSectionsInput,
   ResendVerificationInput,
   ResetPasswordInput,
   RobloxAssetUploadStatus,
@@ -66,6 +74,7 @@ import type {
   UpdateEventMappingInput,
   UpdateGameActionInput,
   UpdateGameInput,
+  UpdateLandingSectionInput,
   UpdatePaymentMethodInput,
   UpdatePlatformSettingsInput,
   UpdateProfileInput,
@@ -1175,5 +1184,94 @@ export const api = {
 
   async adminDeleteAnnouncement(announcementId: string): Promise<void> {
     await request<void>(`/api/admin/announcements/${announcementId}`, { method: 'DELETE' });
+  },
+
+  // --- Endpoints Públicos (Landing Page y Fichas Públicas de Juegos, sin auth) ---
+  async getPublicLanding(): Promise<LandingSectionDto[]> {
+    const res = await request<{ sections: LandingSectionDto[] }>('/api/public/landing', undefined, {
+      skipAuth: true,
+    });
+    return res.sections;
+  },
+
+  async getPublicStats(): Promise<PublicStatsDto> {
+    return request<PublicStatsDto>('/api/public/stats', undefined, { skipAuth: true });
+  },
+
+  async getPublicGames(): Promise<PublicGameSummaryDto[]> {
+    const res = await request<{ games: PublicGameSummaryDto[] }>('/api/public/games', undefined, {
+      skipAuth: true,
+    });
+    return res.games;
+  },
+
+  async getPublicGameBySlug(slug: string): Promise<PublicGameDetailDto> {
+    const res = await request<{ game: PublicGameDetailDto }>(
+      `/api/public/games/${encodeURIComponent(slug)}`,
+      undefined,
+      { skipAuth: true },
+    );
+    return res.game;
+  },
+
+  async getPublicPlans(): Promise<PublicPlanSummaryDto[]> {
+    const res = await request<{ plans: PublicPlanSummaryDto[] }>('/api/public/plans', undefined, {
+      skipAuth: true,
+    });
+    return res.plans;
+  },
+
+  async getPublicAnnouncements(limit = 3): Promise<PublicAnnouncementSummaryDto[]> {
+    const res = await request<{ announcements: PublicAnnouncementSummaryDto[] }>(
+      `/api/public/announcements?limit=${encodeURIComponent(String(limit))}`,
+      undefined,
+      { skipAuth: true },
+    );
+    return res.announcements;
+  },
+
+  // --- Editor de Landing Page (Panel Administrativo) ---
+  async adminGetLandingSections(): Promise<LandingSectionDto[]> {
+    const res = await request<{ sections: LandingSectionDto[] }>('/api/admin/landing');
+    return res.sections;
+  },
+
+  async adminCreateLandingSection(
+    input: CreateLandingSectionInput,
+  ): Promise<LandingSectionDto> {
+    const res = await request<{ section: LandingSectionDto }>('/api/admin/landing', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.section;
+  },
+
+  async adminUpdateLandingSection(
+    sectionId: string,
+    input: UpdateLandingSectionInput,
+  ): Promise<LandingSectionDto> {
+    const res = await request<{ section: LandingSectionDto }>(`/api/admin/landing/${sectionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+    return res.section;
+  },
+
+  async adminDeleteLandingSection(sectionId: string): Promise<LandingSectionDto[]> {
+    const res = await request<{ deleted: boolean; sections: LandingSectionDto[] }>(
+      `/api/admin/landing/${sectionId}`,
+      { method: 'DELETE' },
+    );
+    return res.sections;
+  },
+
+  async adminReorderLandingSections(
+    input: ReorderLandingSectionsInput,
+  ): Promise<LandingSectionDto[]> {
+    const res = await request<{ sections: LandingSectionDto[] }>('/api/admin/landing/reorder', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.sections;
   },
 };

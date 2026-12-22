@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import {
   DEFAULT_ALLOWED_MENUS,
   DEFAULT_SOCIAL_LINKS,
@@ -15,6 +15,7 @@ import {
   type StreakMode,
 } from '@tiksync/shared';
 import { DEFAULT_EMAIL_TEMPLATES } from '../src/services/email/defaultTemplates.js';
+import { DEFAULT_LANDING_SECTIONS } from '../src/services/landingDefaults.js';
 
 const DEFAULT_TERMS_AND_CONDITIONS = `# Términos y Condiciones de Uso de TikSync
 
@@ -4251,6 +4252,24 @@ async function main(): Promise<void> {
   } else {
     console.log('El streamer de prueba ya posee una suscripción activa; se omite duplicación.');
   }
+
+  // 12. Sembrar secciones por defecto de la Landing Page dinámica (idempotente con upsert)
+  for (const section of DEFAULT_LANDING_SECTIONS) {
+    await prisma.landingSection.upsert({
+      where: { key: section.key },
+      update: {},
+      create: {
+        key: section.key,
+        type: section.type,
+        order: section.order,
+        isVisible: section.isVisible,
+        config: section.config as Prisma.InputJsonValue,
+      },
+    });
+  }
+  console.log(
+    `Secciones iniciales de la Landing Page aseguradas (${DEFAULT_LANDING_SECTIONS.length}).`,
+  );
 
   console.log('\n==============================================================');
   console.log('  CREDENCIALES INICIALES DE TIKSYNC (FASE A)');
